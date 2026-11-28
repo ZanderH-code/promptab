@@ -315,7 +315,7 @@ export default function App() {
       if (action === 'dismiss') { dismissOnboarding(); return }
       onboardingStep.current = action
       if (action === 'add') setEditing(newShortcut('#b0a092'))
-      else openSettings(action === 'import' ? 'data' : action === 'theme' ? 'appearance' : 'ai')
+      else openSettings(action === 'import' || action === 'restore' ? 'data' : action === 'theme' ? 'appearance' : 'ai')
     },
     onContextMenu: event => openMenu(event, 'clock'),
     onGroups: update => run((st, id) => st.getState().updateProfile(id, p => ({ ...p, meta: { ...p.meta, updatedAt: new Date().toISOString() }, bookmarks: { ...p.bookmarks, groups: update(p.bookmarks.groups) } }), undefined, true)),

@@ -4,6 +4,14 @@ All notable changes to Promptab are documented here. This project follows [Keep 
 
 ## [Unreleased]
 
+## [0.27.0]
+
+### Added
+
+- Onboarding card now includes a direct "Restore from backup" button to jump straight to Settings → Backup & import on a new device.
+- Cloud-drive sync folder support in Settings → Backup & import (Chromium / Edge): link a local cloud-drive folder (iCloud Drive, OneDrive, Dropbox, etc.) to export `promptab-*.json` backups directly into it, automatically list backups newest-first with a "Latest" badge, and restore with one click.
+- Backup preview summary before restoring (filename, website count, wallpaper status, and export date), plus a clear cloud-drive restore guide on browsers without directory-picker support.
+
 ## [0.26.0]
 
 ### Added
