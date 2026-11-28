@@ -67,6 +67,7 @@ export const zhCN = {
   'onboarding.dismiss': '以后再说',
   'onboarding.add': '添加第一个网站',
   'onboarding.import': '导入浏览器书签',
+  'onboarding.restore': '从备份恢复',
   'onboarding.theme': '选择主题',
   'onboarding.ai': '用 AI 创建',
   'settings.open': '打开设置',

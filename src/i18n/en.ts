@@ -66,6 +66,7 @@ export const en: Record<BaseMessageKey, string> = {
   'onboarding.dismiss': 'Not now',
   'onboarding.add': 'Add first website',
   'onboarding.import': 'Import browser bookmarks',
+  'onboarding.restore': 'Restore from backup',
   'onboarding.theme': 'Choose a theme',
   'onboarding.ai': 'Create with AI',
   'settings.open': 'Open settings',
