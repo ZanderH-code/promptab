@@ -1,5 +1,9 @@
 # Promptab：产品与实施计划 v2
 
+## Release status — 0.27.0
+
+0.27.0 streamlines moving backups across devices via a local cloud-drive sync folder: the onboarding card adds a direct "Restore from backup" entry, and Settings → Backup & import lets Chromium/Edge users link a local cloud-drive folder (iCloud Drive, OneDrive, Dropbox, etc.) to export `promptab-*.json` backups directly into it, automatically list backups newest-first, preview backup metadata before restoring, and restore in one click. Browsers without `showDirectoryPicker` fall back to the cloud-drive restore guide and drag-and-drop/file picker. Permissions and data use are unchanged. 0.26.0 is live in Edge Add-ons and the Chrome Web Store.
+
 ## Release status — 0.26.0
 
 0.26.0 closes the code-level gaps found in a comparison with nightTab: group reordering and A–Z sort in edit mode, drops into another group at the hovered slot, a working keyboard drag, Esc/Ctrl+Z/dialog focus fixes, a live preview and group picker in the website editor, append-mode backup restore with drop and paste, a nightTab importer that no longer drops bookmarks and converts pre-7 backups, video wallpaper zoom, a startup background that matches the rendered one in light mode, readable text on custom tile plates, and a no-match message for bookmark search. Permissions and data use are unchanged. Not done: "apply this tile style to all websites"; a live eval for the optional `background.video.scale` field (no eval credentials on the dev host; AI packs cannot set video backgrounds, `eval:replay` is unchanged). 0.25.0 is live in Edge Add-ons and the Chrome Web Store.
