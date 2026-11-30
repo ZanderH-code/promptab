@@ -153,7 +153,7 @@ export function BookmarkFolder({ group, name, shortcuts, style, iconColor, openI
     <GroupMenuTrigger group={group} className="mnt-folder-menu-trigger" ariaLabel={t('groups.menuLabel', { name })} onGroupContextMenu={onContextMenu} focusable={false} allowButtonLongPress suppressClickAfterLongPress>
       <button ref={setTrigger} type="button" className={`mnt-folder mnt-folder-style-${style}`} data-folder={group.id} data-drop-target={dropActive ? 'true' : undefined} aria-haspopup="dialog" aria-expanded={open} aria-label={t('groups.folderOpen', { name, count: items.length })} title={name} onClick={() => setOpen(true)}>
         <span className="mnt-folder-preview" aria-hidden="true">
-          {items.slice(0, 4).map(item => <span className="mnt-folder-preview-item" key={item.id} style={{ '--tile': item.color } as CSSProperties}><WebsiteIcon shortcut={iconColor === 'accent' ? { ...item, iconColorMode: 'accent' } : item} /></span>)}
+          {items.slice(0, 4).map(item => <span className="mnt-folder-preview-item" key={item.id} style={{ '--tile': item.color } as CSSProperties}><WebsiteIcon mono={iconColor === 'accent'} shortcut={iconColor === 'accent' ? { ...item, iconColorMode: 'accent' } : item} /></span>)}
           {items.length === 0 && <span className="mnt-folder-preview-empty" />}
         </span>
         <span className="mnt-folder-name">{name}</span>

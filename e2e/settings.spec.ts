@@ -1560,11 +1560,11 @@ test('shortcut, search and widget rows show a dot and reset to their defaults', 
   await page.keyboard.press('Control+z')
   await expect(style).toHaveText('List')
   await expect(styleRow.locator('.sd-dot')).toHaveCount(1)
-  const accent = page.getByLabel('Use accent color for all icons', { exact: true })
+  const accent = page.getByLabel('One-color icons in the accent color', { exact: true })
   await accent.click()
   await expect(accent).toBeChecked()
-  await expect(row('Use accent color for all icons').locator('.sd-dot')).toHaveCount(1)
-  await reset('Use accent color for all icons').click()
+  await expect(row('One-color icons in the accent color').locator('.sd-dot')).toHaveCount(1)
+  await reset('One-color icons in the accent color').click()
   await expect(accent).not.toBeChecked()
 
   // Search: only the open behaviour has a default; the engine stays unmarked.

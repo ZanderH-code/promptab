@@ -218,7 +218,7 @@ const messages = {
   'settings.bookmarkSource': ['显示的分组', 'Groups shown'],
   'settings.bookmarkAll': ['所有分组', 'All groups'],
   'settings.bookmarkTitles': ['显示分组标题', 'Show group titles'],
-  'settings.bookmarkIconAccent': ['所有图标使用强调色', 'Use accent color for all icons'],
+  'settings.bookmarkIconAccent': ['统一单色图标（强调色）', 'One-color icons in the accent color'],
   'settings.bookmarkShowUrl': ['悬停时显示网址', 'Show the address on hover'],
   'settings.bookmarkSections': ['分组以标题区块显示（不收进文件夹）', 'Show groups as headed sections instead of folders'],
   'settings.bookmarkOpenAll': ['分组标题旁显示“全部打开”按钮', 'Show an “Open all” button beside group names'],
