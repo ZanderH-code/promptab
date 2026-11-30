@@ -21,11 +21,12 @@ import { createAppProfileStorage, createAppThemeLibrary, type AppProfileStore } 
 import { useConfirm } from './ConfirmDialog'
 import { SyncSection } from './SyncSection'
 import { downloadJson } from '../../ui/download'
+import { recordLastBackup } from './lastBackup'
 import '../../i18n/lazy'
 
-type Props = { settings: Settings; t: Translate; onError: (error: MessageRef) => void; recovery?: boolean; store?: AppProfileStore }
+type Props = { settings: Settings; t: Translate; onError: (error: MessageRef) => void; recovery?: boolean; embedded?: boolean; store?: AppProfileStore }
 
-export function BackupSection({ settings, t, onError, recovery = false, store }: Props) {
+export function BackupSection({ settings, t, onError, recovery = false, embedded = false, store }: Props) {
   const fileInput = useRef<HTMLInputElement>(null)
   const [busy, setBusy] = useState(false)
   const [status, setStatus] = useState<MessageKey | null>(null)
@@ -121,6 +122,7 @@ export function BackupSection({ settings, t, onError, recovery = false, store }:
       const fileName = `promptab-${new Date().toISOString().slice(0, 10)}.json`
       await saveBackupToFolder(folderHandle, fileName, json)
       await scanFolder(folderHandle, false)
+      recordLastBackup()
       setStatus('backup.folderExported')
     } catch (error) {
       onError(toMessageRef(error, 'error.export'))
@@ -138,6 +140,7 @@ export function BackupSection({ settings, t, onError, recovery = false, store }:
       const size = new Blob([json]).size / (1024 * 1024)
       if (size >= 10 && !(await confirm({ title: t('backup.largeExport', { size: size.toFixed(1) }), confirmLabel: t('common.continue'), cancelLabel: t('common.cancel') }))) return
       downloadJson(json, `promptab-${new Date().toISOString().slice(0, 10)}.json`)
+      recordLastBackup()
       setStatus('backup.exported')
     } catch (error) {
       onError(toMessageRef(error, 'error.export'))
@@ -292,11 +295,15 @@ export function BackupSection({ settings, t, onError, recovery = false, store }:
   return (
     <>
       <section
-        aria-labelledby="data-settings" aria-busy={busy} className="backup-section" data-dragover={dragover ? 'true' : undefined}
+        aria-labelledby={embedded ? undefined : 'data-settings'} aria-busy={busy} className="backup-section" data-dragover={dragover ? 'true' : undefined}
         onDragEnter={dragEnter} onDragOver={dragOver} onDragLeave={dragLeave} onDrop={drop}
       >
-        <h3 id="data-settings">{t('settings.data')}</h3>
-        <p>{t('settings.dataHint')}</p>
+        {!embedded && (
+          <>
+            <h3 id="data-settings">{t('settings.data')}</h3>
+            <p>{t('settings.dataHint')}</p>
+          </>
+        )}
         {!recovery && folderSupported && <div className="backup-folder">
           <strong>{t('backup.folderTitle')}</strong>
           <p>{folderHandle ? t('backup.folderLinked', { name: folderHandle.name }) : t('backup.folderHint')}</p>
@@ -363,7 +370,7 @@ export function BackupSection({ settings, t, onError, recovery = false, store }:
           <p>{t('backup.dropHint')}</p>
         </div>
         <div className="backup-actions">
-          {!recovery && <button className="reset" disabled={busy} onClick={() => void exportFile()}><Download size={16} strokeWidth={1.5} aria-hidden="true" />{t('settings.export')}</button>}
+          {!recovery && !embedded && <button className="reset" disabled={busy} onClick={() => void exportFile()}><Download size={16} strokeWidth={1.5} aria-hidden="true" />{t('settings.export')}</button>}
           <button className="reset" disabled={busy} onClick={() => fileInput.current?.click()}><Upload size={16} strokeWidth={1.5} aria-hidden="true" />{t('settings.import')}</button>
         </div>
         <input ref={fileInput} className="visually-hidden" type="file" accept="application/json,.json" aria-label={t('settings.import')} disabled={busy} onChange={event => void importFile(event.target.files?.[0])} />

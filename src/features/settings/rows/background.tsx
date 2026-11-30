@@ -123,9 +123,11 @@ export function backgroundItems(ctx: Ctx): Item[] {
       ),
     })
   }
-  items.push(
-    { id: 'dim', keys: ['settings.overlay'], node: <RangeField t={t} label={t('settings.overlay')} hint={t('settings.hint.overlay')} value={bg.dim} min={RANGES.dim.min} max={RANGES.dim.max} unit="%" changed={!!fallback && bg.dim !== fallback.dim} onReset={fallback ? () => setBackground(b => ({ ...b, dim: fallback.dim })) : undefined} resetLabel={resetLabel('settings.overlay')} onChange={dim => setBackground(b => ({ ...b, dim }))} /> },
-  )
+  if (bg.type === 'image' || bg.type === 'video' || ctx.searching) {
+    items.push(
+      { id: 'dim', keys: ['settings.overlay'], node: <RangeField t={t} label={t('settings.overlay')} hint={t('settings.hint.overlay')} value={bg.dim} min={RANGES.dim.min} max={RANGES.dim.max} unit="%" changed={!!fallback && bg.dim !== fallback.dim} onReset={fallback ? () => setBackground(b => ({ ...b, dim: fallback.dim })) : undefined} resetLabel={resetLabel('settings.overlay')} onChange={dim => setBackground(b => ({ ...b, dim }))} /> },
+    )
+  }
   if (bg.type === 'image' && bg.rotation) items.push({
     id: 'wallpaper-rotation', keys: ['settings.wallpaperRotation', 'settings.rotationOpen', 'settings.rotationHour', 'settings.rotationDay'],
     node: <Row label={t('settings.wallpaperRotation')} stack><Segmented label={t('settings.wallpaperRotation')} value={bg.rotation.interval} onChange={interval => setBackground(b => b.rotation ? { ...b, rotation: { ...b.rotation, interval: interval as 'open' | 'hour' | 'day' } } : b)} options={[

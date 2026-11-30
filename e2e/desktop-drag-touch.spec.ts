@@ -53,19 +53,20 @@ test('touch: hold and move reorders, hold opens the menu, swipe scrolls, tap nav
     // The menu cancels the drag it interrupted; let that settle before the next touch sequence.
     await expect(page.locator('[data-dragging]')).toHaveCount(0)
 
-    await page.evaluate(() => window.scrollTo({ top: 0, behavior: 'instant' }))
-    await expect.poll(() => page.evaluate(() => window.scrollY)).toBe(0)
+    await page.evaluate(() => document.querySelector('#canvas-pane')!.scrollTo({ top: 0, behavior: 'instant' }))
+    await expect.poll(() => page.evaluate(() => document.querySelector('#canvas-pane')!.scrollTop)).toBe(0)
     const swipe = await center(tile(page, 'i4'))
     await touch('touchStart', [swipe])
     await touch('touchMove', [{ x: swipe.x, y: swipe.y - 80 }])
     await touch('touchMove', [{ x: swipe.x, y: swipe.y - 160 }])
     await touch('touchEnd', [])
-    await expect.poll(() => page.evaluate(() => window.scrollY)).toBeGreaterThan(0)
+    await expect.poll(() => page.evaluate(() => document.querySelector('#canvas-pane')!.scrollTop)).toBeGreaterThan(0)
     // A tap during the swipe's fling only stops it and Chrome emits no click; wait for it to settle.
     await page.evaluate(() => new Promise<void>(resolve => {
-      let last = window.scrollY, still = 0
+      const pane = document.querySelector('#canvas-pane')!
+      let last = pane.scrollTop, still = 0
       const tick = () => {
-        const y = window.scrollY
+        const y = pane.scrollTop
         if (y === last) { if (++still > 2) return resolve() } else { last = y; still = 0 }
         requestAnimationFrame(tick)
       }
@@ -74,8 +75,8 @@ test('touch: hold and move reorders, hold opens the menu, swipe scrolls, tap nav
     // A swipe that outran the sensor stays a drag until release; it must not still be live at the tap.
     await expect(page.locator('[data-dragging]')).toHaveCount(0)
 
-    await page.evaluate(() => window.scrollTo({ top: 0, behavior: 'instant' }))
-    await expect.poll(() => page.evaluate(() => window.scrollY)).toBe(0)
+    await page.evaluate(() => document.querySelector('#canvas-pane')!.scrollTo({ top: 0, behavior: 'instant' }))
+    await expect.poll(() => page.evaluate(() => document.querySelector('#canvas-pane')!.scrollTop)).toBe(0)
     const tapped = await center(tile(page, 'i0'))
     await page.touchscreen.tap(tapped.x, tapped.y)
     await page.waitForURL('https://example.com/tap')
@@ -124,6 +125,7 @@ test('touch: the first touch opens the menu before the drag layer has loaded', a
     await page.keyboard.press('Escape')
     await expect(page.getByRole('menu')).toHaveCount(0)
     // The grid only swaps after a gesture, once the menu is gone; a tap on the title is inert.
+    await expect(page.locator('.shortcuts-heading')).toBeVisible()
     const title = await center(page.locator('.shortcuts-heading'))
     await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x: Math.round(title.x), y: Math.round(title.y), id: 1 }] })
     await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] })

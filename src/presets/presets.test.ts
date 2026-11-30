@@ -25,8 +25,8 @@ const profile: ProfileV2 = parseProfileV2({
 const withoutWallpaper: ProfileV2 = { ...profile, background: { type: 'theme', dim: 20 } }
 
 describe('preset registry', () => {
-  it('has the nine documented presets in order', () => {
-    expect(PRESET_IDS).toEqual(['tide', 'paper', 'graphite', 'mist', 'moss', 'dusk', 'terminal', 'glass', 'contrast'])
+  it('has the twelve documented presets in order', () => {
+    expect(PRESET_IDS).toEqual(['tide', 'paper', 'graphite', 'mist', 'moss', 'dusk', 'terminal', 'glass', 'contrast', 'studio', 'swiss', 'ink'])
     expect(PRESETS.map(p => p.id)).toEqual([...PRESET_IDS])
     expect(DEFAULT_PRESET_ID).toBe('tide')
     expect(getPreset('mist')!.name.en).toBe('Mist')
@@ -34,7 +34,7 @@ describe('preset registry', () => {
   })
 
   it('has bilingual names', () => {
-    expect(PRESETS.map(p => p.name['zh-CN'])).toEqual(['夜潮', '纸本', '石墨', '雾蓝', '青苔', '暮色', '终端', '玻璃', '高对比'])
+    expect(PRESETS.map(p => p.name['zh-CN'])).toEqual(['夜潮', '纸本', '石墨', '雾蓝', '青苔', '暮色', '终端', '玻璃', '高对比', '暗黑工作台', '瑞士纯白', '深海墨蓝'])
   })
 
   it('keeps the documented dark palettes', () => {
@@ -44,6 +44,8 @@ describe('preset registry', () => {
       moss: ['#18201a', '#212b23', '#e7eadf', '#a8c686'],
       terminal: ['#0b0f0b', '#111811', '#c8f7c5', '#4ade80'],
       contrast: ['#000000', '#111111', '#ffffff', '#ffd400'],
+      studio: ['#141518', '#1c1e24', '#f2f3f5', '#e5a93c'],
+      ink: ['#0e1720', '#162330', '#eaf2f8', '#38bdf8'],
     }
     for (const [id, [bg, surface, text, accent]] of Object.entries(doc)) {
       expect(getPreset(id)!.theme.color).toEqual({ bg, surface, text, accent })
@@ -51,6 +53,7 @@ describe('preset registry', () => {
     const lightDoc: Record<string, [string, string, string, string]> = {
       paper: ['#f1ede6', '#faf8f4', '#2f2b27', '#b04f26'], // documented #b4532a is 4.27:1 on bg; lightness-only fix,
       mist: ['#e9eef2', '#f6f8fa', '#22303c', '#3d6f9e'],
+      swiss: ['#f7f7f5', '#ffffff', '#141413', '#141413'],
     }
     for (const [id, [bg, surface, text, accent]] of Object.entries(lightDoc)) {
       expect(getPreset(id)!.theme.colorLight).toEqual({ bg, surface, text, accent })

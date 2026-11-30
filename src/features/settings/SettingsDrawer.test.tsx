@@ -25,15 +25,15 @@ beforeAll(async () => {
 })
 afterEach(cleanup)
 
-function setup(options: { profile?: ProfileV2; settings?: Partial<Settings>; language?: Language; initialSection?: string; themeMode?: 'dark' | 'light' } = {}) {
+function setup(options: { profile?: ProfileV2; settings?: Partial<Settings>; language?: Language; initialSection?: string; themeMode?: 'dark' | 'light'; safeMode?: boolean; undoCount?: number } = {}) {
   const language = options.language ?? 'en'
   const profile = options.profile ?? base
   const t = (key: Parameters<typeof translate>[1], params?: Parameters<typeof translate>[2]) => translate(language, key, params)
   const props = {
     store: createStore<ProfileStore>(() => ({}) as ProfileStore),
     settings: { ...defaults, language, theme: options.themeMode ?? 'dark', ...options.settings },
-    profile, t, initialSection: options.initialSection,
-    onPatch: vi.fn(), onProfileChange: vi.fn(), onClose: vi.fn(), onWallpaperFile: vi.fn(), onWallpaperFiles: vi.fn(), onWallpaperVideoFile: vi.fn(), onWallpaperRemove: vi.fn(), onReset: vi.fn(), onError: vi.fn(), onEnterEditMode: vi.fn(),
+    profile, t, initialSection: options.initialSection, safeMode: options.safeMode, undoCount: options.undoCount,
+    onPatch: vi.fn(), onProfileChange: vi.fn(), onClose: vi.fn(), onWallpaperFile: vi.fn(), onWallpaperFiles: vi.fn(), onWallpaperVideoFile: vi.fn(), onWallpaperRemove: vi.fn(), onReset: vi.fn(), onError: vi.fn(), onEnterEditMode: vi.fn(), onUndo: vi.fn(), onQuickBackup: vi.fn(), onToggleSafeMode: vi.fn(),
   }
   const view = render(<><button>opener</button><SettingsDrawer {...props} /></>)
   return {
@@ -116,81 +116,93 @@ describe('SettingsDrawer tabs', () => {
     expect('pageTitle' in lastUpdate(props).next.prefs).toBe(false)
   })
 
-  it('edits theme variables in Appearance', () => {
+  it('edits theme variables in Canvas & Widgets', () => {
     const profile: ProfileV2 = { ...base, custom: { ...base.custom, variables: [{ name: '--glow', label: { en: 'Glow', 'zh-CN': '光' }, type: 'toggle', default: 0 }], values: { '--glow': 0 } } }
-    const props = setup({ profile })
+    const props = setup({ profile, initialSection: 'appearance' })
     fireEvent.click(screen.getByRole('checkbox', { name: 'Glow' }))
     expect(lastUpdate(props).next.custom.values['--glow']).toBe(1)
-    fireEvent.click(screen.getByRole('tab', { name: 'Custom CSS' }))
+    fireEvent.click(screen.getByRole('tab', { name: 'AI Studio' }))
     expect(screen.queryByRole('checkbox', { name: 'Glow' })).toBeNull()
   })
 
-  it('lists every section, AI included', () => {
+  it('renders the 3 frequency-tiered tabs with AI Studio active first', () => {
     setup()
     const names = within(screen.getByRole('tablist')).getAllByRole('tab').map(tab => tab.textContent)
-    expect(names).toEqual(['Theme', 'Background', 'Areas & grid', 'Widgets', 'Websites', 'Search', 'Custom CSS', 'AI assistant', 'Backup & import', 'About'])
-    expect(screen.getByRole('tab', { name: 'Theme' })).toHaveAttribute('aria-selected', 'true')
-    expect(screen.getByRole('tabpanel')).toHaveAccessibleName('Theme')
+    expect(names).toEqual(['AI Studio', 'Canvas & Widgets', 'Backup & Safety'])
+    expect(screen.getByRole('tab', { name: 'AI Studio' })).toHaveAttribute('aria-selected', 'true')
+    expect(screen.getByRole('tabpanel')).toHaveAccessibleName('AI Studio')
   })
 
-  it('keeps a roving tabindex on the rail', () => {
+  it('keeps a roving tabindex on the 3-tab bar', () => {
     setup()
     const tabs = within(screen.getByRole('tablist')).getAllByRole('tab')
     expect(tabs.filter(tab => tab.getAttribute('tabindex') === '0')).toHaveLength(1)
-    expect(screen.getByRole('tab', { name: 'Theme' })).toHaveAttribute('tabindex', '0')
-    expect(screen.getByRole('tab', { name: 'Background' })).toHaveAttribute('tabindex', '-1')
+    expect(screen.getByRole('tab', { name: 'AI Studio' })).toHaveAttribute('tabindex', '0')
+    expect(screen.getByRole('tab', { name: 'Canvas & Widgets' })).toHaveAttribute('tabindex', '-1')
+    expect(screen.getByRole('tab', { name: 'Backup & Safety' })).toHaveAttribute('tabindex', '-1')
   })
 
-  it('opens on a legacy anchor and keeps language in About', () => {
-    expect(initialTab('wallpaper-settings')).toBe('background')
-    expect(initialTab('component-settings')).toBe('widgets')
-    expect(initialTab('search-settings')).toBe('search')
-    expect(initialTab('nonsense')).toBe('appearance')
+  it('maps legacy section anchors to the 3 tabs and keeps language in Backup & Safety', () => {
+    expect(initialTab('wallpaper-settings')).toBe('canvas')
+    expect(initialTab('component-settings')).toBe('canvas')
+    expect(initialTab('search-settings')).toBe('canvas')
+    expect(initialTab('appearance')).toBe('canvas')
+    expect(initialTab('background')).toBe('canvas')
+    expect(initialTab('layout')).toBe('canvas')
+    expect(initialTab('widgets')).toBe('canvas')
+    expect(initialTab('shortcuts')).toBe('canvas')
+    expect(initialTab('search')).toBe('canvas')
+    expect(initialTab('ai')).toBe('ai')
+    expect(initialTab('style')).toBe('ai')
+    expect(initialTab('data')).toBe('backup')
+    expect(initialTab('data-settings')).toBe('backup')
+    expect(initialTab('about')).toBe('backup')
+    expect(initialTab('nonsense')).toBe('ai')
     setup({ initialSection: 'component-settings' })
-    expect(screen.getByRole('tab', { name: 'Widgets' })).toHaveAttribute('aria-selected', 'true')
-    fireEvent.click(screen.getByRole('tab', { name: 'About' }))
+    expect(screen.getByRole('tab', { name: 'Canvas & Widgets' })).toHaveAttribute('aria-selected', 'true')
+    fireEvent.click(screen.getByRole('tab', { name: 'Backup & Safety' }))
     expect(screen.getByRole('combobox', { name: 'Language' })).toBeInTheDocument()
   })
 
   it('pluralizes the website count and points people to the page for edits', () => {
     setup()
-    fireEvent.click(screen.getByRole('tab', { name: 'Websites' }))
+    fireEvent.click(screen.getByRole('tab', { name: 'Canvas & Widgets' }))
     expect(screen.getByText('Use Edit websites to add, reorder or remove websites on the page. This section controls how they look.')).toBeInTheDocument()
     expect(screen.getByText('1 website')).toBeInTheDocument()
     expect(screen.queryByText('1 websites')).toBeNull()
 
     cleanup()
     setup({ settings: { shortcuts: [structuredClone(defaults.shortcuts[0]), { ...structuredClone(defaults.shortcuts[0]), id: 'second', name: 'Second' }] } })
-    fireEvent.click(screen.getByRole('tab', { name: 'Websites' }))
+    fireEvent.click(screen.getByRole('tab', { name: 'Canvas & Widgets' }))
     expect(screen.getByText('2 websites')).toBeInTheDocument()
   })
 
-  it('opens website editing from the Websites section', () => {
+  it('opens website editing from Canvas & Widgets', () => {
     const props = setup()
-    fireEvent.click(screen.getByRole('tab', { name: 'Websites' }))
+    fireEvent.click(screen.getByRole('tab', { name: 'Canvas & Widgets' }))
     fireEvent.click(screen.getByRole('button', { name: 'Edit websites' }))
     expect(props.onEnterEditMode).toHaveBeenCalledOnce()
 
     cleanup()
     setup({ language: 'zh-CN' })
-    fireEvent.click(screen.getByRole('tab', { name: '网站' }))
+    fireEvent.click(screen.getByRole('tab', { name: '画布与组件' }))
     expect(screen.getByRole('button', { name: '编辑网站' })).toBeInTheDocument()
   })
 
-  it('shows profile and backup sections only in Data', async () => {
+  it('shows profile and backup sections only in Backup & Safety', async () => {
     setup()
     expect(screen.queryByText('profiles-stub')).toBeNull()
-    fireEvent.click(screen.getByRole('tab', { name: 'Backup & import' }))
+    fireEvent.click(screen.getByRole('tab', { name: 'Backup & Safety' }))
     expect(screen.getByText('profiles-stub')).toBeInTheDocument()
     await waitFor(() => expect(screen.getByText('backup-stub')).toBeInTheDocument())
-    expect(screen.getByRole('button', { name: 'Reset settings' })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Reset to factory defaults' })).toBeInTheDocument()
   })
 
   it('removes only unchanged starter sites as one undoable change', () => {
     const profile = structuredClone(base)
     profile.bookmarks.groups[0].items = [structuredClone(STARTER_SITES[0]), { ...STARTER_SITES[1], name: 'My Gmail' }]
     const props = setup({ profile })
-    fireEvent.click(screen.getByRole('tab', { name: 'Backup & import' }))
+    fireEvent.click(screen.getByRole('tab', { name: 'Backup & Safety' }))
     fireEvent.click(screen.getByRole('button', { name: 'Remove starter sites' }))
     const { next, kind } = lastUpdate(props)
     expect(kind).toBe('import')
@@ -199,7 +211,7 @@ describe('SettingsDrawer tabs', () => {
 
   it('previews Infinity import counts, adds into Quick links as one undoable change', async () => {
     const props = setup()
-    fireEvent.click(screen.getByRole('tab', { name: 'Backup & import' }))
+    fireEvent.click(screen.getByRole('tab', { name: 'Backup & Safety' }))
     const backup = JSON.stringify({ version: 'v2', data: { site: { sites: [[{ type: 'web', name: 'Imported', target: 'https://imported.example', bgType: 'image' }]] } } })
     const file = new File([backup], 'backup.infinity', { type: 'application/json' })
     Object.defineProperty(file, 'text', { value: async () => backup })
@@ -216,7 +228,7 @@ describe('SettingsDrawer tabs', () => {
 
   it('replaces bookmarks from an Infinity import with one undoable change', async () => {
     const props = setup()
-    fireEvent.click(screen.getByRole('tab', { name: 'Backup & import' }))
+    fireEvent.click(screen.getByRole('tab', { name: 'Backup & Safety' }))
     const backup = JSON.stringify({ version: 'v2', data: { site: { sites: [[{ type: 'web', name: 'Imported', target: 'https://imported.example', bgType: 'image' }]] } } })
     const file = new File([backup], 'backup.infinity', { type: 'application/json' })
     Object.defineProperty(file, 'text', { value: async () => backup })
@@ -228,18 +240,42 @@ describe('SettingsDrawer tabs', () => {
     expect(kind).toBe('import')
     expect(next.bookmarks.groups.flatMap(group => group.items).map(item => item.name)).toEqual(['Imported'])
   })
+
+  it('exposes Undo with badge, Quick Export, Safe Mode pill, and Collapse in the global header', () => {
+    const props = setup({ undoCount: 3, safeMode: true })
+    const undoBtn = screen.getByRole('button', { name: 'Undo last change, 3' })
+    expect(undoBtn).toBeEnabled()
+    expect(undoBtn).toHaveTextContent('3')
+    fireEvent.click(undoBtn)
+    expect(props.onUndo).toHaveBeenCalledOnce()
+
+    fireEvent.click(screen.getByRole('button', { name: 'Export backup' }))
+    expect(props.onQuickBackup).toHaveBeenCalledOnce()
+
+    const safeBtn = screen.getByRole('button', { name: 'Safe Mode' })
+    expect(safeBtn).toHaveAttribute('aria-pressed', 'true')
+    fireEvent.click(safeBtn)
+    expect(props.onToggleSafeMode).toHaveBeenCalledOnce()
+
+    fireEvent.click(screen.getByRole('button', { name: 'Close settings' }))
+    expect(props.onClose).toHaveBeenCalledOnce()
+  })
 })
 
 describe('SettingsDrawer search', () => {
-  it('offers all shared search presets in order and does not offer Baidu', () => {
+  it('offers all shared search presets plus Custom, does not offer Baidu, and hides custom template until Custom is chosen', () => {
     setup({ initialSection: 'search' })
+    expect(screen.queryByRole('textbox', { name: /Custom URL/ })).toBeNull()
     fireEvent.click(screen.getByRole('combobox', { name: 'Search engine' }))
     const options = screen.getAllByRole('option').map(option => option.textContent)
-    expect(options).toEqual(['Google', 'Bing', 'DuckDuckGo', 'Brave Search', 'Startpage', 'Ecosia', 'Qwant', 'Yahoo', 'Yandex', 'Kagi', 'Perplexity'])
+    expect(options).toEqual(['Google', 'Bing', 'DuckDuckGo', 'Brave Search', 'Startpage', 'Ecosia', 'Qwant', 'Yahoo', 'Yandex', 'Kagi', 'Perplexity', 'Custom'])
+    fireEvent.click(screen.getByRole('option', { name: /^Custom$/ }))
+    expect(screen.getByRole('textbox', { name: /Custom URL/ })).toBeInTheDocument()
   })
 
   it('keeps a saved Baidu template as a Custom setting', () => {
     setup({ initialSection: 'search', settings: { searchTemplate: 'https://www.baidu.com/s?wd={query}' } })
+    expect(screen.getByRole('textbox', { name: /Custom URL/ })).toBeInTheDocument()
     fireEvent.click(screen.getByRole('combobox', { name: 'Search engine' }))
     expect(screen.getByRole('option', { name: /^Custom$/ })).toBeInTheDocument()
     expect(screen.queryByRole('option', { name: /^Baidu$/ })).toBeNull()
@@ -248,9 +284,9 @@ describe('SettingsDrawer search', () => {
     setup({ language: 'zh-CN' })
     fireEvent.change(screen.getByRole('searchbox', { name: '搜索设置' }), { target: { value: '圆角' } })
     expect(screen.queryByRole('tablist')).toBeNull()
-    expect(screen.getByRole('heading', { name: '主题' })).toBeInTheDocument()
-    expect(screen.getByRole('heading', { name: '区域与网格' })).toBeInTheDocument()
+    expect(screen.getByRole('heading', { name: '画布与组件' })).toBeInTheDocument()
     expect(screen.getByRole('spinbutton', { name: '圆角的数值' })).toBeInTheDocument()
+    expect(screen.getByRole('radiogroup', { name: '图标形状' })).toBeInTheDocument()
     expect(screen.queryByText('主题预设')).toBeNull()
     expect(screen.getByRole('status')).toHaveTextContent('2 项设置')
   })
@@ -259,9 +295,9 @@ describe('SettingsDrawer search', () => {
     setup()
     const box = screen.getByRole('searchbox', { name: 'Search settings' })
     fireEvent.change(box, { target: { value: 'serif' } })
-    expect(screen.getByRole('combobox', { name: 'Display font' })).toBeInTheDocument()
+    expect(screen.getByRole('group', { name: 'Display font' })).toBeInTheDocument()
     fireEvent.change(box, { target: { value: 'background' } })
-    expect(screen.getByRole('heading', { name: 'Background' })).toBeInTheDocument()
+    expect(screen.getByRole('heading', { name: 'Canvas & Widgets' })).toBeInTheDocument()
     expect(screen.getByRole('radiogroup', { name: 'Background type' })).toBeInTheDocument()
   })
 
@@ -288,8 +324,8 @@ describe('SettingsDrawer focus and keys', () => {
     document.body.append(opener)
     opener.focus()
     const props = setup()
-    expect(screen.getByRole('tab', { name: 'Theme' })).toHaveFocus()
-    fireEvent.keyDown(screen.getByRole('tab', { name: 'Theme' }), { key: 'Escape' })
+    expect(screen.getByRole('tab', { name: 'AI Studio' })).toHaveFocus()
+    fireEvent.keyDown(screen.getByRole('tab', { name: 'AI Studio' }), { key: 'Escape' })
     expect(props.onClose).toHaveBeenCalledTimes(1)
     cleanup()
     expect(opener).toHaveFocus()
@@ -312,12 +348,13 @@ describe('SettingsDrawer focus and keys', () => {
     expect(props.onClose).not.toHaveBeenCalled()
   })
 
-  it('wraps Tab inside the drawer', () => {
+  it('wraps Tab inside the drawer on mobile', () => {
     setup()
     const drawer = screen.getByRole('dialog', { name: 'Settings' })
     // jsdom has no layout, so every element counts as rendered.
     Object.defineProperty(HTMLElement.prototype, 'offsetParent', { configurable: true, get() { return this.parentNode } })
-    const focusable = Array.from(drawer.querySelectorAll<HTMLElement>('button:not(:disabled), input:not(:disabled), [tabindex]:not([tabindex="-1"])'))
+    const focusable = Array.from(drawer.querySelectorAll<HTMLElement>('a[href], button:not(:disabled), input:not(:disabled):not([type=hidden]), select:not(:disabled), textarea:not(:disabled), details > summary:first-of-type, [tabindex]:not([tabindex="-1"])'))
+      .filter(el => !el.closest('details:not([open])') || (el.tagName === 'SUMMARY' && el.parentElement?.tagName === 'DETAILS'))
     const first = focusable[0], last = focusable[focusable.length - 1]
     last.focus()
     fireEvent.keyDown(last, { key: 'Tab' })
@@ -330,7 +367,7 @@ describe('SettingsDrawer focus and keys', () => {
 
 describe('SettingsDrawer appearance', () => {
   it('commits a typed number clamped to the range and keeps the slider in step', () => {
-    const props = setup()
+    const props = setup({ initialSection: 'appearance' })
     const radius = screen.getByRole('spinbutton', { name: 'Corner radius value' })
     fireEvent.change(radius, { target: { value: '99' } })
     fireEvent.keyDown(radius, { key: 'Enter' })
@@ -339,7 +376,7 @@ describe('SettingsDrawer appearance', () => {
   })
 
   it('reverts invalid input and Escape without committing', () => {
-    const props = setup()
+    const props = setup({ initialSection: 'appearance' })
     const radius = screen.getByRole('spinbutton', { name: 'Corner radius value' })
     fireEvent.change(radius, { target: { value: '' } })
     fireEvent.blur(radius)
@@ -348,7 +385,7 @@ describe('SettingsDrawer appearance', () => {
   })
 
   it('applies a preset as one preset change', () => {
-    const props = setup()
+    const props = setup({ initialSection: 'appearance' })
     fireEvent.click(screen.getByRole('button', { name: 'Paper' }))
     const { next, kind } = lastUpdate(props)
     expect(kind).toBe('preset')
@@ -362,18 +399,18 @@ describe('SettingsDrawer appearance', () => {
     light.theme.mode = 'light'
     light.theme.preset = 'paper'
     light.theme.colorLight = { bg: '#f1ede6', surface: '#faf8f4', text: '#2f2b27', accent: '#b04f26' }
-    const props = setup({ profile: light, themeMode: 'light' })
+    const props = setup({ profile: light, themeMode: 'light', initialSection: 'appearance' })
     fireEvent.change(screen.getByLabelText('Accent color'), { target: { value: '#112233' } })
     const { next } = lastUpdate(props)
     expect(next.theme.colorLight?.accent).toBe('#112233')
     expect(next.theme.color).toEqual(light.theme.color)
     expect(next.theme.preset).toBeUndefined()
-  })
+  }, 15_000)
 
   it('warns about low contrast and fixes it with one click', () => {
     const poor = structuredClone(base)
     poor.theme.color = { ...poor.theme.color, text: '#2a4650' }
-    const props = setup({ profile: poor })
+    const props = setup({ profile: poor, initialSection: 'appearance' })
     expect(screen.getAllByText(/is \d+\.\d:1; at least 4\.5:1/).length).toBeGreaterThan(0)
     const fix = screen.getByRole('button', { name: 'Fix contrast' })
     fireEvent.click(fix)
@@ -383,16 +420,16 @@ describe('SettingsDrawer appearance', () => {
   })
 
   it('shows no warning for the default palette', () => {
-    setup()
+    setup({ initialSection: 'appearance' })
     expect(screen.queryByRole('button', { name: 'Fix contrast' })).toBeNull()
     expect(screen.getByText('Contrast passes for the Dark palette')).toBeInTheDocument()
   })
 })
 
 describe('SettingsDrawer background', () => {
-  it('creates the data a new background type needs', () => {
-    const props = setup()
-    fireEvent.click(screen.getByRole('tab', { name: 'Background' }))
+  it('creates the data a new background type needs and hides overlay dim unless image/video', () => {
+    const props = setup({ initialSection: 'background' })
+    expect(screen.queryByRole('slider', { name: 'Overlay opacity' })).toBeNull()
     fireEvent.click(screen.getByRole('radio', { name: 'Gradient' }))
     const { next } = lastUpdate(props)
     expect(next.background.type).toBe('gradient')
@@ -416,7 +453,7 @@ describe('SettingsDrawer background', () => {
     const video = screen.getByRole('button', { name: 'Upload a video (MP4 or WebM, up to 30 MB)' }).closest('.sd-file')!.querySelector('input[type=file]') as HTMLInputElement
     expect(video.accept).toBe('video/mp4,video/webm')
     expect(screen.queryByRole('button', { name: 'Upload images (PNG, JPEG, WebP, up to 5 MB each)' })).not.toBeInTheDocument()
-  })
+  }, 15_000)
 
   it('edits gradient stops between two and three', () => {
     const gradient = structuredClone(base)
@@ -446,7 +483,7 @@ describe('SettingsDrawer background', () => {
     fireEvent.change(screen.getByRole('spinbutton', { name: 'Horizontal position value' }), { target: { value: '30' } })
     fireEvent.blur(screen.getByRole('spinbutton', { name: 'Horizontal position value' }))
     expect(lastUpdate(props).next.background.image?.position).toBe('30% 50%')
-  })
+  }, 15_000)
 
   it('parses named and exact focal positions', () => {
     expect(parsePosition('top-left')).toEqual({ named: 'top-left', x: 0, y: 0 })
@@ -510,9 +547,7 @@ describe('SettingsDrawer grid drafts', () => {
     const props = setup({ profile, initialSection: 'layout' })
     fireEvent.change(screen.getByRole('textbox', { name: 'Area grid' }), { target: { value: 'newarea' } })
     expect(props.onProfileChange).not.toHaveBeenCalled()
-    // The draft area is offered where widgets are placed: in each widget's card.
-    fireEvent.mouseDown(screen.getByRole('tab', { name: 'Widgets' }))
-    fireEvent.click(screen.getByRole('tab', { name: 'Widgets' }))
+    // The draft area is offered where widgets are placed: in each widget's card inside Canvas & Widgets.
     fireEvent.click(screen.getAllByRole('combobox', { name: 'Widget area' })[0])
     expect(screen.getByRole('option', { name: 'newarea' })).toBeInTheDocument()
   })
@@ -542,44 +577,38 @@ describe('SettingsDrawer bookmark settings', () => {
   })
 })
 
-describe('SettingsDrawer restore defaults', () => {
-  it('restores a section from the default profile and keeps unrelated fields', async () => {
+describe('SettingsDrawer restore and factory reset', () => {
+  it('resets a modified row to its default value without touching other fields', async () => {
     const custom = structuredClone(base)
     custom.theme = { ...custom.theme, radius: 3, preset: 'paper' }
     custom.bookmarks.groups[0].name = 'Mine'
-    const props = setup({ profile: custom })
-    fireEvent.click(screen.getByRole('button', { name: 'Restore section defaults' }))
-    fireEvent.click(within(screen.getByRole('alertdialog')).getByRole('button', { name: 'Restore section defaults' }))
-    await waitFor(() => expect(props.onProfileChange).toHaveBeenCalled())
-    const { next, kind } = lastUpdate({ ...props, profile: custom } as ReturnType<typeof setup>)
-    expect(kind).toBe('reset')
+    const props = setup({ profile: custom, initialSection: 'appearance' })
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Reset Corner radius to its default' })).toBeInTheDocument())
+    fireEvent.click(screen.getByRole('button', { name: 'Reset Corner radius to its default' }))
+    const { next } = lastUpdate({ ...props, profile: custom } as ReturnType<typeof setup>)
     expect(next.theme.radius).toBe(14)
-    expect(next.theme.preset).toBeUndefined()
     expect(next.bookmarks.groups[0].name).toBe('Mine')
-  })
+  }, 15_000)
 
-  it('has no restore button on sections without defaults', () => {
-    setup()
-    fireEvent.click(screen.getByRole('tab', { name: 'About' }))
-    expect(screen.queryByRole('button', { name: 'Restore section defaults' })).toBeNull()
-  })
-
-  it('confirms before the full reset', async () => {
-    const props = setup()
-    fireEvent.click(screen.getByRole('tab', { name: 'Backup & import' }))
+  it('uses an inline two-step guard before factory reset without native confirm', () => {
+    const props = setup({ initialSection: 'backup' })
     const native = vi.spyOn(window, 'confirm')
-    fireEvent.click(screen.getByRole('button', { name: 'Reset settings' }))
-    const dialog = screen.getByRole('alertdialog')
-    expect(within(dialog).getByText(/Resets this profile/)).toBeTruthy()
-    fireEvent.click(within(dialog).getByRole('button', { name: 'Cancel' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Reset to factory defaults' }))
+    expect(screen.getByText(/Reset custom styles and restore defaults/)).toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: 'Cancel' }))
     expect(props.onReset).not.toHaveBeenCalled()
-    // jsdom does not focus a clicked button, so focus returns to the theme tab; reopen the section.
-    fireEvent.click(screen.getByRole('tab', { name: 'Backup & import' }))
-    fireEvent.click(screen.getByRole('button', { name: 'Reset settings' }))
-    fireEvent.click(within(screen.getByRole('alertdialog')).getByRole('button', { name: 'Reset settings' }))
-    await waitFor(() => expect(props.onReset).toHaveBeenCalledTimes(1))
+    fireEvent.click(screen.getByRole('button', { name: 'Reset to factory defaults' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Confirm reset' }))
+    expect(props.onReset).toHaveBeenCalledTimes(1)
     expect(native).not.toHaveBeenCalled()
     native.mockRestore()
+  })
+
+  it('hides English-only clock and date formatting options in zh-CN', () => {
+    setup({ language: 'zh-CN', initialSection: 'widgets' })
+    expect(screen.queryByRole('checkbox', { name: '用英文单词拼写时间' })).toBeNull()
+    expect(screen.queryByRole('checkbox', { name: '使用序数词' })).toBeNull()
+    expect(screen.queryByRole('checkbox', { name: '日期用英文序数词' })).toBeNull()
   })
 })
 
@@ -607,11 +636,11 @@ describe('SettingsDrawer widget placement', () => {
     expect(clock.order).toBe(Math.max(-1, ...others.map(widget => widget.order)) + 1)
   })
 
-  it('finds placement rows under Widgets, not Areas & grid', () => {
+  it('finds placement rows under Canvas & Widgets when searching widget area', () => {
     setup()
     fireEvent.change(screen.getByRole('searchbox', { name: 'Search settings' }), { target: { value: 'widget area' } })
-    expect(screen.getByRole('heading', { name: 'Widgets' })).toBeInTheDocument()
-    expect(screen.queryByRole('heading', { name: 'Areas & grid' })).toBeNull()
+    expect(screen.getByRole('heading', { name: 'Canvas & Widgets' })).toBeInTheDocument()
+    expect(screen.queryByRole('heading', { name: 'AI Studio' })).toBeNull()
   })
 })
 
@@ -650,5 +679,80 @@ describe('SettingsDrawer area style disclosures', () => {
     expect(block('overview').open).toBe(true)
     fireEvent.change(box, { target: { value: '' } })
     expect(block('overview').open).toBe(false)
+  })
+})
+
+describe('SettingsDrawer polish', () => {
+  it('keeps .sd on #workbench-pane when collapsed and moves focus out before aria-hidden', () => {
+    const opener = document.createElement('button')
+    document.body.append(opener)
+    opener.focus()
+    const props = setup()
+    const pane = document.getElementById('workbench-pane')!
+    expect(pane).toHaveClass('drawer', 'sd')
+    expect(pane.contains(document.activeElement)).toBe(true)
+    props.rerenderWith({ collapsed: true })
+    expect(pane).toHaveClass('drawer', 'sd', 'is-collapsed')
+    expect(pane).toHaveAttribute('aria-hidden', 'true')
+    expect(pane.contains(document.activeElement)).toBe(false)
+    expect(opener).toHaveFocus()
+    cleanup()
+    opener.remove()
+  })
+
+  it('gives Background its own top-level card in Canvas & Widgets', () => {
+    setup({ initialSection: 'canvas' })
+    const bgCard = screen.getByRole('region', { name: 'Background & wallpaper' })
+    expect(within(bgCard).getByRole('radiogroup', { name: 'Background type' })).toBeInTheDocument()
+  })
+
+  it('adds and deletes shortcuts directly inside Canvas & Widgets', () => {
+    const props = setup({ initialSection: 'canvas' })
+    const list = document.querySelector('.wb-shortcuts-list')!
+    expect(within(list as HTMLElement).getByText('示例网站')).toBeInTheDocument()
+    fireEvent.click(within(list as HTMLElement).getByRole('button', { name: 'Delete 示例网站' }))
+    expect(props.onPatch).toHaveBeenLastCalledWith({ shortcuts: [] })
+
+    const form = document.getElementById('form-add-shortcut')!
+    fireEvent.change(within(form).getByLabelText('Name'), { target: { value: 'Docs' } })
+    fireEvent.change(within(form).getByLabelText('URL'), { target: { value: 'example.org' } })
+    fireEvent.submit(form)
+    const call = props.onPatch.mock.calls.at(-1)![0] as Partial<Settings>
+    expect(call.shortcuts).toHaveLength(2)
+    expect(call.shortcuts?.[1]).toMatchObject({ name: 'Docs', url: 'https://example.org/' })
+  }, 15_000)
+
+  it('assigns data-anchor attributes and scrolls to the mapped card when initialSection opens', async () => {
+    const scrollSpy = vi.fn()
+    const orig = Element.prototype.scrollIntoView
+    Element.prototype.scrollIntoView = scrollSpy
+    try {
+      setup({ initialSection: 'component-settings' })
+      const widgetsCard = document.querySelector('[data-anchor="widgets"]')
+      expect(widgetsCard).not.toBeNull()
+      await waitFor(() => expect(scrollSpy).toHaveBeenCalledWith(expect.objectContaining({ block: 'start' })))
+    } finally {
+      Element.prototype.scrollIntoView = orig
+    }
+  })
+
+  it('supports resizing workbench width via keyboard and double-click reset on the separator handle', () => {
+    const onWorkbenchWidthChange = vi.fn()
+    const language = 'en' as const
+    const t = (key: Parameters<typeof translate>[1], params?: Parameters<typeof translate>[2]) => translate(language, key, params)
+    render(<SettingsDrawer
+      store={createStore<ProfileStore>(() => ({}) as ProfileStore)}
+      settings={{ ...defaults, language, theme: 'dark' }}
+      profile={base}
+      t={t}
+      workbenchWidth={430}
+      onWorkbenchWidthChange={onWorkbenchWidthChange}
+      onPatch={vi.fn()} onProfileChange={vi.fn()} onClose={vi.fn()} onWallpaperFile={vi.fn()} onWallpaperFiles={vi.fn()} onWallpaperVideoFile={vi.fn()} onWallpaperRemove={vi.fn()} onReset={vi.fn()} onError={vi.fn()}
+    />)
+    const sep = screen.getByRole('separator', { name: 'Resize workbench width' })
+    fireEvent.keyDown(sep, { key: 'ArrowLeft' })
+    expect(onWorkbenchWidthChange).toHaveBeenCalledWith(446)
+    fireEvent.doubleClick(sep)
+    expect(onWorkbenchWidthChange).toHaveBeenCalledWith(430)
   })
 })

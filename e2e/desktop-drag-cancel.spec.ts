@@ -157,12 +157,15 @@ test('auto-scrolls while dragging in a 900x500 viewport with 40 items', async ()
     const page = session.page
     const before = await readGroups(page)
     await loadDragLayer(page, 'i0')
-    expect(await page.evaluate(() => document.scrollingElement!.scrollHeight > window.innerHeight)).toBe(true)
+    expect(await page.evaluate(() => {
+      const pane = document.querySelector('#canvas-pane')!
+      return pane.scrollHeight > pane.clientHeight
+    })).toBe(true)
     await page.mouse.move((await center(tile(page, 'i0'))).x, (await center(tile(page, 'i0'))).y)
     await page.mouse.down()
     await page.mouse.move((await center(tile(page, 'i0'))).x + 10, (await center(tile(page, 'i0'))).y, { steps: 2 })
     await page.mouse.move(450, 495, { steps: 8 })
-    await expect.poll(() => page.evaluate(() => window.scrollY), { timeout: 5000 }).toBeGreaterThan(0)
+    await expect.poll(() => page.evaluate(() => document.querySelector('#canvas-pane')!.scrollTop), { timeout: 5000 }).toBeGreaterThan(0)
     await page.mouse.move(450, 250, { steps: 8 })
     await page.mouse.up()
     await page.waitForFunction(() => document.querySelector('.bookmarks [data-sortable-id]')?.getAttribute('data-sortable-id') !== 'i0')

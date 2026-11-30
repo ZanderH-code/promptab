@@ -1,10 +1,10 @@
-import { Check, Plus, Settings as SettingsIcon, X } from 'lucide-react'
+import { Check, PanelRight, Plus, Shield, X } from 'lucide-react'
 import { lazy, memo, Suspense, useCallback, useEffect, useMemo, useRef, useState, type ComponentProps, type CSSProperties, type FormEvent } from 'react'
 import type { ProfileV2 } from '../core/schema/profile'
 import { backgroundStyle, useThemeTokens, wallpaperStyle } from './useTheme'
 import { defaults, type Settings, type Shortcut } from '../core/model'
 import { finishShortcut } from '../core/shortcut'
-import { systemLanguage, translate, type MessageKey, type MessageParams } from '../i18n'
+import { systemLanguage, toMessageRef, translate, type MessageKey, type MessageParams } from '../i18n'
 import type { ContextMenuItem } from '../ui/ContextMenu'
 import type { OnboardingAction } from '../widgets/OnboardingCard'
 import { ProfileWidgets } from '../widgets/ProfileWidgets'
@@ -13,7 +13,7 @@ import { extensionStorage } from '../platform/extension'
 import { moveBookmarks } from '../widgets/bookmarkGroups'
 import { Banners, PreviewBanner, SafeModeBanner } from '../features/banners/Banners'
 import { useSafeMode } from './safeMode'
-import { useSettings } from './useSettings'
+import { assets, createAppProfileStorage, createAppThemeLibrary, useSettings } from './useSettings'
 import { useAssetFonts } from './useAssetFonts'
 import { useUserCss } from './useUserCss'
 import { useWallpaper } from './useWallpaper'
@@ -39,6 +39,18 @@ type WidgetHandlers = Required<Pick<ComponentProps<typeof ProfileWidgets>, typeo
 
 const MENU_MARGIN = 180
 const ICON_RADIUS = { circle: '50%', rounded: '24%', square: '4px' } as const
+const WB_WIDTH_KEY = 'promptab.workbench.width'
+const WB_DEFAULT_WIDTH = 430
+const WB_MIN_WIDTH = 360
+const WB_MAX_WIDTH = 560
+
+function readWorkbenchWidth(): number {
+  try {
+    const raw = Number(localStorage.getItem(WB_WIDTH_KEY))
+    if (Number.isFinite(raw) && raw >= WB_MIN_WIDTH && raw <= WB_MAX_WIDTH) return Math.round(raw)
+  } catch { /* Storage can be unavailable. */ }
+  return WB_DEFAULT_WIDTH
+}
 
 function appStyle(s: Settings, profile: ProfileV2 | null) {
   return {
@@ -65,6 +77,7 @@ export default function App() {
     return () => { alive = false; cancelAnimationFrame(first); cancelAnimationFrame(second) }
   }, [store])
   const [keyboardHelpOpen, setKeyboardHelpOpen] = useState(false)
+  const toggleWorkbenchRef = useRef<() => void>(() => {})
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
       // newShortcut and openSettings are declared after the loading return, so they do not exist until settings do.
@@ -75,12 +88,17 @@ export default function App() {
       // it. Help counts as a dialog even before its portal renders. The settings drawer edits this
       // page, so undo still works there; only single-letter keys stop.
       if (keyboardHelpOpen || document.querySelector('[role="dialog"].mnt-folder-dialog, .modal-backdrop')) return
+      if ((event.ctrlKey || event.metaKey) && !event.shiftKey && !event.altKey && event.key === '\\') {
+        event.preventDefault()
+        toggleWorkbenchRef.current()
+        return
+      }
       if ((event.ctrlKey || event.metaKey) && !event.shiftKey && event.key.toLowerCase() === 'z' && !typing) {
         event.preventDefault()
         undo()
         return
       }
-      if (document.querySelector('.drawer.sd')) return
+      if (document.querySelector('.drawer.sd:not(.is-collapsed)')) return
       // Esc leaves edit mode when no layer above owns it. The context menu closes itself on the
       // same key, and safe mode's own 3×Esc listener is separate, so this does not swallow the
       // presses it counts.
@@ -101,7 +119,21 @@ export default function App() {
     return () => window.removeEventListener('keydown', onKeyDown)
   }, [undo, settings, patch, profile, keyboardHelpOpen])
   const [drawer, setDrawer] = useState(false)
+  const [drawerRendered, setDrawerRendered] = useState(false)
+  const [drawerClosing, setDrawerClosing] = useState(false)
+  const closeTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined)
+  useEffect(() => () => clearTimeout(closeTimer.current), [])
   useEffect(() => { if (drawer) setSyncMounted(true) }, [drawer])
+  const [undoCount, setUndoCount] = useState(0)
+  useEffect(() => {
+    if (!store) { setUndoCount(0); return }
+    const update = () => {
+      const st = store.getState()
+      setUndoCount(st.undoCounts?.[st.activeProfileId] ?? 0)
+    }
+    update()
+    return store.subscribe(update)
+  }, [store])
   const [editMode, setEditMode] = useState(false)
   const [onboardingEligible, setOnboardingEligible] = useState(() => localStorage.getItem('mnt:onboarding:eligible') === 'true')
   const [onboardingDismissed, setOnboardingDismissed] = useState(() => localStorage.getItem('mnt:onboarding:dismissed') === 'true')
@@ -112,6 +144,10 @@ export default function App() {
     return () => window.removeEventListener('mnt:onboarding-ready', refresh)
   }, [])
   const [drawerSection, setDrawerSection] = useState<string | undefined>()
+  const [sectionRequest, setSectionRequest] = useState(0)
+  const [workbenchWidth, setWorkbenchWidth] = useState(readWorkbenchWidth)
+  const [workbenchResizing, setWorkbenchResizing] = useState(false)
+  const [confirmOpenGroup, setConfirmOpenGroup] = useState<ProfileV2['bookmarks']['groups'][number] | null>(null)
   const [editing, setEditing] = useState<Shortcut | null>(null)
   const addGroupId = useRef<string | undefined>(undefined)
   /** The onboarding step the person opened, so the card can stay until that step is actually done. */
@@ -226,17 +262,64 @@ export default function App() {
     setDrawer(false)
     if (onboardingStep.current === 'theme' || onboardingStep.current === 'ai') dismissOnboarding()
     else onboardingStep.current = null
+    clearTimeout(closeTimer.current)
+    const reduceMotion = profile?.prefs.reduceMotion === 'on' || (profile?.prefs.reduceMotion !== 'off' && typeof window.matchMedia === 'function' && window.matchMedia('(prefers-reduced-motion: reduce)').matches)
+    if (reduceMotion) {
+      setDrawerClosing(false)
+      setDrawerRendered(false)
+    } else {
+      setDrawerClosing(true)
+      closeTimer.current = setTimeout(() => {
+        setDrawerClosing(false)
+        setDrawerRendered(false)
+      }, 240)
+    }
   }
 
   const openSettings = (section?: string) => {
+    clearTimeout(closeTimer.current)
     setEditMode(false)
     setDrawerSection(section)
+    setSectionRequest(value => value + 1)
+    setDrawerClosing(false)
+    setDrawerRendered(true)
     setDrawer(true)
   }
 
-  const openGroupLinks = (group: ProfileV2['bookmarks']['groups'][number]) => {
-    if (group.items.length > 8 && !confirm(t('groups.confirmOpenAll', { count: group.items.length }))) return
+  const updateWorkbenchWidth = (next: number) => {
+    const clamped = Math.min(WB_MAX_WIDTH, Math.max(WB_MIN_WIDTH, Math.round(next)))
+    setWorkbenchWidth(clamped)
+    try { localStorage.setItem(WB_WIDTH_KEY, String(clamped)) } catch { /* Storage can be unavailable. */ }
+  }
+
+  toggleWorkbenchRef.current = () => {
+    if (drawer) closeDrawer()
+    else openSettings()
+  }
+
+  const quickBackup = async () => {
+    try {
+      const [{ createBackupV2Service }, { downloadJson }, { recordLastBackup }] = await Promise.all([
+        import('../storage/backup-v2'),
+        import('../ui/download'),
+        import('../features/settings/lastBackup'),
+      ])
+      const { persistence } = createAppProfileStorage()
+      const json = await createBackupV2Service({ profiles: persistence, assets, themes: createAppThemeLibrary() }).exportBackup()
+      downloadJson(json, `promptab-${new Date().toISOString().slice(0, 10)}.json`)
+      recordLastBackup()
+    } catch (err) {
+      setError(toMessageRef(err, 'error.export'))
+    }
+  }
+
+  const launchGroupLinks = (group: ProfileV2['bookmarks']['groups'][number]) => {
     group.items.forEach(item => { window.open(item.url, '_blank', 'noopener') })
+  }
+
+  const openGroupLinks = (group: ProfileV2['bookmarks']['groups'][number]) => {
+    if (group.items.length > 8) { setConfirmOpenGroup(group); return }
+    launchGroupLinks(group)
   }
 
   const newShortcut = (color: string): Shortcut => ({ id: crypto.randomUUID(), name: '', url: 'https://', color, icon: '' })
@@ -331,120 +414,188 @@ export default function App() {
     onWidgetChange: (widgetId, update) => run((st, id) => st.getState().updateProfile(id, p => ({ ...p, meta: { ...p.meta, updatedAt: new Date().toISOString() }, widgets: p.widgets.map(item => item.id === widgetId ? update(item as never) : item) }))),
   }
 
-  return (
-    <>
-    {(safe || previewLabel || syncMounted) && (
-      <Banners>
-        <Suspense fallback={null}>{syncMounted && store && <SyncApp store={store} language={s.language} />}</Suspense>
-        {previewLabel && <PreviewBanner t={t} name={previewLabel} showingOriginal={!!store?.getState().preview?.showingOriginal} onCompare={() => { const state = store?.getState(); state?.setPreviewOriginal(!state.preview?.showingOriginal) }} onApply={applyPreview} onDiscard={() => store?.getState().clearPreview()} />}
-        {safe && <SafeModeBanner
-          t={t}
-          canRollback={!!rollbackTarget}
-          onEditCss={() => openSettings('style')}
-          onRollback={() => { if (rollbackTarget) run((st, id) => st.getState().restoreSnapshot(id, rollbackTarget.id), false) }}
-          onExit={exitSafe}
-        />}
-      </Banners>
-    )}
-    <main
-      className={'app mnt-root ' + s.theme}
-      data-theme-mode={s.theme}
-      style={style}
-      onClick={closeMenu}
-      onContextMenu={event => openMenu(event, 'background', { clamp: true })}
-    >
-      <h1 className="visually-hidden">Promptab</h1>
-      {imageStyle && (
-        <div className="wallpaper" aria-hidden="true">
-          <div className="wallpaper-media" style={{ opacity: (profile!.background.image!.opacity ?? 100) / 100 }}><div className="wallpaper-image" style={imageStyle} /></div>
-          {!!profile!.background.tint && <div className="wallpaper-tint" style={{ '--mnt-wallpaper-tint': `${profile!.background.tint}%` } as CSSProperties} />}
-          <div className="wallpaper-shade" />
-          <div className="wallpaper-vignette" style={{ '--vignette': `${profile!.background.image!.vignette}%` } as CSSProperties} />
-        </div>
-      )}
-      {videoBackground && wallpaper.videoUrl && wallpaper.posterUrl && (
-        <div className="wallpaper" aria-hidden="true">
-          <div className="wallpaper-media" style={{ opacity: (videoBackground.opacity ?? 100) / 100 }}>
-            <Suspense fallback={<div className="wallpaper-image wallpaper-video-poster" style={{ backgroundImage: `url("${wallpaper.posterUrl}")` }} />}>
-              <WallpaperVideo src={wallpaper.videoUrl} poster={wallpaper.posterUrl} blur={videoBackground.blur} grayscale={videoBackground.grayscale} scale={videoBackground.scale ?? 1} reduceMotion={profile!.prefs.reduceMotion} />
-            </Suspense>
-          </div>
-          {!!profile!.background.tint && <div className="wallpaper-tint" style={{ '--mnt-wallpaper-tint': `${profile!.background.tint}%` } as CSSProperties} />}
-          <div className="wallpaper-shade" />
-          {!!videoBackground.vignette && <div className="wallpaper-vignette" style={{ '--vignette': `${videoBackground.vignette}%` } as CSSProperties} />}
-        </div>
-      )}
-      {/* A visible toolbar with its own settings button replaces the corner entry, so the page never shows two. */}
-      {!(profile && profile.widgets.some(widget => widget.type === 'toolbar' && !widget.hidden && (widget.props.actions ?? ['add', 'edit', 'settings']).includes('settings'))) && <header className="mnt-header">
-        <button className="settings-button mnt-settings-entry" onClick={() => openSettings()} aria-label={t('settings.open')}><SettingsIcon size={20} strokeWidth={1.5} aria-hidden="true" /> <span>{t('settings.button')}</span></button>
-      </header>}
-      {editMode && <nav className="edit-toolbar" aria-label={t('edit.toolbar')}>
-        <button type="button" onClick={() => setEditing(newShortcut('#b0a092'))}><Plus size={18} aria-hidden="true" />{t('shortcuts.add')}</button>
-        <button type="button" onClick={() => window.dispatchEvent(new CustomEvent('mnt:add-group', { cancelable: true }))}><Plus size={18} aria-hidden="true" />{t('groups.add')}</button>
-        <button type="button" onClick={() => openSettings('widgets')}><Plus size={18} aria-hidden="true" />{t('edit.addWidget')}</button>
-        <button type="button" onClick={() => setEditMode(false)}><Check size={18} aria-hidden="true" />{t('groups.done')}</button>
-      </nav>}
-      {profile && <Widgets
-        profile={profile}
-        language={s.language}
-        shortcuts={s.shortcuts}
-        editing={editMode}
-        onboarding={!!profile && !onboardingDismissed && profile.meta.builtinName === 'default-profile' && (onboardingEligible || profile.bookmarks.groups.every(group => group.items.length === 0))}
-        {...widgetCallbacks}
-        t={t}
-        onError={setError}
-        onEdit={setEditing}
-      />}
+  const previewState = store?.getState().preview
+  const previewingCanvas = !!previewLabel && !previewState?.showingOriginal
+  const hasToolbarSettings = !!(profile && profile.widgets.some(widget => widget.type === 'toolbar' && !widget.hidden && (widget.props.actions ?? ['add', 'edit', 'settings']).includes('settings')))
+  const hasTopLeftToolbar = !!(profile && profile.widgets.some(widget => widget.type === 'toolbar' && !widget.hidden && widget.props.corner === 'top-left'))
 
-      <Suspense fallback={null}>
-        {menu && <ContextMenu x={menu.x} y={menu.y} items={menuItems(menu)} onClose={closeMenu} returnFocus={menu.focusTarget} />}
-        {keyboardHelpOpen && <KeyboardHelp t={t} onClose={() => setKeyboardHelpOpen(false)} />}
-      </Suspense>
-      {moving && profile && <Suspense fallback={null}><FormDialog title={t('shortcuts.moveDialog')} cancelLabel={t('common.cancel')} submitLabel={t('shortcuts.moveConfirm')} onCancel={() => setMoving(null)} onSubmit={moveShortcut}>
-        <label className="stack">{t('groups.moveTo')}<select autoFocus={!!moving.groupId} value={moving.groupId} onChange={event => setMoving({ ...moving, groupId: event.target.value, invalid: false })}>
-          {profile.bookmarks.groups.filter(group => !group.items.some(item => item.id === moving.shortcut.id)).map(group => <option key={group.id} value={group.id}>{group.builtinName === 'quick-links' ? t('builtin.quickLinks') : group.name}</option>)}
-          <option value="">{t('groups.newGroupOption')}</option>
-        </select></label>
-        {!moving.groupId && <label className="stack">{t('groups.newGroupName')}<input autoFocus maxLength={60} value={moving.name} aria-invalid={moving.invalid || undefined} onChange={event => setMoving({ ...moving, name: event.target.value, invalid: false })} /></label>}
-        {!moving.groupId && moving.invalid && <small role="alert" className="mnt-form-error">{t('groups.nameRequired')}</small>}
-      </FormDialog></Suspense>}
-      {undoNotice && <div className="undo-toast" role="status"><span>{t('undo.saved')}</span><button type="button" onClick={undo}>{t('undo.action')}</button></div>}
-      {error && <div className="error" role="alert">{t(error.key, error.params)}<button aria-label={t('common.close')} onClick={() => setError(null)}><X size={20} strokeWidth={1.5} aria-hidden="true" /></button></div>}
-      <Suspense fallback={null}>{drawer && store && (
-        <SettingsDrawer
-          store={store}
-          settings={s}
-          profile={profile!}
-          initialSection={drawerSection}
-          safeMode={safe}
-          onApplyPreview={applyPreview}
-          onEnterEditMode={() => { setEditMode(true); setDrawer(false) }}
-          onProfileChange={(update, kind) => run((store, id) => store.getState().updateProfile(id, p => ({ ...update(p), meta: { ...p.meta, updatedAt: new Date().toISOString() } }), kind))}
-          t={t}
-          onPatch={patch}
-          onClose={closeDrawer}
-          onWallpaperFile={file => void wallpaper.choose(file ? [file] : [])}
-          onWallpaperFiles={files => void wallpaper.choose(files)}
-          onWallpaperVideoFile={file => void wallpaper.chooseVideo(file)}
-          onWallpaperRemove={wallpaper.remove}
-          onReset={reset}
-          onError={setError}
-          wallpaperUrl={wallpaper.url}
-        />
+  return (
+    <div
+      id="app-shell"
+      className={[drawer ? 'is-workbench-open' : '', workbenchResizing ? 'is-workbench-resizing' : ''].filter(Boolean).join(' ') || undefined}
+      style={{ '--wb-width': `${workbenchWidth}px` } as CSSProperties}
+    >
+      <div id="canvas-pane">
+        {(safe || previewLabel || syncMounted) && (
+          <Banners>
+            <Suspense fallback={null}>{syncMounted && store && <SyncApp store={store} language={s.language} />}</Suspense>
+            {previewLabel && <PreviewBanner t={t} name={previewLabel} showingOriginal={!!store?.getState().preview?.showingOriginal} onCompare={() => { const state = store?.getState(); state?.setPreviewOriginal(!state.preview?.showingOriginal) }} onApply={applyPreview} onDiscard={() => store?.getState().clearPreview()} />}
+            {safe && <SafeModeBanner
+              t={t}
+              canRollback={!!rollbackTarget}
+              onEditCss={() => openSettings('style')}
+              onRollback={() => { if (rollbackTarget) run((st, id) => st.getState().restoreSnapshot(id, rollbackTarget.id), false) }}
+              onExit={exitSafe}
+            />}
+          </Banners>
+        )}
+        <main
+          className={'app mnt-root ' + s.theme}
+          data-theme-mode={s.theme}
+          style={style}
+          onClick={closeMenu}
+          onContextMenu={event => openMenu(event, 'background', { clamp: true })}
+        >
+          <h1 className="visually-hidden">Promptab</h1>
+          {(previewingCanvas || safe) && (
+            <div className="wb-canvas-pills" data-offset-top-left={hasTopLeftToolbar ? 'true' : undefined}>
+              {previewingCanvas && (
+                <div className="wb-status-pill" data-mode="preview" role="status">
+                  <span>{t('wb.modePreview')}</span>
+                </div>
+              )}
+              {safe && (
+                <button type="button" className="wb-status-pill" data-kind="safe" onClick={() => openSettings('backup')}>
+                  <Shield size={13} strokeWidth={2} aria-hidden="true" />
+                  <span>{t('wb.safePill')}</span>
+                </button>
+              )}
+            </div>
+          )}
+          {imageStyle && (
+            <div className="wallpaper" aria-hidden="true">
+              <div className="wallpaper-media" style={{ opacity: (profile!.background.image!.opacity ?? 100) / 100 }}><div className="wallpaper-image" style={imageStyle} /></div>
+              {!!profile!.background.tint && <div className="wallpaper-tint" style={{ '--mnt-wallpaper-tint': `${profile!.background.tint}%` } as CSSProperties} />}
+              <div className="wallpaper-shade" />
+              <div className="wallpaper-vignette" style={{ '--vignette': `${profile!.background.image!.vignette}%` } as CSSProperties} />
+            </div>
+          )}
+          {videoBackground && wallpaper.videoUrl && wallpaper.posterUrl && (
+            <div className="wallpaper" aria-hidden="true">
+              <div className="wallpaper-media" style={{ opacity: (videoBackground.opacity ?? 100) / 100 }}>
+                <Suspense fallback={<div className="wallpaper-image wallpaper-video-poster" style={{ backgroundImage: `url("${wallpaper.posterUrl}")` }} />}>
+                  <WallpaperVideo src={wallpaper.videoUrl} poster={wallpaper.posterUrl} blur={videoBackground.blur} grayscale={videoBackground.grayscale} scale={videoBackground.scale ?? 1} reduceMotion={profile!.prefs.reduceMotion} />
+                </Suspense>
+              </div>
+              {!!profile!.background.tint && <div className="wallpaper-tint" style={{ '--mnt-wallpaper-tint': `${profile!.background.tint}%` } as CSSProperties} />}
+              <div className="wallpaper-shade" />
+              {!!videoBackground.vignette && <div className="wallpaper-vignette" style={{ '--vignette': `${videoBackground.vignette}%` } as CSSProperties} />}
+            </div>
+          )}
+          {/* A visible toolbar with its own settings button replaces the corner entry, so the page never shows two. */}
+          {!hasToolbarSettings && (
+            <header className="mnt-header">
+              <div className={`wb-edge-handle${drawer ? ' is-drawer-open' : ''}`}>
+                <button
+                  type="button"
+                  className="settings-button mnt-settings-entry"
+                  onClick={() => openSettings()}
+                  aria-label={t('settings.open')}
+                  title={`${t('settings.open')} (Cmd/Ctrl+\\)`}
+                  tabIndex={drawer ? -1 : undefined}
+                  aria-hidden={drawer || undefined}
+                >
+                  <PanelRight size={14} strokeWidth={2} aria-hidden="true" />
+                  <span className="wb-edge-label">{t('settings.button')}</span>
+                </button>
+              </div>
+            </header>
+          )}
+          {editMode && <nav className="edit-toolbar" aria-label={t('edit.toolbar')}>
+            <button type="button" onClick={() => setEditing(newShortcut('#b0a092'))}><Plus size={18} aria-hidden="true" />{t('shortcuts.add')}</button>
+            <button type="button" onClick={() => window.dispatchEvent(new CustomEvent('mnt:add-group', { cancelable: true }))}><Plus size={18} aria-hidden="true" />{t('groups.add')}</button>
+            <button type="button" onClick={() => openSettings('widgets')}><Plus size={18} aria-hidden="true" />{t('edit.addWidget')}</button>
+            <button type="button" onClick={() => setEditMode(false)}><Check size={18} aria-hidden="true" />{t('groups.done')}</button>
+          </nav>}
+          {profile && <Widgets
+            profile={profile}
+            language={s.language}
+            shortcuts={s.shortcuts}
+            editing={editMode}
+            onboarding={!!profile && !onboardingDismissed && profile.meta.builtinName === 'default-profile' && (onboardingEligible || profile.bookmarks.groups.every(group => group.items.length === 0))}
+            {...widgetCallbacks}
+            t={t}
+            onError={setError}
+            onEdit={setEditing}
+          />}
+
+          <Suspense fallback={null}>
+            {menu && <ContextMenu x={menu.x} y={menu.y} items={menuItems(menu)} onClose={closeMenu} returnFocus={menu.focusTarget} />}
+            {keyboardHelpOpen && <KeyboardHelp t={t} onClose={() => setKeyboardHelpOpen(false)} />}
+          </Suspense>
+          {moving && profile && <Suspense fallback={null}><FormDialog title={t('shortcuts.moveDialog')} cancelLabel={t('common.cancel')} submitLabel={t('shortcuts.moveConfirm')} onCancel={() => setMoving(null)} onSubmit={moveShortcut}>
+            <label className="stack">{t('groups.moveTo')}<select autoFocus={!!moving.groupId} value={moving.groupId} onChange={event => setMoving({ ...moving, groupId: event.target.value, invalid: false })}>
+              {profile.bookmarks.groups.filter(group => !group.items.some(item => item.id === moving.shortcut.id)).map(group => <option key={group.id} value={group.id}>{group.builtinName === 'quick-links' ? t('builtin.quickLinks') : group.name}</option>)}
+              <option value="">{t('groups.newGroupOption')}</option>
+            </select></label>
+            {!moving.groupId && <label className="stack">{t('groups.newGroupName')}<input autoFocus maxLength={60} value={moving.name} aria-invalid={moving.invalid || undefined} onChange={event => setMoving({ ...moving, name: event.target.value, invalid: false })} /></label>}
+            {!moving.groupId && moving.invalid && <small role="alert" className="mnt-form-error">{t('groups.nameRequired')}</small>}
+          </FormDialog></Suspense>}
+          {confirmOpenGroup && <Suspense fallback={null}><FormDialog
+            title={t('groups.confirmOpenAll', { count: confirmOpenGroup.items.length })}
+            cancelLabel={t('common.cancel')}
+            submitLabel={t('groups.openAll')}
+            focusSubmit
+            onCancel={() => setConfirmOpenGroup(null)}
+            onSubmit={() => {
+              const target = confirmOpenGroup
+              setConfirmOpenGroup(null)
+              launchGroupLinks(target)
+            }}
+          /></Suspense>}
+          {undoNotice && <div className="undo-toast" role="status"><span>{t('undo.saved')}</span><button type="button" onClick={undo}>{t('undo.action')}</button></div>}
+          {error && <div className="error" role="alert">{t(error.key, error.params)}<button aria-label={t('common.close')} onClick={() => setError(null)}><X size={20} strokeWidth={1.5} aria-hidden="true" /></button></div>}
+          <Suspense fallback={null}>
+            {editing && <ShortcutEditor
+              key={editing.id}
+              shortcut={editing}
+              isNew={!s.shortcuts.some(item => item.id === editing.id)}
+              profile={profile}
+              t={t}
+              onChange={setEditing}
+              onClose={() => { addGroupId.current = undefined; if (onboardingStep.current === 'add') onboardingStep.current = null; setEditing(null) }}
+              onSave={saveShortcut}
+              onError={key => setError({ key })}
+              initialGroupId={addGroupId.current}
+            />}
+          </Suspense>
+        </main>
+      </div>
+      {drawerRendered && (
+        <Suspense fallback={<aside id="workbench-pane" className="wb-loading-pane" role="status" aria-label={t('wb.loading')}><span>{t('wb.loading')}</span></aside>}>
+          {store && (
+            <SettingsDrawer
+              store={store}
+              settings={s}
+              profile={profile!}
+              initialSection={drawerSection}
+              sectionRequest={sectionRequest}
+              safeMode={safe}
+              collapsed={drawerClosing}
+              undoCount={undoCount}
+              workbenchWidth={workbenchWidth}
+              onWorkbenchWidthChange={updateWorkbenchWidth}
+              onWorkbenchResizingChange={setWorkbenchResizing}
+              onUndo={undo}
+              onQuickBackup={() => void quickBackup()}
+              onToggleSafeMode={() => safe ? exitSafe() : enterSafe()}
+              onApplyPreview={applyPreview}
+              onEnterEditMode={() => { setEditMode(true); closeDrawer() }}
+              onProfileChange={(update, kind) => run((store, id) => store.getState().updateProfile(id, p => ({ ...update(p), meta: { ...p.meta, updatedAt: new Date().toISOString() } }), kind))}
+              t={t}
+              onPatch={patch}
+              onClose={closeDrawer}
+              onWallpaperFile={file => void wallpaper.choose(file ? [file] : [])}
+              onWallpaperFiles={files => void wallpaper.choose(files)}
+              onWallpaperVideoFile={file => void wallpaper.chooseVideo(file)}
+              onWallpaperRemove={wallpaper.remove}
+              onReset={reset}
+              onError={setError}
+              wallpaperUrl={wallpaper.url}
+            />
+          )}
+        </Suspense>
       )}
-      {editing && <ShortcutEditor
-        key={editing.id}
-        shortcut={editing}
-        isNew={!s.shortcuts.some(item => item.id === editing.id)}
-        profile={profile}
-        t={t}
-        onChange={setEditing}
-        onClose={() => { addGroupId.current = undefined; if (onboardingStep.current === 'add') onboardingStep.current = null; setEditing(null) }}
-        onSave={saveShortcut}
-        onError={key => setError({ key })}
-        initialGroupId={addGroupId.current}
-      />}</Suspense>
-    </main>
-    </>
+    </div>
   )
 }

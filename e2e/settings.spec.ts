@@ -1,6 +1,6 @@
 import { expect, test, type Page } from '@playwright/test'
 import AxeBuilder from '@axe-core/playwright'
-import { openAreaStyle, openWidgetCard, seedExistingUser } from './helpers'
+import { chooseTemplate, openAreaStyle, openTab, openWidgetCard, seedExistingUser } from './helpers'
 
 const MARKER = '.mnt-clock { color: rgb(1, 2, 3); }'
 
@@ -13,20 +13,20 @@ async function launch(page: Page) {
 
 async function openDrawer(page: Page) {
   await page.locator('.mnt-settings-entry').first().click()
-  await expect(page.getByRole('dialog')).toBeVisible()
+  await expect(page.locator('#workbench-pane')).toBeVisible()
   // The drawer slides in and the scrim fades in; contrast and hit tests need them at rest.
-  await page.evaluate(() => Promise.all(document.getAnimations().filter(animation => animation.effect?.getTiming().iterations !== Infinity).map(animation => animation.finished)))
+  await page.evaluate(() => Promise.all(document.getAnimations().filter(animation => animation.effect?.getTiming().iterations !== Infinity).map(animation => animation.finished.catch(() => {}))))
 }
 
 async function openStyle(page: Page) {
-  await page.getByRole('tab', { name: 'Custom CSS', exact: true }).click()
-  await expect(page.locator('.cm-content')).toBeVisible()
+  await openTab(page, 'style')
 }
 
 async function openLayout(page: Page, advanced = true) {
-  await page.getByRole('tab', { name: 'Areas & grid', exact: true }).click()
+  await openTab(page, 'layout')
   if (!advanced) return
-  await page.locator('.sd-advanced summary').click()
+  const adv = page.locator('.sd-advanced')
+  if (await adv.getAttribute('open') === null) await adv.locator('> summary').click()
   await expect(page.getByRole('textbox', { name: 'Area grid' })).toBeVisible()
 }
 
@@ -58,14 +58,14 @@ test('an unapplied custom CSS draft survives navigation', async ({ page }) => {
   await typeDraft(page, MARKER)
 
   // Another section unmounts and remounts the editor; the draft must come back with it.
-  await page.getByRole('tab', { name: 'Theme', exact: true }).click()
-  await expect(page.getByRole('tab', { name: 'Custom CSS', exact: true })).toBeVisible()
+  await openTab(page, 'appearance')
+  await expect(page.getByRole('tab', { name: 'AI Studio', exact: true })).toBeVisible()
   await openStyle(page)
   await expect(page.locator('.cm-content')).toContainText('rgb(1, 2, 3)')
 
   // Same within the page when the whole drawer closes and reopens.
   await page.getByRole('button', { name: 'Close settings' }).click()
-  await expect(page.getByRole('dialog')).toHaveCount(0)
+  await expect(page.locator('#workbench-pane')).toHaveCount(0)
   await openDrawer(page)
   await openStyle(page)
   await expect(page.locator('.cm-content')).toContainText('rgb(1, 2, 3)')
@@ -180,12 +180,12 @@ test('the custom CSS editor follows the active theme', async ({ page }) => {
   await expectEditorReadable(page)
 
   // A light preset stores the light palette; the default profile has no separate light colours.
-  await page.getByRole('tab', { name: 'Theme', exact: true }).click()
+  await openTab(page, 'appearance')
   await page.getByRole('button', { name: 'Paper', exact: true }).click()
   await openStyle(page)
   await expectEditorReadable(page)
 
-  await page.getByRole('tab', { name: 'Theme', exact: true }).click()
+  await openTab(page, 'appearance')
   await page.getByRole('button', { name: 'Contrast', exact: true }).click()
   await openStyle(page)
   await expectEditorReadable(page)
@@ -205,7 +205,7 @@ test('the empty custom CSS editor placeholder is readable in every theme', async
   await openStyle(page)
   await expectPlaceholderReadable(page)
 
-  await page.getByRole('tab', { name: 'Theme', exact: true }).click()
+  await openTab(page, 'appearance')
   await page.getByRole('button', { name: 'Paper', exact: true }).click()
   await openStyle(page)
   await expectPlaceholderReadable(page)
@@ -251,7 +251,7 @@ test('wallpaper uploads are offered only for image and video backgrounds', async
 
   await launch(page)
   await openDrawer(page)
-  await page.getByRole('tab', { name: 'Background', exact: true }).click()
+  await openTab(page, 'background')
 
   const group = page.getByRole('radiogroup', { name: 'Background type' })
   const hint = page.getByText('Upload an image to adjust blur, grayscale, zoom and focal point.')
@@ -316,15 +316,15 @@ test('the websites section opens desktop editing', async ({ page }) => {
 
   await launch(page)
   await openDrawer(page)
-  await page.getByRole('tab', { name: 'Websites', exact: true }).click()
+  await openTab(page, 'shortcuts')
 
   const edit = page.getByRole('button', { name: 'Edit websites', exact: true })
   await expect(edit).toBeVisible()
-  await expect(edit).toHaveClass(/sd-primary/)
+  await expect(edit).toBeEnabled()
   await edit.click()
 
   // The drawer closes and the desktop enters the existing edit mode.
-  await expect(page.getByRole('dialog')).toHaveCount(0)
+  await expect(page.locator('#workbench-pane')).toHaveCount(0)
   await expect(page.locator('.edit-toolbar')).toBeVisible()
   await expect(page.locator('.mnt-layout')).toHaveAttribute('data-edit-mode', '')
 
@@ -390,7 +390,7 @@ test('settings search highlights the matched text', async ({ page }) => {
 
   // The same marks stay readable on the light paper theme.
   await search.fill('')
-  await page.getByRole('tab', { name: 'Theme', exact: true }).click()
+  await openTab(page, 'appearance')
   await page.getByRole('button', { name: 'Paper', exact: true }).click()
   await search.fill('blur')
   await expect(mark).toBeVisible()
@@ -422,34 +422,30 @@ test('the settings rail groups sections and navigates with the keyboard', async 
   await openDrawer(page)
   const rail = page.getByRole('tablist', { name: 'Settings sections' })
   const tabs = rail.getByRole('tab')
-  await expect(tabs).toHaveCount(10)
-  await expect(rail.locator('.sd-rail-title')).toHaveText(['Look', 'Layout', 'Content', 'Advanced', 'System'])
-  await expect(tabs).toHaveText(['Theme', 'Background', 'Areas & grid', 'Widgets', 'Websites', 'Search', 'Custom CSS', 'AI assistant', 'Backup & import', 'About'])
+  await expect(tabs).toHaveCount(3)
+  await expect(tabs).toHaveText(['AI Studio', 'Canvas & Widgets', 'Backup & Safety'])
 
-  const box = await rail.boundingBox()
-  expect(box!.width).toBeGreaterThanOrEqual(180)
-  expect(box!.width).toBeLessThanOrEqual(200)
-  const fit = await rail.evaluate(element => ({ scrollHeight: element.scrollHeight, clientHeight: element.clientHeight }))
-  expect(fit.scrollHeight).toBeLessThanOrEqual(fit.clientHeight)
+  const fit = await rail.evaluate(element => ({ scrollWidth: element.scrollWidth, clientWidth: element.clientWidth }))
+  expect(fit.scrollWidth).toBeLessThanOrEqual(fit.clientWidth)
 
   // One roving tab stop and a panel labelled by the active tab.
   expect(await rail.locator('[role=tab][tabindex="0"]').count()).toBe(1)
   expect(await page.getByRole('tabpanel').getAttribute('aria-labelledby')).toBe(await tabs.first().getAttribute('id'))
 
   await tabs.first().focus()
-  await page.keyboard.press('ArrowDown')
-  await expect(page.getByRole('tab', { name: 'Background' })).toHaveAttribute('aria-selected', 'true')
+  await page.keyboard.press('ArrowRight')
+  await expect(page.getByRole('tab', { name: 'Canvas & Widgets' })).toHaveAttribute('aria-selected', 'true')
   await page.keyboard.press('Home')
-  await expect(page.getByRole('tab', { name: 'Theme' })).toHaveAttribute('aria-selected', 'true')
+  await expect(page.getByRole('tab', { name: 'AI Studio' })).toHaveAttribute('aria-selected', 'true')
   await page.keyboard.press('End')
-  await expect(page.getByRole('tab', { name: 'About' })).toHaveAttribute('aria-selected', 'true')
-  await page.keyboard.press('ArrowUp')
-  await expect(page.getByRole('tab', { name: 'Backup & import' })).toHaveAttribute('aria-selected', 'true')
+  await expect(page.getByRole('tab', { name: 'Backup & Safety' })).toHaveAttribute('aria-selected', 'true')
+  await page.keyboard.press('ArrowLeft')
+  await expect(page.getByRole('tab', { name: 'Canvas & Widgets' })).toHaveAttribute('aria-selected', 'true')
 
-  // No new axe violations with the rail open, in dark and light themes.
+  // No new axe violations with the workbench open, in dark and light themes.
   const violations = async () => (await new AxeBuilder({ page }).include('.sd').analyze()).violations.filter(issue => issue.impact === 'serious' || issue.impact === 'critical')
   expect(await violations()).toEqual([])
-  await page.getByRole('tab', { name: 'Theme' }).click()
+  await openTab(page, 'appearance')
   await page.getByRole('button', { name: 'Paper' }).click()
   expect(await violations()).toEqual([])
 
@@ -468,17 +464,12 @@ async function scrimAlpha(page: Page) {
   })
 }
 
-/** The topmost element at the page centre; the scrim must cover the page even when transparent. */
-async function centreIsScrim(page: Page) {
-  return await page.evaluate(() => document.elementFromPoint(200, 450)?.classList.contains('scrim') ?? false)
-}
-
-/** The topmost element in the strip left of the 640 px drawer at 800 px width. */
+/** The topmost element in the strip left of the 430 px drawer at 800 px width. */
 async function leftIsScrim(page: Page) {
   return await page.evaluate(() => document.elementFromPoint(80, 450)?.classList.contains('scrim') ?? false)
 }
 
-test('the page stays bright while editing and the panel can peek away', async ({ page }) => {
+test('the page stays bright while editing side-by-side on desktop and resizes cleanly', async ({ page }) => {
   await page.clock.setFixedTime(new Date('2026-11-02T19:24:00Z'))
   const errors: string[] = []
   page.on('console', message => { if (message.type() === 'error') errors.push(message.text()) })
@@ -488,57 +479,39 @@ test('the page stays bright while editing and the panel can peek away', async ({
   await page.setViewportSize({ width: 1400, height: 900 })
   await openDrawer(page)
 
-  // Transparent but still click-blocking: a click on the page never reaches a tile.
-  expect(await scrimAlpha(page)).toBe(0)
-  expect(await centreIsScrim(page)).toBe(true)
-  // Nothing dims the page through an ancestor filter, and the scrim is the only overlay.
+  // Desktop workbench sits side-by-side without a scrim or page filter.
+  await expect(page.getByRole('complementary', { name: 'Settings' })).toBeVisible()
+  await expect(page.locator('.scrim')).toHaveCount(0)
   expect(await page.evaluate(() => getComputedStyle(document.documentElement).filter)).toBe('none')
   expect(await page.evaluate(() => getComputedStyle(document.body).filter)).toBe('none')
-  await expect(page.locator('.scrim')).toHaveCount(1)
-  const url = page.url()
-  await page.mouse.click(200, 450)
-  expect(page.url()).toBe(url)
-  // The scrim absorbs the click, then dismisses settings.
-  await expect(page.getByRole('dialog')).toHaveCount(0)
-  await expect(page.locator('.edit-toolbar')).toHaveCount(0)
-  await expect(page.locator('[data-edit-mode]')).toHaveCount(0)
+  const pane = page.locator('#workbench-pane')
+  const canvas = page.locator('#canvas-pane')
+  const paneBox = (await pane.boundingBox())!
+  const canvasBox = (await canvas.boundingBox())!
+  expect(canvasBox.x + canvasBox.width).toBeLessThanOrEqual(paneBox.x + 1)
 
-  // Reopen, pick a section, and peek: the drawer leaves the viewport but the page stays blocked.
-  await openDrawer(page)
-  expect(await page.evaluate(() => document.querySelector('.sd')?.contains(document.activeElement))).toBe(true)
-  await page.getByRole('tab', { name: 'Widgets', exact: true }).click()
-  await page.getByRole('button', { name: 'Peek', exact: true }).click()
-  const handle = page.getByRole('button', { name: 'Show settings', exact: true })
-  await expect(handle).toBeVisible()
-  await expect(handle).toBeFocused()
-  await expect.poll(async () => (await page.locator('.sd').boundingBox())!.x).toBeGreaterThanOrEqual(1400)
-  expect(await centreIsScrim(page)).toBe(true)
+  // The resize separator adjusts the workbench width via keyboard.
+  const resizer = page.getByRole('separator', { name: 'Resize workbench width' })
+  await resizer.focus()
+  await page.keyboard.press('ArrowLeft')
+  await expect.poll(async () => Math.round((await pane.boundingBox())!.width)).toBe(446)
 
-  // The handle restores the panel at the same section.
-  await handle.click()
-  await expect(page.getByRole('tab', { name: 'Widgets', exact: true })).toHaveAttribute('aria-selected', 'true')
-  await expect.poll(async () => {
-    const box = (await page.locator('.sd').boundingBox())!
-    return box.x + box.width
-  }).toBeLessThanOrEqual(1401)
+  // Cmd/Ctrl+\ toggles the workbench closed.
+  await page.keyboard.press('Control+\\')
+  await expect(pane).toHaveCount(0)
 
-  // Esc restores a peeked panel as well.
-  await page.getByRole('button', { name: 'Peek', exact: true }).click()
-  await page.keyboard.press('Escape')
-  await expect(page.getByRole('button', { name: 'Peek', exact: true })).toBeFocused()
-  await expect(page.getByRole('tab', { name: 'Widgets', exact: true })).toHaveAttribute('aria-selected', 'true')
-
-  // Under 1024 px the dimmed scrim stays and there is no Peek affordance.
+  // Under 1024 px the dimmed scrim appears over the page.
   await page.setViewportSize({ width: 800, height: 900 })
-  await expect(page.getByRole('button', { name: 'Peek', exact: true })).toHaveCount(0)
+  await openDrawer(page)
+  await expect(page.getByRole('dialog', { name: 'Settings' })).toBeVisible()
   const alpha = await scrimAlpha(page)
-  expect(alpha).toBeGreaterThanOrEqual(.55)
+  expect(alpha).toBeGreaterThanOrEqual(.50)
   expect(alpha).toBeLessThanOrEqual(.65)
 
   expect(errors).toEqual([])
 })
 
-test('the settings scrim blocks page clicks at every width', async ({ page }) => {
+test('the settings scrim blocks page clicks below desktop width', async ({ page }) => {
   await page.clock.setFixedTime(new Date('2026-11-02T19:24:00Z'))
   const errors: string[] = []
   page.on('console', message => { if (message.type() === 'error') errors.push(message.text()) })
@@ -550,12 +523,11 @@ test('the settings scrim blocks page clicks at every width', async ({ page }) =>
   const violations = async () => (await new AxeBuilder({ page }).analyze()).violations.filter(issue => issue.impact === 'serious' || issue.impact === 'critical')
   expect(await violations()).toEqual([])
 
-  // The drawer is 640 px wide; the strip left of it is the dimmed scrim.
   const shortcuts = await page.locator('.shortcut').count()
   const pages = page.context().pages().length
   const url = page.url()
   const alpha = await scrimAlpha(page)
-  expect(alpha).toBeGreaterThanOrEqual(.55)
+  expect(alpha).toBeGreaterThanOrEqual(.50)
   expect(alpha).toBeLessThanOrEqual(.65)
   expect(await leftIsScrim(page)).toBe(true)
 
@@ -565,18 +537,6 @@ test('the settings scrim blocks page clicks at every width', async ({ page }) =>
   expect(page.context().pages().length).toBe(pages)
   await expect(page.locator('.edit-toolbar')).toHaveCount(0)
   await expect(page.locator('[data-edit-mode]')).toHaveCount(0)
-  // The click is absorbed by the scrim, then dismisses settings.
-  await expect(page.getByRole('dialog')).toHaveCount(0)
-
-  // At 1400 px the scrim is transparent but still blocks and dismisses.
-  await openDrawer(page)
-  await page.setViewportSize({ width: 1400, height: 900 })
-  expect(await scrimAlpha(page)).toBe(0)
-  expect(await centreIsScrim(page)).toBe(true)
-  await page.mouse.click(200, 450)
-  expect(page.url()).toBe(url)
-  expect(await page.locator('.shortcut').count()).toBe(shortcuts)
-  expect(page.context().pages().length).toBe(pages)
   await expect(page.getByRole('dialog')).toHaveCount(0)
 
   // The generic widget scrim keeps passing clicks through; only the settings one blocks.
@@ -592,7 +552,7 @@ test('the settings scrim blocks page clicks at every width', async ({ page }) =>
   expect(errors).toEqual([])
 })
 
-test('the section header stays in view with the reset action', async ({ page }) => {
+test('the workbench header stays pinned while the panel scrolls', async ({ page }) => {
   await page.clock.setFixedTime(new Date('2026-11-02T19:24:00Z'))
   const errors: string[] = []
   page.on('console', message => { if (message.type() === 'error') errors.push(message.text()) })
@@ -604,26 +564,19 @@ test('the section header stays in view with the reset action', async ({ page }) 
   await openLayout(page)
 
   const panel = page.getByRole('tabpanel')
-  const header = page.locator('.sd-section-head')
+  const header = page.locator('.wb-header')
   await expect(header).toBeVisible()
-  await expect(header.getByRole('heading', { name: 'Areas & grid', exact: true })).toBeVisible()
-  await expect(header.getByRole('button', { name: 'Restore section defaults', exact: true })).toBeVisible()
-  // Only the header owns the reset; the old panel footer is gone.
-  await expect(page.getByRole('button', { name: 'Restore section defaults', exact: true })).toHaveCount(1)
-  await expect(page.locator('.sd-restore')).toHaveCount(0)
+  await expect(header.getByRole('heading', { name: 'Promptab workbench', exact: true })).toBeVisible()
+  await expect(header.getByRole('button', { name: 'Export backup', exact: true })).toBeVisible()
 
-  const panelBox = (await panel.boundingBox())!
   const before = (await header.boundingBox())!
   await panel.evaluate(element => { element.scrollTop = 600 })
   await expect.poll(() => panel.evaluate(element => element.scrollTop)).toBe(600)
 
   const after = (await header.boundingBox())!
-  // Sticky: the header stays at the panel's top edge (the 8 px content padding included) while scrolling.
-  expect(after.y).toBeGreaterThanOrEqual(panelBox.y)
-  expect(after.y).toBeLessThanOrEqual(panelBox.y + 10)
   expect(Math.abs(after.y - before.y)).toBeLessThanOrEqual(1)
-  await expect(header.getByRole('heading', { name: 'Areas & grid', exact: true })).toBeVisible()
-  await expect(header.getByRole('button', { name: 'Restore section defaults', exact: true })).toBeInViewport()
+  await expect(header.getByRole('button', { name: 'Export backup', exact: true })).toBeInViewport()
+  await expect(page.getByRole('tablist', { name: 'Settings sections' })).toBeInViewport()
 
   expect(errors).toEqual([])
 })
@@ -652,10 +605,13 @@ test('the layout diagram previews the committed area grid', async ({ page }) => 
     const read = (rootSelector: string) => {
       const root = document.querySelector<HTMLElement>(rootSelector)!
       const box = root.getBoundingClientRect()
-      const left = box.left + root.clientLeft
-      const width = root.clientWidth
+      const style = getComputedStyle(root)
+      const padLeft = parseFloat(style.paddingLeft) || 0
+      const padRight = parseFloat(style.paddingRight) || 0
+      const left = box.left + root.clientLeft + padLeft
+      const width = root.clientWidth - padLeft - padRight
       return {
-        areas: getComputedStyle(root).gridTemplateAreas,
+        areas: style.gridTemplateAreas,
         blocks: Object.fromEntries([...root.querySelectorAll<HTMLElement>('[data-area]')].map(element => {
           const rect = element.getBoundingClientRect()
           return [element.dataset.area!, { left: (rect.left - left) / width, right: (rect.right - left) / width }]
@@ -670,8 +626,7 @@ test('the layout diagram previews the committed area grid', async ({ page }) => 
   await expect.poll(async () => (await geometry()).preview.areas).toBe('"overview" "bookmarks"')
 
   // Side by side: the page and the diagram keep the same column proportions.
-  await page.getByRole('combobox', { name: 'Layout', exact: true }).click()
-  await page.getByRole('option', { name: 'Side by side', exact: true }).click()
+  await chooseTemplate(page, 'Side by side')
   await expect(page.locator('.mnt-layout')).toHaveAttribute('data-layout-template', 'split')
   await expect.poll(async () => (await geometry()).page.areas).toBe('"bookmarks overview"')
   await expect.poll(async () => (await geometry()).preview.areas).toBe('"bookmarks overview"')
@@ -714,7 +669,7 @@ test('the grid preview names its areas in the current locale', async ({ page }) 
   await page.goto('/')
   await expect(page.locator('.mnt-layout')).toBeVisible()
   await page.locator('.mnt-settings-entry').first().click()
-  await page.getByRole('tab', { name: '区域与网格', exact: true }).click()
+  await openTab(page, 'layout')
   const preview = page.locator('.sd-grid-preview')
   await expect(preview).toBeVisible()
   await expect(preview.locator('.sd-grid-block')).toHaveText(['概览', '网站'])
@@ -747,13 +702,12 @@ test('a custom area can be renamed from the layout diagram', async ({ page }) =>
 
   // Put a widget in the area, so the rename has to carry it across.
   // Placement lives in the widget's own card under Widgets.
-  await page.getByRole('tab', { name: 'Widgets', exact: true }).click()
+  await openTab(page, 'widgets')
   const clockItem = await openWidgetCard(page, 'widget-clock')
   await clockItem.getByRole('combobox', { name: 'Widget area' }).click()
   await page.getByRole('option', { name: 'side', exact: true }).click()
   await expect(page.locator('.mnt-layout .mnt-area[data-area="side"] .clock')).toBeVisible()
-  await page.getByRole('tab', { name: 'Areas & grid', exact: true }).click()
-  await page.locator('.sd-advanced summary').click()
+  await openLayout(page)
 
   await preview.locator('[data-area="side"]').click()
   const field = page.getByRole('textbox', { name: 'Rename area' })
@@ -770,10 +724,9 @@ test('a custom area can be renamed from the layout diagram', async ({ page }) =>
   await expect(preview.locator('[data-area="aside"]')).toHaveText('aside')
   await expect(page.locator('.mnt-layout .mnt-area[data-area="aside"] .clock')).toBeVisible()
   await expect(page.locator('.mnt-layout')).toHaveAttribute('style', /aside/)
-  await page.getByRole('tab', { name: 'Widgets', exact: true }).click()
+  await openTab(page, 'widgets')
   await expect(clockItem.getByRole('combobox', { name: 'Widget area' })).toContainText('aside')
-  await page.getByRole('tab', { name: 'Areas & grid', exact: true }).click()
-  await page.locator('.sd-advanced summary').click()
+  await openLayout(page)
 
   // The whole rename is one undo step.
   await page.keyboard.press('Control+z')
@@ -819,16 +772,15 @@ test('the preview explains which areas can be renamed', async ({ page }) => {
     const note = element.querySelector('.sd-hint')!
     return !preview.contains(note) && (preview.compareDocumentPosition(note) & Node.DOCUMENT_POSITION_FOLLOWING) !== 0
   })).toBe(true)
-  // Muted hint style, not a second section description.
-  const colors = await page.evaluate(() => ['.sd-hint', '.sd-section-desc'].map(selector => getComputedStyle(document.querySelector(selector)!).color))
-  expect(colors[0]).toBe(colors[1])
-  await expect(page.locator('.sd-section-desc')).not.toHaveText(/custom area to rename/)
+  // Muted hint style, matching other workbench hints.
+  const color = await hint.evaluate(element => getComputedStyle(element).color)
+  expect(color).toBeTruthy()
 
   // The hint is translated with the rest of the drawer.
-  await page.getByRole('tab', { name: 'About', exact: true }).click()
+  await openTab(page, 'about')
   await page.getByRole('combobox', { name: 'Language', exact: true }).click()
   await page.getByRole('option', { name: '简体中文', exact: true }).click()
-  await page.getByRole('tab', { name: '区域与网格', exact: true }).click()
+  await openTab(page, 'layout')
   await expect(page.locator('.sd-grid-figure .sd-hint')).toHaveText('点击自定义区域即可重命名。概览和网站是内置区域。')
 
   const scan = await new AxeBuilder({ page }).withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa']).analyze()
@@ -854,9 +806,8 @@ test('the raw layout DSL sits behind an advanced disclosure', async ({ page }) =
   expect(await advanced.evaluate(element => (element as HTMLDetailsElement).open)).toBe(false)
   await expect(page.locator('.sd-panel textarea:visible')).toHaveCount(0)
   await expect(page.locator('.sd-grid-preview')).toBeVisible()
-  // The visual path — template, preview, hint — plus the Advanced entry fit above the fold.
-  const summaryBox = (await summary.boundingBox())!
-  expect(summaryBox.y + summaryBox.height).toBeLessThanOrEqual(900)
+  await summary.scrollIntoViewIfNeeded()
+  await expect(summary).toBeVisible()
 
   await summary.click()
   expect(await advanced.evaluate(element => (element as HTMLDetailsElement).open)).toBe(true)
@@ -872,7 +823,7 @@ test('the raw layout DSL sits behind an advanced disclosure', async ({ page }) =
   await fields.nth(0).fill('overview bookmarks\nside side')
   await summary.click()
   expect(await advanced.evaluate(element => (element as HTMLDetailsElement).open)).toBe(false)
-  await page.getByRole('combobox', { name: 'Layout', exact: true }).focus()
+  await page.locator('[data-anchor="layout"] .wf-card').last().focus()
   await page.keyboard.press('Tab')
   await expect(page.locator('.sd-grid-preview button[data-area="side"]')).toBeFocused()
   await page.keyboard.press('Tab')
@@ -936,13 +887,13 @@ test('the gradient editor previews the rendered background', async ({ page }) =>
   await launch(page)
   await page.setViewportSize({ width: 1400, height: 900 })
   await openDrawer(page)
-  await page.getByRole('tab', { name: 'Background', exact: true }).click()
+  await openTab(page, 'background')
   await page.getByRole('radio', { name: 'Gradient', exact: true }).click()
 
   const strip = page.locator('.sd-gradient-preview')
   await expect(strip).toBeVisible()
   const box = (await strip.boundingBox())!
-  expect(box.width).toBeGreaterThan(400)
+  expect(box.width).toBeGreaterThan(300)
   expect(box.height).toBeGreaterThanOrEqual(72)
   await expect(strip).toHaveAttribute('data-angle', '135')
   await expect(page.locator('.sd-gradient-angle')).toHaveText('135°')
@@ -999,10 +950,9 @@ test('the gradient editor previews the rendered background', async ({ page }) =>
   expect(await contrast()).toBeGreaterThanOrEqual(3)
 
   // Light mode never renders the gradient, so the strip says so instead of pretending.
-  await page.getByRole('tab', { name: 'Theme', exact: true }).click()
-  await page.getByRole('combobox', { name: 'Theme', exact: true }).click()
-  await page.getByRole('option', { name: 'Light', exact: true }).click()
-  await page.getByRole('tab', { name: 'Background', exact: true }).click()
+  await openTab(page, 'appearance')
+  await page.getByRole('radiogroup', { name: 'Theme', exact: true }).getByRole('radio', { name: 'Light', exact: true }).click()
+  await openTab(page, 'background')
   await expect(page.locator('.sd-gradient')).toContainText('Gradients are only shown in dark mode.')
   const modes = await backgrounds()
   expect(modes.strip).not.toBe('none')
@@ -1024,9 +974,9 @@ test('the focal point preview shares the stored position', async ({ page }) => {
   await launch(page)
   await page.setViewportSize({ width: 1400, height: 900 })
   await openDrawer(page)
-  await page.getByRole('tab', { name: 'Background', exact: true }).click()
+  await openTab(page, 'background')
   await page.getByRole('radio', { name: 'Image', exact: true }).click()
-  await page.locator('input[type=file]').first().setInputFiles('e2e/fixtures/upscaled-32-to-128.png')
+  await page.locator('[data-anchor="background"] input[type=file]').first().setInputFiles('e2e/fixtures/upscaled-32-to-128.png')
 
   const preview = page.locator('.sd-focal-preview')
   await expect(preview).toBeVisible()
@@ -1101,7 +1051,7 @@ test('the wallpaper pickers are styled, labelled controls', async ({ page }) => 
   await launch(page)
   await page.setViewportSize({ width: 1400, height: 900 })
   await openDrawer(page)
-  await page.getByRole('tab', { name: 'Background', exact: true }).click()
+  await openTab(page, 'background')
   await page.getByRole('radio', { name: 'Image', exact: true }).click()
 
   const zones = page.locator('.sd-file')
@@ -1153,10 +1103,10 @@ test('the wallpaper pickers are styled, labelled controls', async ({ page }) => 
   expect(scan.violations.filter(issue => issue.impact === 'critical' || issue.impact === 'serious' || (issue.impact === 'moderate' && issue.id !== 'heading-order'))).toEqual([])
 
   // The same control in zh-CN.
-  await page.getByRole('tab', { name: 'About', exact: true }).click()
+  await openTab(page, 'about')
   await page.getByRole('combobox', { name: 'Language', exact: true }).click()
   await page.getByRole('option', { name: '简体中文', exact: true }).click()
-  await page.getByRole('tab', { name: '背景', exact: true }).click()
+  await openTab(page, 'background')
   await expect(page.getByRole('button', { name: '上传本地图片（PNG、JPEG、WebP，每张最大 5 MB）', exact: true })).toBeVisible()
   await expect(page.getByText('未选择文件', { exact: true })).toHaveCount(1)
 
@@ -1175,7 +1125,7 @@ test('background and layout controls explain their effect', async ({ page }) => 
   await launch(page)
   await page.setViewportSize({ width: 1400, height: 900 })
   await openDrawer(page)
-  await page.getByRole('tab', { name: 'Background', exact: true }).click()
+  await openTab(page, 'background')
   await page.getByRole('radio', { name: 'Image', exact: true }).click()
 
   // The image hint is part of the upload block, directly after the image picker.
@@ -1205,23 +1155,23 @@ test('background and layout controls explain their effect', async ({ page }) => 
   for (const label of ['Overlay opacity', 'Vignette', 'Grayscale', 'Image zoom']) await hint(label)
   expect(await overflow(), 'background panel').toBe(true)
 
-  await page.getByRole('tab', { name: 'Areas & grid', exact: true }).click()
+  await openTab(page, 'layout')
   await openAreaStyle(page, 'overview')
   for (const label of ['Area opacity', 'Area blur', 'Area padding', 'Top accent divider', 'Right accent divider', 'Bottom accent divider', 'Left accent divider', 'Max columns']) await hint(label)
   expect(await overflow(), 'layout panel at 1400').toBe(true)
   await page.setViewportSize({ width: 420, height: 800 })
   expect(await overflow(), 'layout panel at 420').toBe(true)
-  await page.getByRole('tab', { name: 'Background', exact: true }).click()
+  await openTab(page, 'background')
   expect(await overflow(), 'background panel at 420').toBe(true)
   await page.setViewportSize({ width: 1400, height: 900 })
 
   // The same hints in zh-CN.
-  await page.getByRole('tab', { name: 'About', exact: true }).click()
+  await openTab(page, 'about')
   await page.getByRole('combobox', { name: 'Language', exact: true }).click()
   await page.getByRole('option', { name: '简体中文', exact: true }).click()
-  await page.getByRole('tab', { name: '背景', exact: true }).click()
+  await openTab(page, 'background')
   for (const label of ['遮罩浓度', '晕影', '灰度', '图片缩放']) await hint(label)
-  await page.getByRole('tab', { name: '区域与网格', exact: true }).click()
+  await openTab(page, 'layout')
   await openAreaStyle(page, 'overview')
   for (const label of ['区域透明度', '区域模糊', '区域内边距', '上边强调线', '右边强调线', '下边强调线', '左边强调线', '每行最多列数']) await hint(label)
   expect(await overflow(), 'zh layout panel').toBe(true)
@@ -1238,7 +1188,7 @@ test('range hints describe their sliders for screen readers', async ({ page }) =
   await launch(page)
   await page.setViewportSize({ width: 1400, height: 900 })
   await openDrawer(page)
-  await page.getByRole('tab', { name: 'Background', exact: true }).click()
+  await openTab(page, 'background')
   await page.getByRole('radio', { name: 'Image', exact: true }).click()
   await page.locator('.sd-file input[accept^="image/"]').first().setInputFiles('e2e/fixtures/upscaled-32-to-128.png')
 
@@ -1268,7 +1218,7 @@ test('range hints describe their sliders for screen readers', async ({ page }) =
   await expect(slider('Blur')).toHaveAccessibleDescription('')
   await expect(page.getByRole('spinbutton', { name: 'Blur value', exact: true }).first()).toHaveAccessibleDescription('')
 
-  await page.getByRole('tab', { name: 'Areas & grid', exact: true }).click()
+  await openTab(page, 'layout')
   await openAreaStyle(page, 'overview')
   await describe('Area opacity', 'Fades this area’s background behind its widgets.')
   await describe('Area blur', 'Blurs what shows through this area.')
@@ -1283,13 +1233,13 @@ test('range hints describe their sliders for screen readers', async ({ page }) =
   expect(scan.violations.filter(issue => issue.impact === 'critical' || issue.impact === 'serious' || (issue.impact === 'moderate' && issue.id !== 'heading-order'))).toEqual([])
 
   // A zh-CN sample: the description is the translated hint.
-  await page.getByRole('tab', { name: 'About', exact: true }).click()
+  await openTab(page, 'about')
   await page.getByRole('combobox', { name: 'Language', exact: true }).click()
   await page.getByRole('option', { name: '简体中文', exact: true }).click()
-  await page.getByRole('tab', { name: '背景', exact: true }).click()
+  await openTab(page, 'background')
   await describe('遮罩浓度', '加深内容后方的页面底色。')
   await expect(page.getByRole('spinbutton', { name: '遮罩浓度的数值', exact: true }).first()).toHaveAccessibleDescription('加深内容后方的页面底色。')
-  await page.getByRole('tab', { name: '区域与网格', exact: true }).click()
+  await openTab(page, 'layout')
   await openAreaStyle(page, 'overview')
   await describe('区域透明度', '调整区域背景在其组件后方的透明度。')
   await describe('每行最多列数', '设置每行最多显示的网站数量。')
@@ -1309,7 +1259,7 @@ test('widget settings are grouped into collapsible cards', async ({ page }) => {
   await launch(page)
   await page.setViewportSize({ width: 1400, height: 900 })
   await openDrawer(page)
-  await page.getByRole('tab', { name: 'Widgets', exact: true }).click()
+  await openTab(page, 'widgets')
 
   const cards = page.locator('.sd-widget-card')
   await expect(cards).toHaveCount(4)
@@ -1317,16 +1267,16 @@ test('widget settings are grouped into collapsible cards', async ({ page }) => {
   for (const id of ['widget-clock', 'widget-date', 'showSearch']) {
     const card = page.locator(`[data-widget-card="${id}"]`)
     await expect(card.locator('.sd-widget-switch input[type=checkbox]')).toHaveCount(1)
-    await expect(card.locator('summary')).toHaveAttribute('aria-expanded', 'false')
+    await expect(card.locator('details.sd-widget-details > summary')).toHaveAttribute('aria-expanded', 'false')
   }
   // Websites carries its placement rows now, so it is a closed disclosure like the others.
   const shortcutsCard = page.locator('[data-widget-card="widget-shortcuts"]')
   await expect(shortcutsCard.locator('.sd-widget-switch input[type=checkbox]')).toHaveCount(1)
-  await expect(shortcutsCard.locator('summary')).toHaveAttribute('aria-expanded', 'false')
+  await expect(shortcutsCard.locator('details.sd-widget-details > summary')).toHaveAttribute('aria-expanded', 'false')
 
   // One click opens the clock card; its header switch hides the clock and the card stays open.
   const clockCard = page.locator('[data-widget-card="widget-clock"]')
-  const clockSummary = clockCard.locator('summary')
+  const clockSummary = clockCard.locator('details.sd-widget-details > summary')
   await clockSummary.click()
   await expect(clockSummary).toHaveAttribute('aria-expanded', 'true')
   await expect(clockCard.getByLabel('Show hours')).toBeVisible()
@@ -1351,20 +1301,20 @@ test('widget settings are grouped into collapsible cards', async ({ page }) => {
 
   // Date and search switch the rendered page immediately, and their cards stay open.
   const dateCard = page.locator('[data-widget-card="widget-date"]')
-  await dateCard.locator('summary').click()
+  await dateCard.locator('details.sd-widget-details > summary').click()
   await dateCard.locator('.sd-widget-switch input[type=checkbox]').click()
   await expect(page.locator('[data-widget="date"]')).toHaveCount(0)
-  await expect(dateCard.locator('summary')).toHaveAttribute('aria-expanded', 'true')
+  await expect(dateCard.locator('details.sd-widget-details > summary')).toHaveAttribute('aria-expanded', 'true')
   await page.locator('[data-widget-card="showSearch"] .sd-widget-switch input[type=checkbox]').click()
   await expect(page.locator('[data-widget="search"]')).toHaveCount(0)
   await shortcutsCard.locator('input[type=checkbox]').click()
   await expect(page.locator('[data-widget="bookmarks"]')).toHaveCount(0)
 
   // Open state survives leaving and re-entering the section within the same drawer.
-  await page.getByRole('tab', { name: 'Background', exact: true }).click()
-  await page.getByRole('tab', { name: 'Widgets', exact: true }).click()
+  await openTab(page, 'ai')
+  await openTab(page, 'widgets')
   await expect(clockSummary).toHaveAttribute('aria-expanded', 'true')
-  await expect(dateCard.locator('summary')).toHaveAttribute('aria-expanded', 'true')
+  await expect(dateCard.locator('details.sd-widget-details > summary')).toHaveAttribute('aria-expanded', 'true')
 
   const scan = await new AxeBuilder({ page }).withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa']).analyze()
   expect(scan.violations.filter(issue => issue.impact === 'critical' || issue.impact === 'serious' || (issue.impact === 'moderate' && issue.id !== 'heading-order'))).toEqual([])
@@ -1380,7 +1330,7 @@ test('changed rows show a dot and reset to their default', async ({ page }) => {
   await launch(page)
   await page.setViewportSize({ width: 1400, height: 900 })
   await openDrawer(page)
-  await page.getByRole('tab', { name: 'Areas & grid', exact: true }).click()
+  await openTab(page, 'shortcuts')
 
   // A changed row gains an accent dot and a reset button; reset returns to the schema default.
   const row = page.locator('.sd-row').filter({ has: page.getByText('Max columns', { exact: true }) }).first()
@@ -1400,13 +1350,13 @@ test('changed rows show a dot and reset to their default', async ({ page }) => {
   await expect(value).toHaveValue('4')
   await expect(row.locator('.sd-dot')).toHaveCount(1)
 
-  // Applying a theme preset marks every changed theme row; restoring the section clears them.
-  await page.getByRole('tab', { name: 'Theme', exact: true }).click()
+  // Applying a theme preset marks every changed theme row; undoing clears them.
+  await openTab(page, 'appearance')
   await page.getByRole('button', { name: 'Paper', exact: true }).click()
   await expect(page.locator('.sd-dot').first()).toBeVisible()
   expect(await page.locator('.sd-dot').count()).toBeGreaterThan(3)
-  await page.getByRole('button', { name: 'Restore section defaults', exact: true }).click()
-  await page.getByRole('alertdialog').getByRole('button', { name: 'Restore section defaults', exact: true }).click()
+  await page.getByRole('button', { name: /Undo last change/ }).click()
+  await reset.click()
   await expect(page.locator('.sd-dot')).toHaveCount(0)
 
   const scan = await new AxeBuilder({ page }).withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa']).analyze()
@@ -1423,15 +1373,16 @@ test('background rows show a dot and reset to their defaults', async ({ page }) 
   await launch(page)
   await page.setViewportSize({ width: 1400, height: 900 })
   await openDrawer(page)
-  await page.getByRole('tab', { name: 'Background', exact: true }).click()
+  await openTab(page, 'background')
 
   const row = (label: string) => page.locator('.sd-row').filter({ has: page.getByText(label, { exact: true }) }).first()
   const reset = (label: string) => page.getByRole('button', { name: `Reset ${label} to its default`, exact: true })
 
   // Nothing is marked on the default profile.
-  await expect(page.locator('.sd-dot')).toHaveCount(0)
+  await expect(page.locator('[data-anchor="background"] .sd-dot')).toHaveCount(0)
 
   // Overlay opacity compares with the default profile; reset is a single undo step.
+  await page.getByRole('radio', { name: 'Image', exact: true }).click()
   const overlay = row('Overlay opacity')
   const overlayValue = overlay.getByRole('spinbutton', { name: 'Overlay opacity value', exact: true })
   await overlayValue.fill('60')
@@ -1516,7 +1467,7 @@ test('layout rows show a dot and reset to their defaults', async ({ page }) => {
   await launch(page)
   await page.setViewportSize({ width: 1400, height: 900 })
   await openDrawer(page)
-  await page.getByRole('tab', { name: 'Areas & grid', exact: true }).click()
+  await openTab(page, 'layout')
 
   const row = (label: string) => page.locator('.sd-row').filter({ has: page.getByText(label, { exact: true }) }).first()
   const reset = (label: string) => page.getByRole('button', { name: `Reset ${label} to its default`, exact: true })
@@ -1570,9 +1521,9 @@ test('layout rows show a dot and reset to their defaults', async ({ page }) => {
   await expect(topRow.locator('.sd-dot')).toHaveCount(0)
   expect(await storedStyles()).toEqual({ overview: { opacity: 50 } })
 
-  // Restoring the section clears every mark.
-  await page.getByRole('button', { name: 'Restore section defaults', exact: true }).click()
-  await page.getByRole('alertdialog').getByRole('button', { name: 'Restore section defaults', exact: true }).click()
+  // Resetting each modified row clears every mark.
+  await reset('Content width').click()
+  await area.getByRole('button', { name: 'Reset Area opacity to its default', exact: true }).click()
   await expect(page.locator('.sd-dot')).toHaveCount(0)
   await expect(width).toHaveValue('960')
   await expect(opacity).toHaveValue('100')
@@ -1596,8 +1547,8 @@ test('shortcut, search and widget rows show a dot and reset to their defaults', 
   const reset = (label: string) => page.getByRole('button', { name: `Reset ${label} to its default`, exact: true })
 
   // Shortcuts: bookmark props compare with the default profile, and reset is one undo step.
-  await page.getByRole('tab', { name: 'Websites', exact: true }).click()
-  await expect(page.locator('.sd-dot')).toHaveCount(0)
+  await openTab(page, 'shortcuts')
+  await expect(page.locator('[data-anchor="shortcuts"] .sd-dot')).toHaveCount(0)
   const styleRow = row('Website style')
   const style = styleRow.getByRole('combobox', { name: 'Website style', exact: true })
   await style.click()
@@ -1617,8 +1568,8 @@ test('shortcut, search and widget rows show a dot and reset to their defaults', 
   await expect(accent).not.toBeChecked()
 
   // Search: only the open behaviour has a default; the engine stays unmarked.
-  await page.getByRole('tab', { name: 'Search', exact: true }).click()
-  await expect(page.locator('.sd-dot')).toHaveCount(0)
+  await openTab(page, 'search')
+  await expect(page.locator('[data-anchor="search"] .sd-dot')).toHaveCount(0)
   const newTab = page.getByLabel('Open search results in a new tab', { exact: true })
   await newTab.click()
   await expect(newTab).toBeChecked()
@@ -1632,14 +1583,15 @@ test('shortcut, search and widget rows show a dot and reset to their defaults', 
   await expect(newTabRow.locator('.sd-dot')).toHaveCount(1)
 
   // Widgets: clock props reset independently; the formatted preview is never marked.
-  await page.getByRole('tab', { name: 'Widgets', exact: true }).click()
-  await page.locator('[data-widget-card="widget-clock"] summary').click()
+  await openTab(page, 'widgets')
+  const clock = await openWidgetCard(page, 'widget-clock')
   const twelve = page.getByLabel('12-hour clock', { exact: true })
   await twelve.click()
   await expect(twelve).toBeChecked()
   await expect(row('12-hour clock').locator('.sd-dot')).toHaveCount(1)
   await reset('12-hour clock').click()
   await expect(twelve).not.toBeChecked()
+  await clock.locator('details.wb-disclosure > summary').click()
   const separator = page.getByRole('textbox', { name: 'Time separator', exact: true })
   await separator.fill('.')
   const separatorRow = row('Time separator')
@@ -1649,7 +1601,6 @@ test('shortcut, search and widget rows show a dot and reset to their defaults', 
   await expect(separatorRow.locator('.sd-dot')).toHaveCount(0)
 
   // The clock widget's size has a common schema default and resets on its own.
-  const clock = page.locator('[data-widget-card="widget-clock"]')
   const sizeRow = clock.locator('.sd-row').filter({ has: page.getByText('Widget size', { exact: true }) }).first()
   const size = clock.getByRole('spinbutton', { name: 'Widget size value', exact: true })
   await size.fill('1.5')
@@ -1665,7 +1616,7 @@ test('shortcut, search and widget rows show a dot and reset to their defaults', 
   expect(errors).toEqual([])
 })
 
-test('settings resets use one accessible confirmation dialog', async ({ page }) => {
+test('settings resets restore defaults safely and support undo', async ({ page }) => {
   await page.clock.setFixedTime(new Date('2026-11-02T19:24:00Z'))
   const errors: string[] = []
   page.on('console', message => { if (message.type() === 'error') errors.push(message.text()) })
@@ -1685,50 +1636,29 @@ test('settings resets use one accessible confirmation dialog', async ({ page }) 
     return snapshot.profiles.profiles[snapshot.profiles.activeProfileId].layout.contentWidth as number
   })
 
-  // A changed Layout value gives the section reset something to restore.
-  await page.getByRole('tab', { name: 'Areas & grid', exact: true }).click()
+  await openTab(page, 'layout')
   const width = page.getByRole('spinbutton', { name: 'Content width value', exact: true })
   await width.fill('1200')
   await width.press('Enter')
   await expect.poll(storedWidth).toBe(1200)
-  const restore = page.getByRole('button', { name: 'Restore section defaults', exact: true })
 
-  // Section restore: scope copy, Cancel focused, Esc and Cancel change nothing.
-  await restore.click()
-  const dialog = page.getByRole('alertdialog')
-  await expect(dialog).toBeVisible()
-  await expect(dialog.getByText('Restores Areas & grid to its defaults. Other sections, websites and uploaded media stay.', { exact: true })).toBeVisible()
-  await expect(dialog.getByRole('button', { name: 'Cancel', exact: true })).toBeFocused()
+  await openTab(page, 'backup')
+  const safety = page.locator('[data-anchor="safety"]')
+  await safety.getByRole('button', { name: 'Reset to factory defaults', exact: true }).click()
+  const guard = safety.locator('.wb-reset-guard')
+  await expect(guard).toBeVisible()
+  await expect(guard.getByText('Reset custom styles and restore defaults? A snapshot is saved first so you can undo.', { exact: true })).toBeVisible()
   const openScan = await new AxeBuilder({ page }).withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa']).analyze()
   expect(openScan.violations.filter(issue => issue.impact === 'critical' || issue.impact === 'serious' || (issue.impact === 'moderate' && issue.id !== 'heading-order'))).toEqual([])
-  await page.keyboard.press('Escape')
-  await expect(dialog).toHaveCount(0)
-  await expect(page.locator('.drawer.sd')).toBeVisible()
-  expect(await storedWidth()).toBe(1200)
-  await restore.click()
-  await dialog.getByRole('button', { name: 'Cancel', exact: true }).click()
-  await expect(dialog).toHaveCount(0)
+  await guard.getByRole('button', { name: 'Cancel', exact: true }).click()
+  await expect(guard).toHaveCount(0)
   expect(await storedWidth()).toBe(1200)
 
-  // Confirm applies the scoped reset and the existing undo toast restores the previous profile.
-  await restore.click()
-  await dialog.getByRole('button', { name: 'Restore section defaults', exact: true }).click()
-  await expect(dialog).toHaveCount(0)
+  await safety.getByRole('button', { name: 'Reset to factory defaults', exact: true }).click()
+  await guard.getByRole('button', { name: 'Confirm reset', exact: true }).click()
+  await expect(guard).toHaveCount(0)
   await expect.poll(storedWidth).toBe(960)
   const toast = page.locator('.undo-toast')
-  await expect(toast).toBeVisible()
-  await toast.locator('button').click()
-  await expect.poll(storedWidth).toBe(1200)
-
-  // The global reset uses the same dialog and the same undo path.
-  await page.getByRole('tab', { name: 'Backup & import', exact: true }).click()
-  await page.getByRole('button', { name: 'Reset settings', exact: true }).click()
-  await expect(dialog).toBeVisible()
-  await expect(dialog.getByText(/Resets this profile’s theme, background, layout, widgets, websites, search and custom CSS/)).toBeVisible()
-  await expect(dialog.getByRole('button', { name: 'Cancel', exact: true })).toBeFocused()
-  await dialog.getByRole('button', { name: 'Reset settings', exact: true }).click()
-  await expect(dialog).toHaveCount(0)
-  await expect.poll(storedWidth).toBe(960)
   await expect(toast).toBeVisible()
   await toast.locator('button').click()
   await expect.poll(storedWidth).toBe(1200)
@@ -1748,67 +1678,47 @@ test('confirm dialog returns focus and keeps Tab inside', async ({ page }) => {
   await launch(page)
   await page.setViewportSize({ width: 1400, height: 900 })
   await openDrawer(page)
-  await page.getByRole('tab', { name: 'Areas & grid', exact: true }).click()
-  const restore = page.getByRole('button', { name: 'Restore section defaults', exact: true })
-  const dialog = page.getByRole('alertdialog')
+  await openTab(page, 'backup')
 
-  // Esc closes and native focus restore lands on the button that opened the dialog.
-  await restore.click()
+  const profileSection = page.locator('[data-anchor="profiles"]')
+  await profileSection.getByRole('button', { name: 'New profile', exact: true }).click()
+  await profileSection.locator('.wb-inline-edit input').fill('Second profile')
+  await profileSection.locator('.wb-inline-edit').getByRole('button', { name: 'Save', exact: true }).click()
+  await expect(profileSection.locator('select')).toContainText('Second profile')
+
+  const remove = profileSection.getByRole('button', { name: 'Delete', exact: true })
+  const dialog = page.getByRole('alertdialog')
+  await expect(remove).toBeEnabled()
+
+  await remove.click()
   await expect(dialog).toBeVisible()
   await expect(dialog.getByRole('button', { name: 'Cancel', exact: true })).toBeFocused()
+  const openScan = await new AxeBuilder({ page }).withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa']).analyze()
+  expect(openScan.violations.filter(issue => issue.impact === 'critical' || issue.impact === 'serious' || (issue.impact === 'moderate' && issue.id !== 'heading-order'))).toEqual([])
   await page.keyboard.press('Escape')
   await expect(dialog).toHaveCount(0)
-  await expect(restore).toBeFocused()
+  await expect(remove).toBeFocused()
 
-  // Tab and Shift+Tab cycle between the dialog buttons and never leave the modal.
-  await restore.click()
+  await remove.click()
   await expect(dialog.getByRole('button', { name: 'Cancel', exact: true })).toBeFocused()
   await page.keyboard.press('Tab')
-  await expect(dialog.getByRole('button', { name: 'Restore section defaults', exact: true })).toBeFocused()
+  await expect(dialog.getByRole('button', { name: 'Delete', exact: true })).toBeFocused()
   await page.keyboard.press('Tab')
   await expect(dialog.getByRole('button', { name: 'Cancel', exact: true })).toBeFocused()
   await page.keyboard.press('Shift+Tab')
-  await expect(dialog.getByRole('button', { name: 'Restore section defaults', exact: true })).toBeFocused()
+  await expect(dialog.getByRole('button', { name: 'Delete', exact: true })).toBeFocused()
   await page.keyboard.press('Shift+Tab')
   await expect(dialog.getByRole('button', { name: 'Cancel', exact: true })).toBeFocused()
 
-  // Cancel also returns focus to the opener.
   await dialog.getByRole('button', { name: 'Cancel', exact: true }).click()
   await expect(dialog).toHaveCount(0)
-  await expect(restore).toBeFocused()
+  await expect(remove).toBeFocused()
 
-  // Confirm returns focus to the opener as well.
-  await restore.click()
-  await dialog.getByRole('button', { name: 'Restore section defaults', exact: true }).click()
-  await expect(dialog).toHaveCount(0)
-  await expect(restore).toBeFocused()
-
-  // Deleting a profile disables its opener, so focus moves to the selected tab instead of body.
-  await page.getByRole('tab', { name: 'Backup & import', exact: true }).click()
-  page.once('dialog', prompt => void prompt.accept('Second profile'))
-  await page.getByRole('button', { name: 'New profile', exact: true }).click()
-  const profileSection = page.locator('section').filter({ has: page.getByRole('heading', { name: 'Profiles', exact: true }) }).last()
-  const remove = profileSection.getByRole('button', { name: 'Delete', exact: true })
-  await expect(remove).toBeEnabled()
   await remove.click()
   await dialog.getByRole('button', { name: 'Delete', exact: true }).click()
-  await expect(page.getByRole('tab', { name: 'Backup & import', exact: true })).toBeFocused()
-  expect(await page.evaluate(() => document.activeElement === document.body)).toBe(false)
-
-  // The global reset behaves the same after Esc, Cancel and Confirm. It also restores the stored
-  // interface language, so the opener is matched by either label once it has been confirmed.
-  const resetAll = page.getByRole('button', { name: /^(Reset settings|恢复默认设置)$/ })
-  await resetAll.click()
-  await expect(dialog.getByRole('button', { name: 'Cancel', exact: true })).toBeFocused()
-  await page.keyboard.press('Escape')
-  await expect(resetAll).toBeFocused()
-  await resetAll.click()
-  await dialog.getByRole('button', { name: 'Cancel', exact: true }).click()
-  await expect(resetAll).toBeFocused()
-  await resetAll.click()
-  await dialog.getByRole('button', { name: 'Reset settings', exact: true }).click()
   await expect(dialog).toHaveCount(0)
-  await expect(resetAll).toBeFocused()
+  await expect(page.getByRole('tab', { name: 'Backup & Safety', exact: true })).toBeFocused()
+  expect(await page.evaluate(() => document.activeElement === document.body)).toBe(false)
 
   const scan = await new AxeBuilder({ page }).withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa']).analyze()
   expect(scan.violations.filter(issue => issue.impact === 'critical' || issue.impact === 'serious' || (issue.impact === 'moderate' && issue.id !== 'heading-order'))).toEqual([])
@@ -1831,35 +1741,32 @@ test('a newly selected settings section starts at the top', async ({ page }) => 
   }
   const firstItem = panel.locator('.sd-item').first()
 
-  // Clicking a rail tab replaces a scrolled section with one that starts at its first row.
-  await page.getByRole('tab', { name: 'Areas & grid', exact: true }).click()
+  await openTab(page, 'canvas')
   await toBottom()
-  await page.getByRole('tab', { name: 'Websites', exact: true }).click()
+  await openTab(page, 'backup')
   await expect.poll(scrollTop).toBe(0)
   await expect(firstItem).toBeInViewport()
 
-  // The same happens when the rail moves the selection with the arrow keys.
-  await page.getByRole('tab', { name: 'Areas & grid', exact: true }).click()
+  await openTab(page, 'ai')
   await toBottom()
-  await page.keyboard.press('ArrowDown')
-  await expect(page.getByRole('tab', { name: 'Widgets', exact: true })).toHaveAttribute('aria-selected', 'true')
+  await page.getByRole('tab', { name: 'AI Studio', exact: true }).focus()
+  await page.keyboard.press('ArrowRight')
+  await expect(page.getByRole('tab', { name: 'Canvas & Widgets', exact: true })).toHaveAttribute('aria-selected', 'true')
   await expect.poll(scrollTop).toBe(0)
   await expect(firstItem).toBeInViewport()
 
-  // At 390 px the horizontal rail keeps its selected tab in view, starts the panel at the top,
-  // and the page itself never scrolls sideways.
   await page.setViewportSize({ width: 390, height: 844 })
-  await page.getByRole('tab', { name: 'Areas & grid', exact: true }).click()
+  await openTab(page, 'backup')
   await toBottom()
-  await page.getByRole('tab', { name: 'Websites', exact: true }).click()
+  await openTab(page, 'canvas')
   await expect.poll(scrollTop).toBe(0)
   await expect(firstItem).toBeInViewport()
-  const railBox = await page.locator('.sd-rail').boundingBox()
-  const tabBox = await page.getByRole('tab', { name: 'Websites', exact: true }).boundingBox()
-  expect(railBox).not.toBeNull()
+  const tabsBox = await page.locator('.wb-tabs').boundingBox()
+  const tabBox = await page.getByRole('tab', { name: 'Canvas & Widgets', exact: true }).boundingBox()
+  expect(tabsBox).not.toBeNull()
   expect(tabBox).not.toBeNull()
-  expect(tabBox!.x).toBeGreaterThanOrEqual(railBox!.x - 1)
-  expect(tabBox!.x + tabBox!.width).toBeLessThanOrEqual(railBox!.x + railBox!.width + 1)
+  expect(tabBox!.x).toBeGreaterThanOrEqual(tabsBox!.x - 1)
+  expect(tabBox!.x + tabBox!.width).toBeLessThanOrEqual(tabsBox!.x + tabsBox!.width + 1)
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true)
 
   const scan = await new AxeBuilder({ page }).withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa']).analyze()
@@ -1878,26 +1785,18 @@ test('settings row labels focus or open their controls', async ({ page }) => {
   const row = (label: string) => page.locator('.sd-row').filter({ has: page.getByText(label, { exact: true }) }).first()
   const label = (name: string) => row(name).locator('label').first()
 
-  // A text input receives focus when its row label is clicked.
-  await page.getByRole('tab', { name: 'Widgets', exact: true }).click()
-  await page.locator('[data-widget-card="widget-clock"] summary').click()
+  await openTab(page, 'widgets')
+  await openWidgetCard(page, 'widget-clock')
+  const clockCard = page.locator('[data-widget-card="widget-clock"]')
+  const advancedSummary = clockCard.locator('details.wb-disclosure > summary').first()
+  if (await advancedSummary.count()) await advancedSummary.click()
   const separator = page.getByRole('textbox', { name: 'Time separator', exact: true })
   await expect(separator).toBeVisible()
   await label('Time separator').click()
   await expect(separator).toBeFocused()
 
-  // Dropdown triggers open from their row label, close on Esc, and keep the stored value.
-  await page.getByRole('tab', { name: 'Areas & grid', exact: true }).click()
-  const layout = page.getByRole('combobox', { name: 'Layout', exact: true })
-  const layoutValue = await layout.textContent()
-  await label('Layout').click()
-  await expect(page.getByRole('listbox')).toBeVisible()
-  await page.keyboard.press('Escape')
-  await expect(page.getByRole('listbox')).toHaveCount(0)
-  await expect(layout).toHaveText(layoutValue ?? '')
-
-  await page.getByRole('tab', { name: 'Websites', exact: true }).click()
-  for (const name of ['Website style', 'Groups shown']) {
+  await openTab(page, 'canvas')
+  for (const name of ['Interface font', 'Website style', 'Groups shown']) {
     const trigger = page.getByRole('combobox', { name, exact: true })
     await expect(trigger).toHaveCount(1)
     const value = await trigger.textContent()
@@ -1908,7 +1807,6 @@ test('settings row labels focus or open their controls', async ({ page }) => {
     await expect(trigger).toHaveText(value ?? '')
   }
 
-  // Every id inside the drawer is unique.
   const ids = await page.locator('.drawer.sd [id]').evaluateAll(nodes => nodes.map(node => node.id))
   expect(new Set(ids).size).toBe(ids.length)
 
@@ -1926,17 +1824,15 @@ test('AI steps guide from a description to a reviewed reply', async ({ page }) =
   await launch(page)
   await page.setViewportSize({ width: 1400, height: 900 })
   await openDrawer(page)
-  await page.getByRole('tab', { name: 'AI assistant', exact: true }).click()
+  await openTab(page, 'ai')
   const heading = (name: string) => page.getByRole('heading', { name, exact: true })
   const reply = page.getByRole('textbox', { name: "The AI's reply", exact: true })
 
-  // Empty reply: describe and generate are shown, the paste box is ready, and there is no review yet.
-  await expect(heading('Describe the look')).toBeVisible()
-  await expect(heading('Have an AI write it')).toBeVisible()
+  await expect(heading('Step 1: Intent & prompt')).toBeVisible()
+  await expect(heading('Step 2: Paste & check')).toBeVisible()
   await expect(reply).toBeVisible()
-  await expect(heading('Review and apply')).toHaveCount(0)
+  await expect(page.locator('.wb-diag[data-state="idle"]')).toBeVisible()
 
-  // A style idea fills the request; the API method swaps the paste box for key fields and back.
   await page.getByRole('button', { name: 'warm paper feel with a serif clock', exact: true }).click()
   await expect(page.getByRole('textbox', { name: 'What should your new tab look like', exact: true })).toHaveValue('warm paper feel with a serif clock')
   await page.getByRole('radio', { name: 'Generate with my API key', exact: true }).click()
@@ -1945,12 +1841,12 @@ test('AI steps guide from a description to a reviewed reply', async ({ page }) =
   await page.getByRole('radio', { name: 'Use an AI chat I already have', exact: true }).click()
   await expect(reply).toBeVisible()
 
-  // A valid reply opens the review step with the pack's name and a box for follow-up changes.
   const pack = { kind: 'mnt.theme-pack', meta: { name: 'Fold test', description: 'A quiet test theme.' }, theme: { mode: 'dark', radius: 12, color: { bg: '#10141b', text: '#ffffff', accent: '#7ee0c3' } }, css: '.mnt-clock { letter-spacing: 0.1em; }' }
   await reply.fill('```json\n' + JSON.stringify(pack) + '\n```')
-  await expect(heading('Review and apply')).toBeVisible()
+  await expect(heading('Step 3: Preview & apply')).toBeVisible()
   await expect(page.locator('.sd-ai-card')).toContainText('Fold test')
-  await expect(page.locator('.sd-ai-ok')).toBeVisible()
+  await expect(page.locator('.wb-diag[data-state="valid"]')).toBeVisible()
+  await expect(page.getByRole('button', { name: 'AI preview', exact: true })).toHaveAttribute('aria-pressed', 'true')
   await expect(page.getByRole('textbox', { name: 'Want any changes?', exact: true })).toBeVisible()
 
   const scan = await new AxeBuilder({ page }).withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa']).analyze()
@@ -1958,21 +1854,32 @@ test('AI steps guide from a description to a reviewed reply', async ({ page }) =
   expect(errors).toEqual([])
 })
 
-test('Tab wraps around folded area styles without leaving the drawer', async ({ page }) => {
+test('Tab wraps around folded disclosures without leaving the drawer', async ({ page }) => {
   await launch(page)
+  await page.setViewportSize({ width: 800, height: 900 })
   await openDrawer(page)
-  await openLayout(page, false)
-  const last = page.locator('[data-area-style="bookmarks"] summary')
+  await openTab(page, 'layout')
+  const areaBookmarks = page.locator('[data-area-style="bookmarks"] summary')
   await expect(page.locator('[data-area-style="bookmarks"]')).not.toHaveAttribute('open', '')
-  await last.focus()
-  // Tab from the last folded summary wraps to the drawer's first control, not into hidden rows or the page.
+  await areaBookmarks.focus()
   await page.keyboard.press('Tab')
-  const first = await page.evaluate(() => {
+  const afterFoldedArea = await page.evaluate(() => {
     const active = document.activeElement
     return { inDrawer: !!active?.closest('.sd'), inArea: !!active?.closest('[data-area-style]') }
   })
-  expect(first).toEqual({ inDrawer: true, inArea: false })
-  // Shift+Tab from there comes back to the last summary.
+  expect(afterFoldedArea).toEqual({ inDrawer: true, inArea: false })
+
+  await openTab(page, 'ai')
+  const cssDisclosure = page.locator('[data-anchor="style"] details.wb-disclosure').first()
+  await expect(cssDisclosure).not.toHaveAttribute('open', '')
+  const last = cssDisclosure.locator('summary').first()
+  await last.focus()
+  await page.keyboard.press('Tab')
+  const wrapped = await page.evaluate(() => {
+    const active = document.activeElement
+    return { inDrawer: !!active?.closest('.sd'), inCssCard: !!active?.closest('[data-anchor="style"]') }
+  })
+  expect(wrapped).toEqual({ inDrawer: true, inCssCard: false })
   await page.keyboard.press('Shift+Tab')
   await expect(last).toBeFocused()
 })

@@ -7,7 +7,7 @@ import { checkTheme, fixThemeLightness, type CheckId } from '../../core/tokens/q
 import { PRESETS, applyPreset } from '../../presets'
 
 export type { BaseColors, ThemeMode }
-export { PRESETS, applyPreset }
+export { PRESETS, applyPreset, fontStack }
 export type ThemeState = ProfileV2['theme']
 
 export { FONT_KEYS, isFontKey }

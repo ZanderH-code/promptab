@@ -1,6 +1,6 @@
 import { expect, test } from '@playwright/test'
 import { readFile } from 'node:fs/promises'
-import { openTab, seedTemplateUser } from './helpers'
+import { chooseTemplate, openTab, seedTemplateUser } from './helpers'
 
 async function createWebm(page: import('@playwright/test').Page) {
   const bytes = await page.evaluate(async () => {
@@ -40,8 +40,7 @@ async function prepareBanner(page: import('@playwright/test').Page) {
   await expect(page.locator('.clock')).toBeVisible()
   await page.locator('.mnt-settings-entry').first().click()
   await openTab(page, 'layout')
-  await page.getByRole('combobox', { name: 'Layout', exact: true }).click()
-  await page.getByRole('option', { name: 'Top banner', exact: true }).click()
+  await chooseTemplate(page, 'Top banner')
   await page.getByRole('button', { name: 'Close settings' }).click()
   await expect(page.locator('.mnt-layout')).toHaveAttribute('data-layout-template', 'banner')
 }
@@ -123,7 +122,7 @@ test('Template B plays a local video after its poster is visible', async ({ page
   await page.locator('.mnt-settings-entry').click()
   await openTab(page, 'data')
   const downloading = page.waitForEvent('download')
-  await page.getByRole('button', { name: 'Export backup', exact: true }).click()
+  await page.locator('[data-anchor="export"]').getByRole('button', { name: 'Export backup', exact: true }).click()
   const download = await downloading
   const backup = await readFile((await download.path())!)
   const content = JSON.parse(backup.toString())

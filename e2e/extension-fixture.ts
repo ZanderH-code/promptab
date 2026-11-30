@@ -1,6 +1,6 @@
 import { chromium, expect, type BrowserContext, type Locator, type Page } from '@playwright/test'
 import { createHash } from 'node:crypto'
-import { existsSync, mkdtempSync } from 'node:fs'
+import { existsSync, mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 
@@ -67,12 +67,14 @@ export function legacySettings(overrides: Record<string, unknown> = {}) {
 export async function launchExtension(options: { viewport?: { width: number; height: number }; hasTouch?: boolean } = {}): Promise<ExtensionSession> {
   const dist = resolve('dist')
   if (!existsSync(join(dist, 'manifest.json'))) throw new Error(`The extension is not built: ${join(dist, 'manifest.json')} is missing`)
-  const userDataDir = mkdtempSync(join(tmpdir(), 'promptab-extension-e2e-'))
+  const tmpBase = process.platform === 'linux' && tmpdir().length > 50 && existsSync('/tmp') ? '/tmp' : tmpdir()
+  const userDataDir = mkdtempSync(join(tmpBase, 'promptab-extension-e2e-'))
   const context = await chromium.launchPersistentContext(userDataDir, {
     channel: 'chromium',
     headless: true,
     locale: 'en-US',
     viewport: options.viewport ?? { width: 1280, height: 800 },
+    env: { ...process.env, TMPDIR: tmpBase },
     ...(options.hasTouch ? { hasTouch: true } : {}),
     args: [`--disable-extensions-except=${dist}`, `--load-extension=${dist}`],
   })
@@ -104,7 +106,7 @@ export async function launchExtension(options: { viewport?: { width: number; hei
       throw new Error(`The built extension could not be loaded from ${dist} (id ${extensionId}): ${firstError instanceof Error ? firstError.message : String(firstError)}`)
     }
   }
-  return { context, extensionId, page, close: () => context.close() }
+  return { context, extensionId, page, close: async () => { await context.close(); rmSync(userDataDir, { recursive: true, force: true }) } }
 }
 
 /** Seeds the legacy settings envelope the app migrates on first boot. */

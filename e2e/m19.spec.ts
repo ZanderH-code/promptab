@@ -63,7 +63,7 @@ test('keyboard shortcuts help, skip typing targets, and can be disabled', async 
   await page.locator('.editor-close').click()
   await page.locator('.settings-button').focus()
   await page.keyboard.press(',')
-  await expect(page.getByRole('dialog', { name: 'Settings' })).toBeVisible()
+  await expect(page.locator('#workbench-pane')).toBeVisible()
   await page.getByRole('button', { name: 'Close settings' }).click()
   const currentTheme = await page.locator('html').getAttribute('data-theme')
   await page.locator('.settings-button').focus()
@@ -87,8 +87,9 @@ test('theme library previews, applies, undoes, and exports saved themes', async 
   await openApp(page)
   await openSettings(page)
   const original = await page.locator('html').evaluate(element => getComputedStyle(element).getPropertyValue('--mnt-accent').trim())
-  page.once('dialog', dialog => dialog.accept('Saved Theme'))
   await page.getByRole('button', { name: 'Save current as my theme' }).click()
+  await page.getByLabel('Name this theme', { exact: true }).fill('Saved Theme')
+  await page.locator('.sd-theme-library form.wb-inline-edit').getByRole('button', { name: 'Save', exact: true }).click()
   await expect(page.getByText('Saved Theme', { exact: true })).toBeVisible()
 
   await changeAccent(page, '#223344')
@@ -171,10 +172,11 @@ test('group context menu confirms opening more than eight links', async ({ page 
   }, keys)
   await page.reload()
   await page.locator('.shortcuts-heading').first().click({ button: 'right' })
-  let confirmation = ''
-  page.once('dialog', dialog => { confirmation = dialog.message(); void dialog.dismiss() })
   await page.getByRole('menuitem', { name: 'Open all' }).click()
-  expect(confirmation).toContain('9')
+  const confirmDialog = page.getByRole('dialog')
+  await expect(confirmDialog).toContainText('9')
+  await confirmDialog.getByRole('button', { name: 'Cancel', exact: true }).click()
+  await expect(confirmDialog).toHaveCount(0)
 })
 
 test('group menu opens from the focused title and returns focus on Escape', async ({ page }) => {
@@ -197,10 +199,11 @@ test('group menu opens from the focused title and returns focus on Escape', asyn
   await page.keyboard.press('Escape')
   await expect(heading).toBeFocused()
   await page.keyboard.press('Shift+F10')
-  let confirmation = ''
-  page.once('dialog', dialog => { confirmation = dialog.message(); void dialog.dismiss() })
   await page.getByRole('menuitem', { name: 'Open all' }).click()
-  expect(confirmation).toContain('9')
+  const confirmDialog = page.getByRole('dialog')
+  await expect(confirmDialog).toContainText('9')
+  await confirmDialog.getByRole('button', { name: 'Cancel', exact: true }).click()
+  await expect(confirmDialog).toHaveCount(0)
 })
 
 test('finding websites says when nothing matches, and Clear, Escape and edit mode agree', async ({ page }) => {

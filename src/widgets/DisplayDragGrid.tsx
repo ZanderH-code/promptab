@@ -149,7 +149,10 @@ export function DisplayDragGrid({ groups, shortcuts, onboarding, onOnboardingAct
   useLayoutEffect(() => {
     const active = document.activeElement
     if (!focusId || (active && active !== document.body && active.isConnected)) return
-    rootRef.current?.querySelector<HTMLElement>(`[data-sortable-id="${CSS.escape(focusId)}"] a`)?.focus({ preventScroll: true })
+    const selector = focusId.startsWith('folder:')
+      ? `[data-folder="${CSS.escape(focusId.slice(7))}"]`
+      : `[data-sortable-id="${CSS.escape(focusId.startsWith('tile:') ? focusId.slice(5) : focusId)}"] a`
+    rootRef.current?.querySelector<HTMLElement>(selector)?.focus({ preventScroll: true })
   }, [focusId])
   const sensors = useSensors(
     useSensor(PointerSensor, { activationConstraint: { distance: 6 } }),

@@ -62,7 +62,7 @@ export const en: Record<BaseMessageKey, string> = {
 
   'onboarding.kicker': 'GET STARTED',
   'onboarding.title': 'Make this page yours',
-  'onboarding.description': 'Add your own websites, pick a theme, or let AI design the page with you. Everything stays on this device; Settings → Backup & import moves it elsewhere.',
+  'onboarding.description': 'Add your own websites, pick a theme, or let AI design the page with you. Everything stays on this device; Workbench → Backup & Safety moves it elsewhere.',
   'onboarding.dismiss': 'Not now',
   'onboarding.add': 'Add first website',
   'onboarding.import': 'Import browser bookmarks',
@@ -71,6 +71,10 @@ export const en: Record<BaseMessageKey, string> = {
   'onboarding.ai': 'Create with AI',
   'settings.open': 'Open settings',
   'settings.button': 'Settings',
+  'wb.loading': 'Loading workbench…',
+  'wb.modePreview': 'AI preview (unsaved)',
+  'wb.safePill': 'Safe mode: custom CSS paused',
+  'keyboard.workbench': 'Toggle workbench',
   'builtin.sampleWebsite': 'Example website',
   'builtin.sampleWebsiteIcon': 'E',
   'builtin.quickLinks': 'Quick links',
@@ -93,6 +97,7 @@ export const en: Record<BaseMessageKey, string> = {
   'error.searchTemplate': 'The search URL must use HTTP(S) and contain {query}.',
   'error.settingsInvalid': 'The settings format or version is invalid.',
   'error.profileValidation': 'Invalid value at {path}: expected {expected}; received {value}.',
+  'error.export': 'Export failed.',
   ...styleEn,
   // The preview banner can render before the AI chunk registers the rest of `ai.*`.
   'ai.previewing': 'Previewing: {name}',

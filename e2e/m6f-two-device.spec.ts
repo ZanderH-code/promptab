@@ -100,7 +100,7 @@ test('two devices resolve opt-in, sync edits, undo pulls and disable locally', a
     await a.getByLabel('Name', { exact: true }).fill('Changed while closed')
     await a.getByRole('button', { name: 'Save website' }).click()
     await expect.poll(() => JSON.stringify(cloud), { timeout: 15_000 }).toContain('Changed while closed')
-    await expect(b.getByText('Changed while closed', { exact: true })).toBeVisible({ timeout: 15_000 })
+    await expect(b.locator('.shortcut', { hasText: 'Changed while closed' })).toBeVisible({ timeout: 15_000 })
     await openTab(b, 'appearance')
     await b.getByLabel('Accent color', { exact: true }).fill('#112233')
     const manifest = JSON.parse(String(cloud['mnt.sync.manifest'])) as { count: number }

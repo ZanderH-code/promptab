@@ -72,5 +72,5 @@ export default function CssCodeMirror({ value, onChange, label, t, language }: {
     const editor = view.current
     if (editor && editor.state.doc.toString() !== value) editor.dispatch({ changes: { from: 0, to: editor.state.doc.length, insert: value } })
   }, [value])
-  return <div className="sd-code sd-codemirror" ref={host} />
+  return <div className="sd-code sd-codemirror" data-user-content ref={host} />
 }

@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { sendByok } from './byok'
+import { ByokError, sendByok, validateCustomBaseUrl } from './byok'
 
 const input = { provider: 'openai' as const, model: 'test-model', key: 'secret-test-key', prompt: 'test prompt' }
 
@@ -114,5 +114,30 @@ describe('BYOK requests', () => {
     await expect(sendByok(input)).rejects.toThrow('response')
     vi.stubGlobal('fetch', vi.fn().mockResolvedValue(new Response(input.key, { status: 401 })))
     await expect(sendByok(input)).rejects.not.toThrow(input.key)
+  })
+
+  it('validates custom OpenAI-compatible URLs and allows localhost http without a key', async () => {
+    expect(validateCustomBaseUrl('https://openrouter.ai/api/v1/')).toMatchObject({ ok: true, origin: 'https://openrouter.ai', endpoint: 'https://openrouter.ai/api/v1/chat/completions', isLocal: false })
+    expect(validateCustomBaseUrl('http://localhost:11434')).toMatchObject({ ok: true, origin: 'http://localhost:11434', endpoint: 'http://localhost:11434/v1/chat/completions', isLocal: true })
+    expect(validateCustomBaseUrl('http://example.com/v1')).toEqual({ ok: false, reason: 'insecure' })
+    expect(validateCustomBaseUrl('not-a-url')).toEqual({ ok: false, reason: 'invalid' })
+
+    vi.stubGlobal('chrome', undefined)
+    vi.stubGlobal('browser', undefined)
+    const fetch = vi.fn().mockResolvedValue(new Response(JSON.stringify({ choices: [{ message: { content: '{"kind":"mnt.theme-pack"}' } }] }), { status: 200 }))
+    vi.stubGlobal('fetch', fetch)
+    expect(await sendByok({ provider: 'custom', baseUrl: 'http://localhost:11434/v1', model: 'llama3', key: '', prompt: 'test prompt' })).toContain('mnt.theme-pack')
+    expect(String(fetch.mock.calls[0][0])).toBe('http://localhost:11434/v1/chat/completions')
+  })
+
+  it('surfaces sanitized provider error details without leaking the key', async () => {
+    vi.stubGlobal('chrome', undefined)
+    vi.stubGlobal('browser', undefined)
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue(new Response(JSON.stringify({ error: { message: `Invalid model with ${input.key}` } }), { status: 400 })))
+    const err = await sendByok(input).catch((e: unknown) => e)
+    expect(err).toBeInstanceOf(ByokError)
+    expect((err as ByokError).code).toBe('provider')
+    expect((err as ByokError).detail).toContain('Invalid model with [redacted]')
+    expect((err as ByokError).detail).not.toContain(input.key)
   })
 })

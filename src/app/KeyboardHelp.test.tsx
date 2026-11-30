@@ -29,7 +29,7 @@ it('closes only when clicking the backdrop and renders Chinese labels', () => {
   const close = vi.fn()
   const { container } = render(<KeyboardHelp t={key => translate('zh-CN', key)} onClose={close} />)
   const dialog = screen.getByRole('dialog')
-  expect(dialog.querySelectorAll('kbd')).toHaveLength(6)
+  expect(dialog.querySelectorAll('kbd')).toHaveLength(7)
   fireEvent.click(dialog)
   expect(close).not.toHaveBeenCalled()
   fireEvent.click(container.querySelector('.modal-backdrop')!)

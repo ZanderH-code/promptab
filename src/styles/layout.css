@@ -1,7 +1,9 @@
 @layer widgets {
   .desktop {
-    width: min(var(--mnt-content-width), 88vw);
+    width: min(var(--mnt-content-width), 100%);
+    padding-inline: clamp(16px, 3vw, 32px);
     padding-bottom: var(--mnt-space-7);
+    box-sizing: border-box;
     margin: auto;
     gap: var(--mnt-layout-gap, 24px);
     align-items: center;
@@ -82,7 +84,7 @@
   .mnt-layout[data-layout-template="icon-split"] .mnt-widget-toolbar button[aria-label*="设置"] { color: var(--mnt-accent); }
   .mnt-layout[data-layout-template="icon-split"] [data-area="divider"] { background: var(--mnt-accent); }
   .mnt-layout[data-layout-template="icon-split"] .clock { white-space: pre; }
-  .mnt-layout[data-layout-template="banner"] { width: 100vw; max-width: none; min-height: 100vh; padding: 0 0 var(--mnt-space-7); grid-template-columns: 1fr; align-content: stretch; }
+  .mnt-layout[data-layout-template="banner"] { width: 100%; max-width: none; min-height: 100vh; padding: 0 0 var(--mnt-space-7); grid-template-columns: 1fr; align-content: stretch; }
   .mnt-layout[data-layout-template="banner"] [data-area="banner"] { width: 100%; align-self: stretch; display: flex; align-items: center; justify-content: flex-end; gap: clamp(12px, 2vw, 32px); }
   .mnt-layout[data-layout-template="banner"] [data-area="banner"] .mnt-widget-frame { width: auto; flex: 0 1 auto; text-align: right; }
   .mnt-layout[data-layout-template="banner"] [data-area="banner"] [data-widget="clock"] .intro { width: auto; display: flex; align-items: baseline; }
@@ -94,6 +96,27 @@
   .mnt-layout[data-layout-template="dashboard"] { align-items: start; column-gap: max(var(--mnt-layout-gap), 16px); row-gap: max(var(--mnt-layout-gap), 24px); }
   .mnt-layout[data-layout-template="dashboard"] .mnt-area { align-self: start; }
   .mnt-layout[data-layout-template="dashboard"] [data-area="clock"] { text-align: center; }
+  .mnt-layout[data-layout-template="left-sidebar"] { align-items: start; }
+  .mnt-layout[data-layout-template="left-sidebar"] [data-area="overview"] { align-items: flex-start; }
+  .mnt-layout[data-layout-template="left-sidebar"] [data-area="overview"] .mnt-widget-frame { text-align: left; }
+  .mnt-layout[data-layout-template="bottom-dock"] { min-height: 75vh; align-items: start; }
+  .mnt-layout[data-layout-template="bottom-dock"] [data-area="bookmarks"] {
+    align-self: end; justify-self: center; width: fit-content; max-width: 100%;
+    padding: 12px 16px; border-radius: calc(var(--mnt-radius) + 4px);
+    background: color-mix(in oklch, var(--mnt-surface) 82%, transparent);
+    border: 1px solid var(--mnt-border);
+    backdrop-filter: blur(12px); -webkit-backdrop-filter: blur(12px);
+  }
+  .mnt-layout[data-layout-template="bottom-dock"] [data-area="bookmarks"] .grid { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; width: auto; }
+  .mnt-layout[data-layout-template="bottom-dock"] [data-area="bookmarks"] .shortcut-wrap { width: auto; }
+  .mnt-layout[data-layout-template="bottom-dock"] [data-area="bookmarks"] .shortcut { padding: 8px 12px; }
+  .mnt-layout[data-layout-template="editorial-cards"] { align-items: stretch; }
+  .mnt-layout[data-layout-template="editorial-cards"] [data-area="overview"],
+  .mnt-layout[data-layout-template="editorial-cards"] [data-area="search"] {
+    padding: var(--mnt-space-4); border: 1px solid var(--mnt-border); border-radius: var(--mnt-radius);
+    background: color-mix(in oklch, var(--mnt-surface) 78%, transparent);
+    display: flex; flex-direction: column; justify-content: center;
+  }
   .mnt-weather { width: min(100%, 420px); margin-inline: auto; padding: var(--mnt-space-4); border: 1px solid var(--mnt-border); border-radius: var(--mnt-radius); background: color-mix(in oklch, var(--mnt-surface) 72%, transparent); color: var(--mnt-text); text-align: left; }
   /* Keep a weather card that follows another widget (usually search) from touching it. */
   [data-area="overview"] .mnt-widget-frame + [data-widget="weather"] .mnt-weather { margin-top: var(--mnt-space-5); }

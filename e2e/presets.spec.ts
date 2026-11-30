@@ -43,7 +43,7 @@ for (const [id, name] of presets) {
     if (id === 'glass') {
       await openTab(page, 'background')
       await page.getByRole('radio', { name: '图片', exact: true }).click()
-      await page.locator('input[type=file]').first().setInputFiles({ name: 'wallpaper.png', mimeType: 'image/png', buffer: await gradientWallpaper(page) })
+      await page.locator('[data-anchor="background"] input[type=file]').first().setInputFiles({ name: 'wallpaper.png', mimeType: 'image/png', buffer: await gradientWallpaper(page) })
       await expect(page.locator('.wallpaper-image')).toHaveCount(1)
     }
     await page.getByRole('button', { name: '关闭设置' }).click()
@@ -67,12 +67,12 @@ for (const language of ['zh-CN', 'en'] as const) {
     await search.fill('color')
     await search.fill('')
     const tab = page.getByRole('tab', { selected: true })
-    await expect(tab).toHaveText(language === 'en' ? 'AI assistant' : 'AI 助手')
+    await expect(tab).toHaveText(language === 'en' ? 'AI Studio' : 'AI 改版')
     await expect.poll(() => tab.evaluate(element => {
       const tablist = element.closest('[role=tablist]')!
       const parent = tablist.getBoundingClientRect()
       const bounds = element.getBoundingClientRect()
-      return tablist.querySelectorAll('[role=tab]').length === 10 &&
+      return tablist.querySelectorAll('[role=tab]').length === 3 &&
         bounds.width > 0 && bounds.height > 0 && bounds.left >= parent.left - 1 && bounds.right <= parent.right + 1
     })).toBe(true)
   })
@@ -91,10 +91,10 @@ test('settings drawer fills a 400px viewport and supports keyboard navigation', 
   expect(bounds!.x + bounds!.width).toBeLessThanOrEqual(400)
   expect(bounds!.width).toBeGreaterThanOrEqual(380)
 
-  const appearance = page.getByRole('tab', { name: '主题', exact: true })
-  await appearance.focus()
+  const aiTab = page.getByRole('tab', { name: 'AI 改版', exact: true })
+  await aiTab.focus()
   await page.keyboard.press('ArrowRight')
-  await expect(page.getByRole('tab', { name: '背景', exact: true })).toBeFocused()
+  await expect(page.getByRole('tab', { name: '画布与组件', exact: true })).toBeFocused()
   await page.keyboard.press('Escape')
   await expect(drawer).toHaveCount(0)
   await expect(opener).toBeFocused()

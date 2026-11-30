@@ -135,6 +135,7 @@ describe('AI workbench flow', () => {
 
   it('remembers the API method and model but never the key', async () => {
     localStorage.clear()
+    sessionStorage.clear()
     await setup('')
     fireEvent.click(screen.getByRole('radio', { name: 'Generate with my API key' }))
     expect(screen.getByLabelText('Model')).toHaveValue('claude-opus-5-5')
@@ -143,6 +144,50 @@ describe('AI workbench flow', () => {
     const saved = localStorage.getItem('promptab.ai.connection') ?? ''
     expect(saved).toContain('"method":"api"')
     expect(saved).not.toContain('secret-test-key')
+    expect(sessionStorage.getItem('promptab.ai.sessionKey')).toBeNull()
+    fireEvent.click(screen.getByRole('checkbox', { name: 'Remember key for this session' }))
+    expect(sessionStorage.getItem('promptab.ai.sessionKey')).toBe('secret-test-key')
+    expect(localStorage.getItem('promptab.ai.connection') ?? '').not.toContain('secret-test-key')
+    fireEvent.click(screen.getByRole('checkbox', { name: 'Remember key for this session' }))
+    expect(sessionStorage.getItem('promptab.ai.sessionKey')).toBeNull()
     localStorage.clear()
+    sessionStorage.clear()
+  })
+
+  it('shows recent snapshots in Step 3 and restores on click', async () => {
+    const profile = await migrateV1({ ...defaults, shortcuts: [] }, { id: () => 'p', now: () => '2026-01-01T00:00:00.000Z', add: () => Promise.reject(new Error('none')) })
+    const restoreSnapshot = vi.fn().mockResolvedValue(undefined)
+    const state = {
+      activeProfileId: profile.meta.id,
+      profiles: { [profile.meta.id]: profile },
+      preview: null,
+      history: {
+        profiles: {
+          [profile.meta.id]: {
+            lastEditAt: 1000,
+            snapshots: [{ id: 'snap-1', createdAt: 1000, kind: 'theme', pinned: false, profile }],
+          },
+        },
+      },
+      restoreSnapshot,
+    }
+    const ctx = { store: { getState: () => state }, s: { ...defaults, language: 'en' }, t: (key: MessageKey, params?: MessageParams) => translate('en', key, params), mode: 'dark', onError: vi.fn() } as unknown as Ctx
+    render(<AiWorkbench ctx={ctx} />)
+    const strip = screen.getByRole('group', { name: 'Recent snapshots (click to restore)' })
+    fireEvent.click(within(strip).getByRole('button', { name: /Theme/i }))
+    expect(restoreSnapshot).toHaveBeenCalledWith(profile.meta.id, 'snap-1')
+  })
+
+  it('auto-previews once per unique valid reply when setPreview is available', async () => {
+    const profile = await migrateV1({ ...defaults, shortcuts: [] }, { id: () => 'p', now: () => '2026-01-01T00:00:00.000Z', add: () => Promise.reject(new Error('none')) })
+    const setPreview = vi.fn()
+    const clearPreview = vi.fn()
+    const state = { activeProfileId: profile.meta.id, profiles: { [profile.meta.id]: profile }, preview: null }
+    const ctx = { store: { getState: () => ({ ...state, setPreview, clearPreview }) }, s: { ...defaults, language: 'en' }, t: (key: MessageKey, params?: MessageParams) => translate('en', key, params), mode: 'dark', onError: vi.fn() } as unknown as Ctx
+    const { rerender } = render(<AiWorkbench ctx={ctx} />)
+    fireEvent.change(screen.getByRole('textbox', { name: "The AI's reply" }), { target: { value: '```json\n' + JSON.stringify(pack) + '\n```' } })
+    expect(setPreview).toHaveBeenCalledTimes(1)
+    rerender(<AiWorkbench ctx={ctx} />)
+    expect(setPreview).toHaveBeenCalledTimes(1)
   })
 })

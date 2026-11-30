@@ -18,7 +18,7 @@ export const CSS_API_CLASSES = [
 /** Attribute selectors, as written in CSS. `github.com` is an example value of `data-link-host`. */
 export const CSS_API_ATTRIBUTES = [
   '[data-area="clock"]', '[data-area="overview"]', '[data-area="bookmarks"]', '[data-area="banner"]', '[data-area="websites"]', '[data-area="divider"]', '[data-area="date"]', '[data-area="search"]', '[data-area="links"]',
-  '[data-layout-template="stacked"]', '[data-layout-template="split"]', '[data-layout-template="top-grid"]', '[data-layout-template="websites"]', '[data-layout-template="zen"]', '[data-layout-template="dashboard"]', '[data-layout-template="icon-split"]', '[data-layout-template="banner"]',
+  '[data-layout-template="stacked"]', '[data-layout-template="split"]', '[data-layout-template="top-grid"]', '[data-layout-template="websites"]', '[data-layout-template="zen"]', '[data-layout-template="dashboard"]', '[data-layout-template="icon-split"]', '[data-layout-template="banner"]', '[data-layout-template="left-sidebar"]', '[data-layout-template="bottom-dock"]', '[data-layout-template="editorial-cards"]',
   '[data-breakpoint="wide"]', '[data-breakpoint="medium"]', '[data-breakpoint="narrow"]', '[data-edit-mode]', '[data-widget-id="clock"]',
   '[data-widget="clock"]', '[data-widget="date"]', '[data-widget="search"]', '[data-widget="bookmarks"]', '[data-widget="greeting"]', '[data-widget="text"]', '[data-widget="spacer"]', '[data-widget="toolbar"]',
   '[data-link-host="github.com"]', '[data-folder]', '[data-theme-mode="dark"]', '[data-theme-mode="light"]',

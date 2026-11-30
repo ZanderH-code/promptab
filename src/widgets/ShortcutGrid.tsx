@@ -24,10 +24,22 @@ const EditingShortcutGrid = lazy(() => import('./EditingShortcutGrid').then(modu
 const DisplayDragGrid = lazy(() => import('./DisplayDragGrid').then(module => ({ default: module.DisplayDragGrid })))
 let swapTimer: ReturnType<typeof setTimeout> | undefined
 
+const focusTarget = (element: Element | null) => {
+  if (!(element instanceof HTMLElement) || !element.closest('.bookmarks')) return undefined
+  const sortable = element.closest<HTMLElement>('[data-sortable-id]')?.dataset.sortableId
+  if (sortable) return `tile:${sortable}`
+  const folder = element.closest<HTMLElement>('[data-folder]')?.dataset.folder
+  return folder ? `folder:${folder}` : undefined
+}
+
 export function ShortcutGrid(props: ShortcutGridProps) {
   const [dragReady, setDragReady] = useState(false)
   const [focusId, setFocusId] = useState<string>()
-  const swap = () => { document.querySelector('.context-menu, .mnt-folder-dialog') || setDragReady(true) }
+  const swap = () => {
+    if (document.querySelector('.context-menu, .mnt-folder-dialog')) return
+    setFocusId(focusTarget(document.activeElement))
+    setDragReady(true)
+  }
   // Touch only preloads: remounting mid-gesture would drop the pressed tile and its long-press menu.
   // The swap waits until the gesture is over and the tap's click or menu has had its say.
   // A new press cancels a pending swap, so it can never land inside the next long press.
@@ -44,9 +56,9 @@ export function ShortcutGrid(props: ShortcutGridProps) {
       const active = document.activeElement
       if (!(active instanceof HTMLElement) || !active.matches(':focus-visible')) return
       const focused = active.closest<HTMLElement>('[data-sortable-id]')
-      if (!focused) return
+      if (!focused?.dataset.sortableId) return
       // The swap replaces the focused node, so the layer takes focus back on mount.
-      setFocusId(focused.dataset.sortableId)
+      setFocusId(`tile:${focused.dataset.sortableId}`)
       setDragReady(true)
     })
   }

@@ -4,6 +4,23 @@ All notable changes to Promptab are documented here. This project follows [Keep 
 
 ## [Unreleased]
 
+## [0.28.0]
+
+### Added
+
+- **Quiet Workbench v2.0**: side-by-side resizable desktop workbench (`360px–560px`, toggle with `Ctrl/⌘\`) with a persistent top bar (Undo with snapshot count, Safe Mode toggle, collapse) and 3 frequency-tiered tabs: **AI Studio**, **Canvas & Widgets**, and **Backup & Safety**.
+- **Minimalist home screen**: removed permanent status pills and prominent corner buttons in favor of a subtle right-edge handle that reveals on hover/focus, plus a compact onboarding bar.
+- **Unified theme sync**: workbench tokens now dynamically follow the active home theme and light/dark mode while guarding the workbench against custom CSS breakage.
+- **3 new layout templates**: `left-sidebar`, `bottom-dock`, and `editorial-cards`, with visual wireframe cards for all 11 templates.
+- **3 new theme presets**: Dark Studio (`studio`), Swiss White (`swiss`), and Deep Ink (`ink`), plus compact horizontal bookmark cards and embedded vector brand icons for Amazon and Outlook starter sites.
+- **Direct shortcut management & BYOK upgrades**: inline add/delete shortcut manager inside Canvas & Widgets, auto-preview on valid AI reply paste, quick snapshot switcher in AI Step 3, custom OpenAI-compatible Base URL support, and opt-in session-only API key memory.
+
+### Changed
+
+- Replaced remaining native `window.prompt` and `window.confirm` calls with inline forms and themed dialogs.
+- Context menu and "Add widget" actions now scroll directly to the matching workbench card.
+- Centered the Undo toast inside the canvas pane and cleaned up duplicate export controls and decorative UI chrome.
+
 ## [0.27.0]
 
 ### Added

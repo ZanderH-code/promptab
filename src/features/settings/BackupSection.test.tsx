@@ -145,5 +145,14 @@ describe('BackupSection', () => {
     })
     expect(written[0].name).toMatch(/^promptab-\d{4}-\d{2}-\d{2}\.json$/)
     expect(screen.getByRole('status').textContent).toContain('已保存备份到关联文件夹')
+    expect(localStorage.getItem('promptab.lastBackupAt')).toBeTruthy()
+  })
+
+  it('omits duplicate heading and export button when embedded', () => {
+    const t = (key: Parameters<typeof translate>[1], params?: Parameters<typeof translate>[2]) => translate('en', key, params)
+    render(<BackupSection settings={{ ...defaults, language: 'en' }} t={t} onError={vi.fn()} embedded />)
+    expect(screen.queryByRole('heading', { name: 'Backup & import' })).toBeNull()
+    expect(screen.queryByRole('button', { name: 'Export backup' })).toBeNull()
+    expect(screen.getByRole('button', { name: 'Import backup' })).toBeTruthy()
   })
 })
