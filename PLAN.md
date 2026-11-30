@@ -1,5 +1,9 @@
 # Promptab：产品与实施计划 v2
 
+## Release status — 0.28.0
+
+0.28.0 introduces the Quiet Workbench v2.0 overhaul: a side-by-side resizable desktop workbench (`Ctrl/⌘\`) with a persistent header (Undo with count badge, Safe Mode toggle, collapse) and 3 frequency-tiered tabs (**AI Studio**, **Canvas & Widgets**, **Backup & Safety**), live theme sync with the active home palette while guarding the workbench from custom CSS, a clean home screen with a subtle right-edge handle and compact onboarding bar, 3 new layout templates (`left-sidebar`, `bottom-dock`, `editorial-cards`), 3 new presets (`studio`, `swiss`, `ink`), compact horizontal bookmark cards, inline shortcut/profile/theme management without native browser prompts, auto-preview on AI paste, quick AI snapshot switching, and custom OpenAI-compatible BYOK endpoints with opt-in session key memory. Permissions and data use are unchanged. 0.27.0 is live in Edge Add-ons and the Chrome Web Store.
+
 ## Release status — 0.27.0
 
 0.27.0 streamlines moving backups across devices via a local cloud-drive sync folder: the onboarding card adds a direct "Restore from backup" entry, and Settings → Backup & import lets Chromium/Edge users link a local cloud-drive folder (iCloud Drive, OneDrive, Dropbox, etc.) to export `promptab-*.json` backups directly into it, automatically list backups newest-first, preview backup metadata before restoring, and restore in one click. Browsers without `showDirectoryPicker` fall back to the cloud-drive restore guide and drag-and-drop/file picker. Permissions and data use are unchanged. 0.26.0 is live in Edge Add-ons and the Chrome Web Store.
