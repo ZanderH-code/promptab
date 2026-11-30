@@ -51,6 +51,20 @@
     overflow: visible !important;
   }
 
+  .wb-edge-handle {
+    display: flex !important;
+    visibility: visible !important;
+    pointer-events: auto !important;
+  }
+
+  #workbench-pane:not(.is-collapsed) {
+    visibility: visible !important;
+    opacity: 1 !important;
+    translate: none !important;
+    z-index: 2147483200 !important;
+    pointer-events: auto !important;
+  }
+
   .edit-toolbar {
     position: fixed !important;
     z-index: 2147483002 !important;

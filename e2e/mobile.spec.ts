@@ -1,6 +1,6 @@
 import { test, expect, type Page } from '@playwright/test'
 import { readFile } from 'node:fs/promises'
-import { openTab, seedExistingUser, templateBookmarks } from './helpers'
+import { chooseTemplate, openTab, seedExistingUser, templateBookmarks } from './helpers'
 import { seedBookmarkFolders } from './bookmark-folder-fixture'
 import { assertFollow, installFollowSampler, startFollow, stopFollow, waitForDragStart, waitForOver } from './drag-follow-fixture'
 
@@ -93,11 +93,6 @@ async function launch(page: Page) {
   await expect(page.locator('.mnt-layout')).toBeVisible()
 }
 
-async function chooseTemplate(page: Page, label: string) {
-  await page.getByRole('combobox', { name: 'Layout', exact: true }).click()
-  await page.getByRole('option', { name: label, exact: true }).click()
-}
-
 async function expectFirstScreenFits(page: Page) {
   await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(0)
   const geometry = await page.locator('.mnt-layout').evaluate(layout => {
@@ -120,7 +115,7 @@ async function expectFirstScreenFits(page: Page) {
 
 async function openSettings(page: Page) {
   await page.locator('.mnt-settings-entry').first().click()
-  await expect(page.getByRole('dialog', { name: 'Settings' })).toBeVisible()
+  await expect(page.locator('#workbench-pane')).toBeVisible()
 }
 
 test('all built-in templates fit narrow, phone and tablet viewports', async ({ page }) => {
@@ -162,6 +157,7 @@ test('settings drawer fills the phone viewport and its close control stays reach
   await launch(page)
   await page.setViewportSize({ width: 360, height: 740 })
   await openSettings(page)
+  await expect(page.getByRole('dialog', { name: 'Settings' })).toBeVisible()
   const drawer = page.locator('.sd')
   // The panel slides in; measure where it comes to rest.
   await drawer.evaluate(element => Promise.all(element.getAnimations().map(animation => animation.finished)))
@@ -182,7 +178,7 @@ test('settings drawer fills the phone viewport and its close control stays reach
 test('AI settings tab is directly reachable with a touch tap', async ({ page }) => {
   await launch(page)
   await openSettings(page)
-  const aiTab = page.getByRole('tab', { name: 'AI assistant', exact: true })
+  const aiTab = page.getByRole('tab', { name: 'AI Studio', exact: true })
   await expect(aiTab).toBeVisible()
   await aiTab.tap()
   await expect(aiTab).toHaveAttribute('aria-selected', 'true')
@@ -202,14 +198,15 @@ test('touch controls meet the 44 pixel target size', async ({ page }) => {
     expect(box!.height).toBeGreaterThanOrEqual(44)
   }
   await openSettings(page)
-  const settingsTargets = page.locator('.sd-head-actions button, .sd-tabs button, .sd .sd-button')
+  const settingsTargets = page.locator('.wb-header-actions button, .wb-tabs button, .sd .sd-button')
   for (const target of await settingsTargets.all()) {
     if (!(await target.isVisible())) continue
     const box = await target.boundingBox()
     expect(box!.width, (await target.getAttribute('aria-label')) ?? undefined).toBeGreaterThanOrEqual(44)
     expect(box!.height, (await target.textContent()) ?? undefined).toBeGreaterThanOrEqual(44)
   }
-  await page.getByRole('dialog', { name: 'Settings' }).getByRole('button', { name: 'Edit desktop' }).click()
+  await openTab(page, 'shortcuts')
+  await page.getByRole('dialog', { name: 'Settings' }).getByRole('button', { name: 'Edit websites' }).click()
   await page.mouse.move(0, 0)
   await expect(page.locator('.shortcut-actions').first()).toHaveCSS('opacity', '1')
   await expect(page.locator('.drag-handle').first()).toBeEnabled()
@@ -261,7 +258,8 @@ test('a long press on a group title opens its menu', async ({ page }) => {
 test('touch drag sorts shortcuts after a long press on the drag handle', async ({ page }) => {
   await launch(page)
   await openSettings(page)
-  await page.getByRole('button', { name: 'Edit desktop' }).click()
+  await openTab(page, 'shortcuts')
+  await page.getByRole('button', { name: 'Edit websites' }).click()
   const before = await page.locator('[data-sortable-id]').evaluateAll(nodes => nodes.map(node => node.getAttribute('data-sortable-id')))
   const handles = page.locator('.drag-handle:not([disabled])')
   const source = await handles.nth(0).boundingBox()

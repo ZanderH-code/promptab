@@ -24,6 +24,7 @@ export interface ProfileStore {
   revision: number | null
   initialized: boolean
   preview: Transient
+  undoCounts: Record<string, number>
   initialize(): Promise<void>
   /** Re-reads persistence and adopts a newer revision published by another tab. */
   refresh(): Promise<void>
@@ -138,6 +139,7 @@ export function createProfileStore(options: Options) {
   const historyOptions = { now: options.now ?? Date.now, createId: options.createId ?? (() => crypto.randomUUID()) }
   let queue: Promise<void> = Promise.resolve()
   const undos = new Map<string, { profile: ProfileV2; collection?: Committed; themes?: { read(): Promise<SavedTheme[]>; write(value: SavedTheme[]): Promise<void>; before: SavedTheme[]; after: SavedTheme[] } }[]>()
+  const counts = (): Record<string, number> => Object.fromEntries([...undos.entries()].filter(([, list]) => list.length > 0).map(([k, list]) => [k, list.length]))
   return createStore<ProfileStore>((set, get) => {
     const enqueue = (task: () => Promise<void>) => {
       const result = queue.then(task)
@@ -158,7 +160,7 @@ export function createProfileStore(options: Options) {
       const committed = validateStored(saved.profiles, saved.history)
       // An in-session undo would restore a whole stale profile and erase the other tab's change.
       undos.clear()
-      set({ ...committed, revision: saved.revision, preview: null })
+      set({ ...committed, revision: saved.revision, preview: null, undoCounts: {} })
       options.onCommit?.(committed, saved.revision)
       options.onExternalRefresh?.()
     }
@@ -191,9 +193,9 @@ export function createProfileStore(options: Options) {
         throw error
       }
       if (!Number.isSafeInteger(saved.revision) || saved.revision < 1) throw new Error('Invalid revision returned by persistence')
-      set({ ...next, revision: saved.revision })
-      options.onCommit?.({ ...next }, saved.revision)
       after?.()
+      set({ ...next, revision: saved.revision, undoCounts: counts() })
+      options.onCommit?.({ ...next }, saved.revision)
     }
     // A functional update re-runs on the freshly read state; a write built from stale state must not.
     const transaction = (change: Parameters<typeof commit>[0], retryOnConflict = false) => enqueue(async () => {
@@ -218,7 +220,7 @@ export function createProfileStore(options: Options) {
       return { next, after: () => { undos.set(id, [...(undos.get(id) ?? []), { profile: structuredClone(old) }]) } }
     }, retryOnConflict)
     return {
-      profiles: { [initial.meta.id]: initial }, activeProfileId: initial.meta.id, history: createHistory(), archived: {}, revision: null, initialized: false, preview: null,
+      profiles: { [initial.meta.id]: initial }, activeProfileId: initial.meta.id, history: createHistory(), archived: {}, revision: null, initialized: false, preview: null, undoCounts: {},
       initialize: () => enqueue(async () => {
         if (get().initialized) return
         if (options.validated) {

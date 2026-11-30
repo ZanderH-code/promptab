@@ -34,7 +34,7 @@ test('productivity widgets add, update, persist, export, and undo locally', asyn
   await page.getByRole('button', { name: '关闭设置', exact: true }).click()
 
   await expect(page.getByText('Read the release notes')).toBeVisible()
-  await expect(page.getByText('Remember the launch checklist')).toBeVisible()
+  await expect(page.locator('.mnt-layout').getByText('Remember the launch checklist')).toBeVisible()
   await expect(page.getByText('还有 5 天')).toBeVisible()
   await page.getByRole('checkbox', { name: 'Read the release notes' }).click()
   await expect(page.getByRole('checkbox', { name: 'Read the release notes' })).toBeChecked()
@@ -52,7 +52,7 @@ test('productivity widgets add, update, persist, export, and undo locally', asyn
   await page.locator('.settings-button').click()
   await openTab(page, 'data')
   const downloadPromise = page.waitForEvent('download')
-  await page.getByRole('button', { name: '导出备份', exact: true }).click()
+  await page.locator('[data-anchor="export"]').getByRole('button', { name: '导出备份', exact: true }).click()
   const download = await downloadPromise
   const path = await download.path()
   const fs = await import('node:fs/promises')

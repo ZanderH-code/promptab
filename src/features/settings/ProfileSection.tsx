@@ -13,6 +13,7 @@ export function ProfileSection({ store, t, language }: ProfileSectionProps) {
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState(false)
   const [previewId, setPreviewId] = useState<string | null>(null)
+  const [editor, setEditor] = useState<{ mode: 'create' | 'rename'; value: string } | null>(null)
   const { confirm, dialog } = useConfirm()
   const ownedPreview = useRef<ProfileStore['preview']>(null)
   useEffect(() => () => {
@@ -37,17 +38,28 @@ export function ProfileSection({ store, t, language }: ProfileSectionProps) {
   }
 
   function create() {
-    const name = window.prompt(t('profile.newPrompt'))?.trim()
-    if (!name || !active) return
-    const now = new Date().toISOString()
-    const copy = structuredClone(active)
-    copy.meta = { id: crypto.randomUUID(), name, createdAt: now, updatedAt: now }
-    void run(() => store.getState().createProfile(copy))
+    setEditor({ mode: 'create', value: '' })
   }
 
   function rename() {
-    const name = window.prompt(t('profile.renamePrompt'), active?.meta.name)?.trim()
-    if (name && name !== active?.meta.name) void run(() => store.getState().renameProfile(activeProfileId, name))
+    setEditor({ mode: 'rename', value: active?.meta.name ?? '' })
+  }
+
+  function submitEditor(event: React.FormEvent) {
+    event.preventDefault()
+    if (!editor || !active) return
+    const name = editor.value.trim()
+    if (!name) return
+    if (editor.mode === 'create') {
+      const now = new Date().toISOString()
+      const copy = structuredClone(active)
+      copy.meta = { id: crypto.randomUUID(), name, createdAt: now, updatedAt: now }
+      setEditor(null)
+      void run(() => store.getState().createProfile(copy))
+      return
+    }
+    setEditor(null)
+    if (name !== active.meta.name) void run(() => store.getState().renameProfile(activeProfileId, name))
   }
 
   return (
@@ -71,6 +83,29 @@ export function ProfileSection({ store, t, language }: ProfileSectionProps) {
           }
         }}>{t('profile.delete')}</button>
       </div>
+      {editor && (
+        <form className="wb-inline-edit" onSubmit={submitEditor}>
+          <input
+            className="sd-input"
+            autoFocus
+            maxLength={60}
+            aria-label={t(editor.mode === 'create' ? 'profile.newPrompt' : 'profile.renamePrompt')}
+            placeholder={t(editor.mode === 'create' ? 'profile.newPrompt' : 'profile.renamePrompt')}
+            value={editor.value}
+            onChange={event => setEditor({ ...editor, value: event.target.value })}
+            onKeyDown={event => {
+              if (event.key === 'Escape') {
+                event.stopPropagation()
+                setEditor(null)
+              }
+            }}
+          />
+          <div className="wb-inline-actions">
+            <button type="button" className="sd-button" onClick={() => setEditor(null)}>{t('common.cancel')}</button>
+            <button type="submit" className="sd-button sd-primary" disabled={!editor.value.trim()}>{t('groups.save')}</button>
+          </div>
+        </form>
+      )}
       {Object.keys(archived).length > 0 && <div>
         <h4>{t('profile.archived')}</h4>
         <ul>{Object.values(archived).map(item => <li key={item.profile.meta.id}>
@@ -79,21 +114,27 @@ export function ProfileSection({ store, t, language }: ProfileSectionProps) {
         </li>)}</ul>
       </div>}
       <h4>{t('profile.history')}</h4>
-      {snapshots.length === 0 ? <p>{t('profile.emptyHistory')}</p> : <ul>
-        {snapshots.map(snapshot => <li key={snapshot.id}>
-          <time dateTime={new Date(snapshot.createdAt).toISOString()}>{new Date(snapshot.createdAt).toLocaleString(language)}</time>{' '}
-          <span>{t(`profile.kind.${snapshot.kind}`)}</span>{' '}
-          <button type="button" disabled={busy || !initialized} onClick={() => {
-            if (previewId === snapshot.id) clearPreview()
-            else { store.getState().setPreview(activeProfileId, snapshot.profile); ownedPreview.current = store.getState().preview; setPreviewId(snapshot.id) }
-          }}>{t(previewId === snapshot.id ? 'profile.stopPreview' : 'profile.preview')}</button>{' '}
-          <button type="button" disabled={busy || !initialized} onClick={async () => {
-            if (await confirm({ title: t('profile.confirmRestore'), confirmLabel: t('profile.restore'), cancelLabel: t('common.cancel') })) {
-              clearPreview()
-              void run(() => store.getState().restoreSnapshot(activeProfileId, snapshot.id))
-            }
-          }}>{t('profile.restore')}</button>{' '}
-          <button type="button" disabled={busy || !initialized} aria-pressed={snapshot.pinned} onClick={() => void run(() => store.getState().pinSnapshot(activeProfileId, snapshot.id, !snapshot.pinned))}>{t(snapshot.pinned ? 'profile.unpin' : 'profile.pin')}</button>
+      {snapshots.length === 0 ? <p>{t('profile.emptyHistory')}</p> : <ul className="wb-snap-list">
+        {snapshots.map((snapshot, index) => <li key={snapshot.id} className={`wb-snap-item${index === 0 ? ' is-latest' : ''}`}>
+          <div className="wb-snap-meta">
+            <div className="wb-snap-head">
+              <span>{t(`profile.kind.${snapshot.kind}`)}</span>
+            </div>
+            <time className="wb-snap-time" dateTime={new Date(snapshot.createdAt).toISOString()}>{new Date(snapshot.createdAt).toLocaleString(language)}</time>
+          </div>
+          <div className="wb-snap-actions">
+            <button type="button" disabled={busy || !initialized} onClick={() => {
+              if (previewId === snapshot.id) clearPreview()
+              else { store.getState().setPreview(activeProfileId, snapshot.profile); ownedPreview.current = store.getState().preview; setPreviewId(snapshot.id) }
+            }}>{t(previewId === snapshot.id ? 'profile.stopPreview' : 'profile.preview')}</button>
+            <button type="button" disabled={busy || !initialized} onClick={async () => {
+              if (await confirm({ title: t('profile.confirmRestore'), confirmLabel: t('profile.restore'), cancelLabel: t('common.cancel') })) {
+                clearPreview()
+                void run(() => store.getState().restoreSnapshot(activeProfileId, snapshot.id))
+              }
+            }}>{t('profile.restore')}</button>
+            <button type="button" disabled={busy || !initialized} aria-pressed={snapshot.pinned} onClick={() => void run(() => store.getState().pinSnapshot(activeProfileId, snapshot.id, !snapshot.pinned))}>{t(snapshot.pinned ? 'profile.unpin' : 'profile.pin')}</button>
+          </div>
         </li>)}
       </ul>}
       {error && <p role="alert">{t('profile.error')}</p>}

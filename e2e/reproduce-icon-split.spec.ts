@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test'
-import { openTab } from './helpers'
+import { chooseTemplate, openTab } from './helpers'
 
 const sites = [
   { name: 'YouTube', url: 'https://youtube.com', brand: 'YouTube' },
@@ -45,8 +45,7 @@ test('a fresh install can reproduce the icon-split template through the UI', asy
 
     await page.locator('.mnt-header .mnt-settings-entry').click()
     await openTab(page, 'layout')
-    await page.getByRole('combobox', { name: '布局方式', exact: true }).click()
-    await page.getByRole('option', { name: '左右分区 · 纯图标', exact: true }).click()
+    await chooseTemplate(page, '左右分区 · 纯图标')
     await page.getByRole('button', { name: '关闭设置', exact: true }).click()
     await expect(page.locator('.mnt-layout')).toHaveAttribute('data-layout-template', 'icon-split')
 

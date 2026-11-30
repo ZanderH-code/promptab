@@ -35,9 +35,14 @@ type PreviewProps = { t: Translate; name: string; showingOriginal?: boolean; onC
 
 /** Shown while an AI theme is previewed but not yet saved. */
 export function PreviewBanner({ t, name, showingOriginal = false, onCompare, onApply, onDiscard }: PreviewProps) {
+  const full = t('ai.previewing', { name })
+  const idx = name ? full.indexOf(name) : -1
+  const labelNode = idx >= 0
+    ? <>{full.slice(0, idx)}<span data-user-content>{name}</span>{full.slice(idx + name.length)}</>
+    : full
   return (
     <div className="mnt-banner" data-kind="preview" role="status">
-      <span className="mnt-banner-text"><strong>{t('ai.previewing', { name })}</strong> · {t('ai.previewHint')}</span>
+      <span className="mnt-banner-text"><strong>{labelNode}</strong> · {t('ai.previewHint')}</span>
       {onCompare && <button type="button" aria-pressed={showingOriginal} onClick={onCompare}>{t('ai.compareOriginal')}</button>}
       <button type="button" onClick={onDiscard}>{t('ai.discard')}</button>
       <button type="button" data-primary onClick={onApply}>{t('ai.apply')}</button>

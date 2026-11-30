@@ -23,7 +23,7 @@ test('seconds clock keeps its resize observer across ticks', async ({ page }) =>
   const pack = JSON.parse(readFileSync('docs/gallery/packs/nocturne-signal.json', 'utf8'))
   pack.widgets.find((widget: { type: string }) => widget.type === 'clock').props.seconds = true
   await page.getByRole('textbox', { name: "The AI's reply" }).fill(`\`\`\`json\n${JSON.stringify(pack)}\n\`\`\``)
-  await page.getByRole('button', { name: 'Preview', exact: true }).click()
+  await expect(page.getByRole('button', { name: 'AI preview', exact: true })).toHaveAttribute('aria-pressed', 'true')
   const banner = page.locator('.mnt-banner[data-kind="preview"]')
   await expect(banner).toBeVisible()
   await banner.getByRole('button', { name: 'Apply', exact: true }).click()

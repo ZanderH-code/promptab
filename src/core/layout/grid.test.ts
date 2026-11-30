@@ -36,7 +36,7 @@ describe('layout grids', () => {
     const widgets = [{ id: 'b', area: 'a', order: 2 }, { id: 'a', area: 'a', order: 1 }, { id: 'x', area: 'b', order: 0 }, { id: 'h', area: 'a', order: 0, hidden: true }] as any
     expect(widgetsIn(widgets, 'a').map(item => item.id)).toEqual(['a', 'b'])
     expect(templateGrid('dashboard').areas).toEqual(['clock clock clock', 'date search links', 'bookmarks bookmarks bookmarks'])
-    for (const id of ['stacked', 'split', 'top-grid', 'websites', 'zen', 'dashboard', 'icon-split', 'banner'] as const) expect(templateGrid(id).areas.length).toBeGreaterThan(0)
+    for (const id of ['stacked', 'split', 'top-grid', 'websites', 'zen', 'dashboard', 'icon-split', 'banner', 'left-sidebar', 'bottom-dock', 'editorial-cards'] as const) expect(templateGrid(id).areas.length).toBeGreaterThan(0)
   })
 
   it('configures the two target templates with their required widgets and area styles', async () => {
@@ -80,7 +80,7 @@ describe('layout grids', () => {
   it('applies every template to a styled profile with a valid resulting grid', async () => {
     const profile = await migrateV1(defaults, { id: () => 'test', now: () => '2026-01-01T00:00:00.000Z', add: () => Promise.reject(new Error('unused')) })
     profile.layout.areaStyles = { overview: { padding: 10 } }
-    for (const template of ['stacked', 'split', 'top-grid', 'websites', 'zen', 'dashboard', 'icon-split', 'banner'] as const) {
+    for (const template of ['stacked', 'split', 'top-grid', 'websites', 'zen', 'dashboard', 'icon-split', 'banner', 'left-sidebar', 'bottom-dock', 'editorial-cards'] as const) {
       const result = applyTemplate(profile, template)
       expect(profileV2Schema.safeParse(result).success, template).toBe(true)
       expect(detectTemplate(result)).toBe(template)

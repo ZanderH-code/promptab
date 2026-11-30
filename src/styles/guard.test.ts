@@ -45,9 +45,12 @@ describe('guard layer', () => {
     expect(sanitizeCss('.mnt-settings-entry { display: none !important; }').layered).toMatch(/^@layer user\s*\{/)
   })
 
-  it.each(['.mnt-settings-entry', '.mnt-header', '.mnt-banners', '.mnt-banner'])('keeps %s visible, clickable and in flow', selector => {
+  it.each(['.mnt-settings-entry', '.mnt-header', '.mnt-banners', '.mnt-banner', '.wb-edge-handle', '#workbench-pane:not(.is-collapsed)'])('keeps %s visible and guarded', selector => {
     const properties = new Set(guard.filter(rule => rule.selectors.includes(selector)).flatMap(rule => [...rule.important.keys()]))
-    for (const property of ['visibility', 'opacity', 'pointer-events']) expect(properties).toContain(property)
+    for (const property of ['visibility', 'opacity', 'pointer-events']) {
+      if (selector === '.wb-edge-handle' && property === 'opacity') continue
+      expect(properties).toContain(property)
+    }
   })
 
   it('keeps the page root from being hidden, collapsed or clipped', () => {

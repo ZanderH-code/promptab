@@ -11,24 +11,38 @@ import '../../i18n/lazy'
 export function MyThemes({ ctx }: { ctx: Ctx }) {
   const [themes, setThemes] = useState<SavedTheme[]>([])
   const [busy, setBusy] = useState(false)
+  const [draft, setDraft] = useState<{ mode: 'save' } | { mode: 'rename'; id: string } | null>(null)
+  const [nameInput, setNameInput] = useState('')
   const { confirm, dialog } = useConfirm()
   const library = createAppThemeLibrary()
   const refresh = () => library.read().then(setThemes).catch(() => ctx.onError({ key: 'error.loadSettings' }))
   useEffect(() => { void refresh() }, [])
 
-  async function save() {
-    const name = prompt(ctx.t('themes.namePrompt'), ctx.profile.custom.sourcePack?.name ?? ctx.profile.meta.name)
-    if (!name?.trim()) return
-    setBusy(true)
-    try { await library.save(ctx.profile, name); await refresh() }
-    catch { ctx.onError({ key: 'themes.saveFailed' }) }
-    finally { setBusy(false) }
+  function openSave() {
+    setNameInput(ctx.profile.custom.sourcePack?.name ?? ctx.profile.meta.name)
+    setDraft({ mode: 'save' })
   }
 
-  async function rename(theme: SavedTheme) {
-    const name = prompt(ctx.t('themes.renamePrompt'), theme.name)
-    if (!name?.trim()) return
-    try { await library.rename(theme.id, name); await refresh() }
+  function openRename(theme: SavedTheme) {
+    setNameInput(theme.name)
+    setDraft({ mode: 'rename', id: theme.id })
+  }
+
+  async function submitDraft(event: React.FormEvent) {
+    event.preventDefault()
+    if (!draft) return
+    const name = nameInput.trim()
+    if (!name) return
+    const current = draft
+    setDraft(null)
+    if (current.mode === 'save') {
+      setBusy(true)
+      try { await library.save(ctx.profile, name); await refresh() }
+      catch { ctx.onError({ key: 'themes.saveFailed' }) }
+      finally { setBusy(false) }
+      return
+    }
+    try { await library.rename(current.id, name); await refresh() }
     catch { ctx.onError({ key: 'themes.saveFailed' }) }
   }
 
@@ -50,13 +64,36 @@ export function MyThemes({ ctx }: { ctx: Ctx }) {
 
   return <section className="sd-theme-library" aria-labelledby="my-themes-title">
     <h3 id="my-themes-title">{ctx.t('themes.title')}</h3>
-    <button type="button" className="sd-button" disabled={busy || themes.length >= MAX_SAVED_THEMES} onClick={() => void save()}>{ctx.t('themes.saveCurrent')}</button>
+    <button type="button" className="sd-button" disabled={busy || themes.length >= MAX_SAVED_THEMES} onClick={openSave}>{ctx.t('themes.saveCurrent')}</button>
+    {draft && (
+      <form className="wb-inline-edit" onSubmit={event => void submitDraft(event)}>
+        <input
+          className="sd-input"
+          autoFocus
+          maxLength={60}
+          aria-label={ctx.t(draft.mode === 'save' ? 'themes.namePrompt' : 'themes.renamePrompt')}
+          placeholder={ctx.t(draft.mode === 'save' ? 'themes.namePrompt' : 'themes.renamePrompt')}
+          value={nameInput}
+          onChange={event => setNameInput(event.target.value)}
+          onKeyDown={event => {
+            if (event.key === 'Escape') {
+              event.stopPropagation()
+              setDraft(null)
+            }
+          }}
+        />
+        <div className="wb-inline-actions">
+          <button type="button" className="sd-button" onClick={() => setDraft(null)}>{ctx.t('common.cancel')}</button>
+          <button type="submit" className="sd-button sd-primary" disabled={!nameInput.trim()}>{ctx.t('groups.save')}</button>
+        </div>
+      </form>
+    )}
     <p className="sd-hint">{ctx.t('themes.count', { count: themes.length, max: MAX_SAVED_THEMES })}</p>
     <ul>{themes.map(theme => <li key={theme.id}>
       <strong>{theme.name}</strong>
       <div className="sd-css-actions">
         <button type="button" className="sd-button" onClick={() => apply(theme)}>{ctx.t('themes.apply')}</button>
-        <button type="button" className="sd-button" onClick={() => void rename(theme)}>{ctx.t('themes.rename')}</button>
+        <button type="button" className="sd-button" onClick={() => openRename(theme)}>{ctx.t('themes.rename')}</button>
         <button type="button" className="sd-button" onClick={() => void remove(theme)}>{ctx.t('themes.delete')}</button>
         <button type="button" className="sd-button" onClick={() => exportTheme(theme)}>{ctx.t('themes.export')}</button>
       </div>

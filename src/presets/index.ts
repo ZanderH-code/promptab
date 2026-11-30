@@ -2,7 +2,7 @@ import type { ProfileV2 } from '../core/schema/profile'
 import { parseThemePack, type ThemePack } from '../core/schema/themePack'
 
 /** Preset order as shown in the picker (DESIGN §9). Each id has a `<id>.json` partial theme pack beside this file. */
-export const PRESET_IDS = ['tide', 'paper', 'graphite', 'mist', 'moss', 'dusk', 'terminal', 'glass', 'contrast'] as const
+export const PRESET_IDS = ['tide', 'paper', 'graphite', 'mist', 'moss', 'dusk', 'terminal', 'glass', 'contrast', 'studio', 'swiss', 'ink'] as const
 export type PresetId = (typeof PRESET_IDS)[number]
 export const DEFAULT_PRESET_ID: PresetId = 'tide'
 

@@ -1,5 +1,6 @@
 import { expect, test, type Page } from '@playwright/test'
 import { launchExtension, openApp, seedSettings, type ExtensionSession } from './extension-fixture'
+import { openTab } from './helpers'
 
 declare const chrome: { storage: { local: { get(keys: null | string | string[]): Promise<Record<string, unknown>>; set(items: Record<string, unknown>): Promise<void> } } }
 
@@ -42,20 +43,15 @@ async function storedCss(page: Page) {
 
 async function openSettings(page: Page) {
   await page.locator('.mnt-settings-entry').first().click()
-  await expect(page.getByRole('dialog')).toBeVisible()
-}
-
-async function openTabAndWait(page: Page, name: string) {
-  await page.getByRole('tab', { name, exact: true }).click()
+  await expect(page.locator('#workbench-pane')).toBeVisible()
 }
 
 async function openStyle(page: Page) {
-  await openTabAndWait(page, 'Custom CSS')
-  await expect(page.locator('.cm-content')).toBeVisible()
+  await openTab(page, 'style')
 }
 
 async function switchProfile(page: Page, id: string) {
-  await openTabAndWait(page, 'Backup & import')
+  await openTab(page, 'data')
   const select = page.getByLabel('Active profile')
   await select.selectOption(id)
   await expect(select).toHaveValue(id)

@@ -21,7 +21,7 @@ async function openBackupTab(page: Page) {
   await expect(page.locator('.clock')).toBeVisible()
   await page.locator('.settings-button').click()
   await openTab(page, 'data')
-  await expect(page.locator('section[aria-labelledby="data-settings"]')).toBeVisible()
+  await expect(page.locator('.backup-section')).toBeVisible()
 }
 
 /** A v2 backup whose active profile appends a colliding group with two new URLs and one duplicate. */
@@ -64,7 +64,7 @@ test('dropping a backup appends only its new websites after the current groups',
   await expect(append).toBeVisible()
   await append.check()
   await expect(page.getByText('将追加 1 个分组、2 个网站，跳过 1 个已存在的网址。')).toBeVisible()
-  await page.locator('section[aria-labelledby="data-settings"]').getByRole('button', { name: '恢复备份', exact: true }).click()
+  await page.locator('.backup-section').getByRole('button', { name: '恢复备份', exact: true }).click()
   const dialog = page.getByRole('alertdialog')
   await expect(dialog).toContainText('追加 1 个分组、2 个网站')
   await expect(dialog).toContainText('跳过 1 个已存在的网址')

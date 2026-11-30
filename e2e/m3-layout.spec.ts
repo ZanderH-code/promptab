@@ -1,5 +1,5 @@
 import { test, expect, type Page } from '@playwright/test'
-import { openAreaStyle, openTab, openWidgetCard, seedExistingUser, seedTemplateUser } from './helpers'
+import { chooseTemplate, openAreaStyle, openTab, openWidgetCard, seedExistingUser, seedTemplateUser } from './helpers'
 
 const templates = [
   ['上下排列', '"overview" "bookmarks"'],
@@ -11,11 +11,6 @@ const templates = [
   ['左右分区 · 纯图标', '"bookmarks divider overview"'],
   ['顶栏横幅', '"." "banner" "websites"'],
 ] as const
-
-async function chooseTemplate(page: Page, name: string, language: 'zh-CN' | 'en' = 'zh-CN') {
-  await page.getByRole('combobox', { name: language === 'en' ? 'Layout' : '布局方式', exact: true }).click()
-  await page.getByRole('option', { name, exact: true }).click()
-}
 
 async function expectGrid(page: Page, areas: string) {
   await expect(page.locator('.mnt-layout')).toHaveCSS('grid-template-areas', areas)
@@ -30,7 +25,7 @@ async function prepareTemplateShot(page: Page, template: 'icon-split' | 'banner'
   await expect(page.locator('.clock')).toBeVisible()
   await page.locator('.mnt-settings-entry').first().click()
   await openTab(page, 'layout')
-  await chooseTemplate(page, template === 'icon-split' ? '左右分区 · 纯图标' : 'Top banner', template === 'banner' ? 'en' : 'zh-CN')
+  await chooseTemplate(page, template === 'icon-split' ? '左右分区 · 纯图标' : 'Top banner')
   await page.getByRole('button', { name: template === 'banner' ? 'Close settings' : '关闭设置' }).click()
   await expect(page.locator('.mnt-layout')).toHaveAttribute('data-layout-template', template)
 }
@@ -177,6 +172,8 @@ test('area controls update computed styles', async ({ page }) => {
   const background = await area.evaluate(el => getComputedStyle(el).backgroundColor)
   expect(background).toMatch(/(?:0\.5|50%)/)
   await controls.getByLabel('区域通栏').check()
+  await page.getByRole('button', { name: '关闭设置', exact: true }).click()
+  await expect(page.locator('#workbench-pane')).toHaveCount(0)
   await expect(area).toHaveCSS('width', '1440px')
   const bounds = await area.boundingBox()
   expect(Math.abs(bounds!.x)).toBeLessThan(1)

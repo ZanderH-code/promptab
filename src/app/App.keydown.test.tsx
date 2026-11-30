@@ -119,3 +119,18 @@ describe('App edit mode', () => {
     expect(location.hash).toBe('#safe')
   })
 })
+
+describe('App workbench shortcut', () => {
+  it('toggles the Quiet Workbench with Ctrl+\\ and Cmd+\\', () => {
+    renderLoaded()
+    const shell = document.getElementById('app-shell')
+    expect(shell).not.toBeNull()
+    expect(shell?.classList.contains('is-workbench-open')).toBe(false)
+
+    press({ key: '\\', ctrlKey: true })
+    expect(shell?.classList.contains('is-workbench-open')).toBe(true)
+
+    press({ key: '\\', metaKey: true })
+    expect(shell?.classList.contains('is-workbench-open')).toBe(false)
+  })
+})

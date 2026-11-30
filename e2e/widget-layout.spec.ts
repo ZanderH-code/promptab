@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test'
-import { openTab, seedExistingUser, templateBookmarks } from './helpers'
+import { chooseTemplate, openTab, seedExistingUser, templateBookmarks } from './helpers'
 
 for (const preset of ['Paper', 'Tide'] as const) {
   test(`dashboard widgets align with ${preset} preset`, async ({ page }) => {
@@ -14,8 +14,7 @@ for (const preset of ['Paper', 'Tide'] as const) {
     await openTab(page, 'appearance')
     await page.getByRole('button', { name: preset, exact: true }).click()
     await openTab(page, 'layout')
-    await page.getByRole('combobox', { name: 'Layout', exact: true }).click()
-    await page.getByRole('option', { name: 'Three-column dashboard', exact: true }).click()
+    await chooseTemplate(page, 'Three-column dashboard')
     await openTab(page, 'widgets')
     async function moveLast(area: string) {
       await page.getByRole('combobox', { name: 'Widget area', exact: true }).last().click()

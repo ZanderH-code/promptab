@@ -22,7 +22,8 @@ test('desktop edit mode is separate from settings and can be toggled with E', as
   await expect(page.locator('.edit-toolbar')).toHaveCount(0)
   await page.getByRole('button', { name: '设置' }).click()
   await expect(page.locator('.edit-toolbar')).toHaveCount(0)
-  await page.getByRole('dialog').getByRole('button', { name: '编辑桌面', exact: true }).click()
+  await page.locator('#workbench-pane').getByRole('tab', { name: '画布与组件', exact: true }).click()
+  await page.locator('#workbench-pane').getByRole('button', { name: '编辑网站', exact: true }).click()
   await expect(page.locator('.edit-toolbar')).toBeVisible()
 })
 
@@ -31,7 +32,7 @@ test('onboarding card disappears after the user chooses an action', async ({ pag
   await expect(page.locator('.onboarding-card')).toBeVisible()
   await page.getByRole('button', { name: '选择主题' }).click()
   // The card stays while the theme is being chosen and goes once Settings closes.
-  await expect(page.getByRole('dialog')).toBeVisible()
+  await expect(page.locator('#workbench-pane')).toBeVisible()
   await page.getByRole('button', { name: '关闭设置' }).click()
   await expect(page.locator('.onboarding-card')).toHaveCount(0)
   await page.reload()

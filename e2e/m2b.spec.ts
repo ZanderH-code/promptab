@@ -45,19 +45,19 @@ test('a faulty AI reply is located, fixed and applied, with an undo snapshot', a
   const apply = page.locator('.sd-ai .sd-button', { hasText: /^(应用|Apply)$/ })
   await expect(apply).toHaveCount(0)
 
-  // "Copy errors to AI" hands the same problems back, numbered, ready to paste into the chat.
-  await page.locator('.sd-ai .sd-button', { hasText: /^(复制错误给 AI|Copy errors for the AI)$/ }).click()
+  // "Copy repair prompt" hands the same problems back, numbered, ready to paste into the chat.
+  await page.locator('.sd-ai .wb-repair-btn', { hasText: /^(复制修复指令|Copy repair prompt)$/ }).click()
   const feedback = await page.evaluate(() => navigator.clipboard.readText())
   expect(feedback).toContain('1. ')
   expect(feedback).toContain('theme.mode')
   expect(feedback).toContain('json')
 
   // The corrected reply passes, previews behind a banner, and applies from there.
+  const before = await accent(page)
   await replyBox(page).fill(reply(GOOD_PACK))
   await expect(problems).toHaveCount(0)
   await expect(page.locator('.sd-ai-ok')).toBeVisible()
-  const before = await accent(page)
-  await page.locator('.sd-ai .sd-button', { hasText: /^(预览|Preview)$/ }).click()
+  await expect(page.getByRole('button', { name: /^(AI 预览|AI preview)$/ })).toHaveAttribute('aria-pressed', 'true')
   const banner = page.locator('.mnt-banner[data-kind="preview"]')
   await expect(banner).toBeVisible()
   await expect(banner).toContainText('Neon')
@@ -78,9 +78,9 @@ test('a faulty AI reply is located, fixed and applied, with an undo snapshot', a
 test('discarding a preview leaves the saved theme alone', async ({ page }) => {
   await settingsEntry(page).click()
   await openTab(page, 'ai')
-  await replyBox(page).fill(reply(GOOD_PACK))
   const before = await accent(page)
-  await page.locator('.sd-ai .sd-button', { hasText: /^(预览|Preview)$/ }).click()
+  await replyBox(page).fill(reply(GOOD_PACK))
+  await expect(page.getByRole('button', { name: /^(AI 预览|AI preview)$/ })).toHaveAttribute('aria-pressed', 'true')
   const banner = page.locator('.mnt-banner[data-kind="preview"]')
   await expect(banner).toBeVisible()
   await banner.getByRole('button', { name: /^(放弃|Discard)$/ }).click()
@@ -118,12 +118,13 @@ test('exported theme files round-trip through preview, apply, undo and AI reply'
   await page.getByRole('button', { name: /^(取消|Cancel)$/ }).click()
   await replyBox(page).fill(copied)
   await expect(page.locator('.sd-ai-ok')).toBeVisible()
+  await page.getByRole('button', { name: /^(当前生效|Active)$/ }).click()
   await setAccent(page, '#223344')
   await expect.poll(() => accent(page)).toBe('#223344')
   await openTab(page, 'ai')
   await page.locator('.sd-ai input[type="file"]').setInputFiles({ name: 'theme-pack.json', mimeType: 'application/json', buffer: bytes })
   await expect(page.locator('.sd-ai-ok')).toBeVisible()
-  await page.locator('.sd-ai .sd-button', { hasText: /^(预览|Preview)$/ }).click()
+  await expect(page.getByRole('button', { name: /^(AI 预览|AI preview)$/ })).toHaveAttribute('aria-pressed', 'true')
   const banner = page.locator('.mnt-banner[data-kind="preview"]')
   await expect(banner).toBeVisible()
   await expect.poll(() => accent(page)).toBe(originalAccent)
@@ -185,7 +186,7 @@ test('CSS cannot hide the settings entry even with !important, and stays applied
   const box = await settingsEntry(page).boundingBox()
   expect(box && box.width > 8 && box.height > 8 && box.x >= 0 && box.y >= 0).toBe(true)
   await settingsEntry(page).click()
-  await expect(page.getByRole('tab', { name: /^(主题|Theme)$/ })).toBeVisible()
+  await expect(page.getByRole('tab', { name: /^(画布与组件|Canvas & Widgets)$/ })).toBeVisible()
 })
 
 test('a stylesheet that paints over the settings entry is removed automatically', async ({ page }) => {
@@ -242,7 +243,7 @@ test('CSS that applies but looks wrong is flagged in the editor and handed back 
   await openTab(page, 'ai')
   await replyBox(page).fill(reply({ kind: 'mnt.theme-pack', meta: { name: 'Boxed' }, css: boxed }))
   await expect(page.locator('.sd-ai-group[data-kind="problem"]')).toHaveCount(0)
-  await expect(page.locator('.sd-ai-group[data-kind="warning"]')).toContainText('.mnt-bookmark-tile')
+  await expect(page.locator('.wb-diag[data-state="warning"]')).toContainText('.mnt-bookmark-tile')
   await page.locator('.sd-ai .sd-button', { hasText: /^(复制修改意见给 AI|Copy feedback for the AI)$/ }).click()
   const feedback = await page.evaluate(() => navigator.clipboard.readText())
   expect(feedback).toContain('1. ')

@@ -10,9 +10,10 @@ type Props = {
   fullWidth?: boolean
   theme: 'dark' | 'light'
   id?: string
+  workbench?: boolean
 }
 
-export function Dropdown({ label, value, options, onChange, fullWidth = false, theme, id }: Props) {
+export function Dropdown({ label, value, options, onChange, fullWidth = false, theme, id, workbench = false }: Props) {
   return (
     <Select.Root value={value} onValueChange={onChange}>
       <Select.Trigger id={id} className={'dropdown-trigger' + (fullWidth ? ' dropdown-wide' : '')} aria-label={label}>
@@ -22,7 +23,7 @@ export function Dropdown({ label, value, options, onChange, fullWidth = false, t
         </Select.Icon>
       </Select.Trigger>
       <Select.Portal>
-        <Select.Content className={'dropdown-content ' + theme} position="popper" sideOffset={6} collisionPadding={12}>
+        <Select.Content className={'dropdown-content ' + theme + (workbench ? ' wb-dropdown-content' : '')} position="popper" sideOffset={6} collisionPadding={12}>
           <Select.Viewport className="dropdown-viewport">
             {options.map(option => (
               <Select.Item className="dropdown-item" key={option.value} value={option.value}>

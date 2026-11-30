@@ -14,7 +14,7 @@ async function openGallery(page: Page) {
   await page.goto('/')
   await page.locator('.mnt-settings-entry').click()
   await openTab(page, 'ai')
-  await page.getByRole('button', { name: 'Open theme gallery' }).click()
+  await page.locator('.sd-ai details.wb-disclosure > summary', { hasText: 'Theme gallery' }).click()
 }
 
 test('extension build ignores gallery try fragments', async ({ page }) => {
@@ -39,7 +39,7 @@ test('loads only when opened, previews, applies and undoes a gallery theme', asy
   await openTab(page, 'ai')
   expect(requests).toBe(0)
   expect(galleryChunks).toHaveLength(0)
-  await page.getByRole('button', { name: 'Open theme gallery' }).click()
+  await page.locator('.sd-ai details.wb-disclosure > summary', { hasText: 'Theme gallery' }).click()
   await expect(page.getByText('Try a calm dark theme')).toBeVisible()
   expect(requests).toBe(1)
   expect(galleryChunks).toHaveLength(1)
@@ -63,8 +63,9 @@ test('retries failed index and uses a marked cached index offline', async ({ pag
   await page.getByRole('button', { name: 'Retry' }).click()
   await expect(page.getByRole('button', { name: 'Sample' })).toBeVisible()
   offline = true
-  await page.getByRole('button', { name: 'Close theme gallery' }).click()
-  await page.getByRole('button', { name: 'Open theme gallery' }).click()
+  const galleryToggle = page.locator('.sd-ai details.wb-disclosure > summary', { hasText: 'Theme gallery' })
+  await galleryToggle.click()
+  await galleryToggle.click()
   await expect(page.getByText(/cached list/)).toBeVisible()
   await expect(page.getByRole('button', { name: 'Sample' })).toBeVisible()
 })
@@ -75,7 +76,7 @@ test('shows a localized error for an unsafe pack', async ({ page }) => {
   await page.goto('/')
   await page.locator('.mnt-settings-entry').click()
   await openTab(page, 'ai')
-  await page.getByRole('button', { name: '打开主题画廊' }).click()
+  await page.locator('.sd-ai details.wb-disclosure > summary', { hasText: '主题画廊' }).click()
   await expect(page.getByRole('button', { name: 'Sample' })).toBeVisible()
   await expectLocalizedSurface(page)
   await page.getByRole('button', { name: 'Sample' }).click()

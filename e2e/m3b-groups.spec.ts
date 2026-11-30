@@ -50,6 +50,7 @@ test('mouse drags a bookmark to another group', async ({ page }) => {
 })
 
 test('dropping a bookmark onto a tile in another group inserts before it', async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 1000 })
   await setup(page)
   const source = page.locator('.shortcut-wrap').filter({ hasText: 'Two' }).locator('.drag-handle')
   const target = page.locator('[data-drop-group="b"] .shortcut-wrap').filter({ hasText: 'Three' })

@@ -1,0 +1,32 @@
+{
+  "id": "studio",
+  "name": {
+    "zh-CN": "暗黑工作台",
+    "en": "Dark Studio"
+  },
+  "theme": {
+    "mode": "dark",
+    "color": {
+      "bg": "#141518",
+      "surface": "#1c1e24",
+      "text": "#f2f3f5",
+      "accent": "#e5a93c"
+    },
+    "colorLight": {
+      "bg": "#f5f4f0",
+      "surface": "#ffffff",
+      "text": "#18191d",
+      "accent": "#9a5b13"
+    },
+    "font": {
+      "display": "outfit",
+      "ui": "outfit"
+    },
+    "radius": 12,
+    "shadow": 28,
+    "glass": 0
+  },
+  "background": {
+    "type": "theme"
+  }
+}

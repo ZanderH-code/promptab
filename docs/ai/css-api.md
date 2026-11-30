@@ -80,6 +80,9 @@ The `mnt` prefix is historical and will remain stable long-term. Removing or ren
 | `[data-layout-template="dashboard"]` | The dashboard layout. |
 | `[data-layout-template="icon-split"]` | The icon-split layout. |
 | `[data-layout-template="banner"]` | The banner layout. |
+| `[data-layout-template="left-sidebar"]` | The left-sidebar layout. |
+| `[data-layout-template="bottom-dock"]` | The bottom-dock layout. |
+| `[data-layout-template="editorial-cards"]` | The editorial-cards layout. |
 | `[data-breakpoint="wide"]` | The wide viewport breakpoint. |
 | `[data-breakpoint="medium"]` | The medium viewport breakpoint. |
 | `[data-breakpoint="narrow"]` | The narrow viewport breakpoint. |

@@ -76,6 +76,47 @@
     --mnt-z-drawer: 2147483200;
     --mnt-z-dialog: 2147483300;
     --mnt-z-toast: 2147483400;
+
+    --wb-bg: var(--mnt-bg, #111214);
+    --wb-surface: var(--mnt-surface, #181a1f);
+    --wb-surface-2: color-mix(in oklab, var(--mnt-surface, #181a1f) 92%, var(--mnt-text, #f2f3f5) 8%);
+    --wb-surface-input: color-mix(in oklab, var(--mnt-bg, #111214) 70%, var(--mnt-surface, #181a1f) 30%);
+    --wb-border: var(--mnt-border, rgba(255, 255, 255, 0.12));
+    --wb-border-strong: color-mix(in oklab, var(--mnt-border, rgba(255, 255, 255, 0.2)) 78%, var(--mnt-text, #f2f3f5) 22%);
+    --wb-border-hover: color-mix(in oklab, var(--wb-border-strong) 65%, var(--mnt-text, #f2f3f5) 35%);
+    --wb-text: var(--mnt-text, #f2f3f5);
+    --wb-muted: var(--mnt-muted, var(--mnt-text-muted, #8e95a2));
+    --wb-accent: var(--mnt-accent, #90d5cd);
+    --wb-accent-text: var(--mnt-accent-text, var(--wb-accent));
+    --wb-accent-hover: color-mix(in oklab, var(--mnt-accent, #90d5cd) 88%, var(--mnt-text, #f2f3f5) 12%);
+    --wb-accent-fg: var(--mnt-on-accent, #102932);
+    --wb-accent-soft: var(--mnt-accent-soft, color-mix(in oklab, var(--mnt-accent, #90d5cd) 14%, transparent));
+    --wb-accent-border: color-mix(in oklab, var(--mnt-accent, #90d5cd) 36%, transparent);
+    --wb-ok: #34d399;
+    --wb-ok-soft: rgba(52, 211, 153, 0.10);
+    --wb-ok-border: rgba(52, 211, 153, 0.36);
+    --wb-warn: #fbbf24;
+    --wb-warn-text: #fde68a;
+    --wb-warn-soft: rgba(251, 191, 36, 0.12);
+    --wb-warn-border: rgba(251, 191, 36, 0.40);
+    --wb-err: #f87171;
+    --wb-err-text: #fca5a5;
+    --wb-err-fg: #1a0e0e;
+    --wb-err-soft: rgba(248, 113, 113, 0.12);
+    --wb-err-border: rgba(248, 113, 113, 0.40);
+    --wb-code-text: color-mix(in oklab, var(--mnt-text, #f2f3f5) 85%, var(--wb-muted) 15%);
+    --wb-pill-bg: color-mix(in oklab, var(--mnt-surface, #181a1f) 84%, transparent);
+    --wb-pill-border: var(--wb-border-strong);
+    --wb-wf-block: color-mix(in oklab, var(--mnt-text, #f2f3f5) 20%, transparent);
+    --wb-wf-block-dim: color-mix(in oklab, var(--mnt-text, #f2f3f5) 10%, transparent);
+    --wb-scrim: var(--mnt-overlay, rgba(0, 0, 0, 0.55));
+    --wb-shadow: var(--mnt-shadow-color, rgba(0, 0, 0, 0.45));
+    --wb-thumb: color-mix(in oklab, var(--mnt-text, #f2f3f5) 16%, transparent);
+    --wb-thumb-hover: color-mix(in oklab, var(--mnt-text, #f2f3f5) 28%, transparent);
+    --wb-font-sans: 'Outfit', -apple-system, BlinkMacSystemFont, 'PingFang SC', 'Hiragino Sans GB', 'Microsoft YaHei', sans-serif;
+    --wb-font-mono: ui-monospace, 'Cascadia Mono', Consolas, monospace;
+    --wb-ease: cubic-bezier(0.22, 1, 0.36, 1);
+    --wb-width: 430px;
   }
 
   :root[data-theme="light"] {
@@ -85,5 +126,17 @@
     --mnt-surface: color-mix(in oklch, var(--mnt-bg), var(--mnt-white) 45%);
     --mnt-text: #302d29;
     --mnt-shadow-color: color-mix(in oklch, var(--mnt-black) 16%, transparent);
+    --wb-ok: #047857;
+    --wb-ok-soft: rgba(4, 120, 87, 0.10);
+    --wb-ok-border: rgba(4, 120, 87, 0.34);
+    --wb-warn: #b45309;
+    --wb-warn-text: #92400e;
+    --wb-warn-soft: rgba(180, 83, 9, 0.10);
+    --wb-warn-border: rgba(180, 83, 9, 0.36);
+    --wb-err: #b91c1c;
+    --wb-err-text: #991b1b;
+    --wb-err-fg: #ffffff;
+    --wb-err-soft: rgba(185, 28, 28, 0.09);
+    --wb-err-border: rgba(185, 28, 28, 0.34);
   }
 }

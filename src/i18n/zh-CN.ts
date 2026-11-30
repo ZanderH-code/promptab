@@ -63,7 +63,7 @@ export const zhCN = {
 
   'onboarding.kicker': '开始使用',
   'onboarding.title': '打造你的新标签页',
-  'onboarding.description': '添加自己的网站、选择主题，或让 AI 帮你设计页面。所有内容只保存在本机；可在「设置 → 备份与导入」迁移到别处。',
+  'onboarding.description': '添加自己的网站、选择主题，或让 AI 帮你设计页面。所有内容只保存在本机；可在「工作台 → 备份与安全」迁移到别处。',
   'onboarding.dismiss': '以后再说',
   'onboarding.add': '添加第一个网站',
   'onboarding.import': '导入浏览器书签',
@@ -72,6 +72,10 @@ export const zhCN = {
   'onboarding.ai': '用 AI 创建',
   'settings.open': '打开设置',
   'settings.button': '设置',
+  'wb.loading': '正在加载工作台…',
+  'wb.modePreview': 'AI 预览（未保存）',
+  'wb.safePill': '安全模式：已隔离自定义 CSS',
+  'keyboard.workbench': '展开或收起工作台',
   'builtin.sampleWebsite': '示例网站',
   'builtin.sampleWebsiteIcon': '例',
   'builtin.quickLinks': '常用',
@@ -94,6 +98,7 @@ export const zhCN = {
   'error.searchTemplate': '搜索地址须为 HTTP(S) 并包含 {query}',
   'error.settingsInvalid': '配置格式或版本无效',
   'error.profileValidation': '路径 {path} 无效：期望 {expected}；实际值 {value}。',
+  'error.export': '导出失败。',
   ...styleZh,
   // The preview banner can render before the AI chunk registers the rest of `ai.*`.
   'ai.previewing': '预览中：{name}',
