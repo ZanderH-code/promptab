@@ -126,6 +126,7 @@
     --mnt-surface: color-mix(in oklch, var(--mnt-bg), var(--mnt-white) 45%);
     --mnt-text: #302d29;
     --mnt-shadow-color: color-mix(in oklch, var(--mnt-black) 16%, transparent);
+    --wb-muted: color-mix(in oklab, var(--mnt-muted, var(--mnt-text-muted, #57534e)) 80%, var(--mnt-text, #302d29) 20%);
     --wb-ok: #047857;
     --wb-ok-soft: rgba(4, 120, 87, 0.10);
     --wb-ok-border: rgba(4, 120, 87, 0.34);

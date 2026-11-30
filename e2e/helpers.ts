@@ -81,11 +81,11 @@ const TAB_LABELS = {
 } as const
 
 export async function openTab(page: Page, tab: keyof typeof TAB_GROUP) {
-  const language = await page.locator('html').getAttribute('lang')
   const group = TAB_GROUP[tab]
-  const name = TAB_LABELS[group][language === 'en' ? 1 : 0]
-  await page.getByRole('tab', { name, exact: true }).click()
-  await expect(page.getByRole('tab', { name, exact: true })).toHaveAttribute('aria-selected', 'true')
+  const pattern = new RegExp(`^(${TAB_LABELS[group].join('|')})$`)
+  const tabButton = page.getByRole('tab', { name: pattern })
+  await tabButton.click()
+  await expect(tabButton).toHaveAttribute('aria-selected', 'true')
   if (tab === 'ai') {
     await expect(page.locator('#ai-step1')).toBeVisible()
     return

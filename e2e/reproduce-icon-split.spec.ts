@@ -69,6 +69,7 @@ test('a fresh install can reproduce the icon-split template through the UI', asy
     await openTab(page, 'shortcuts')
     await expect(page.getByRole('checkbox', { name: '所有图标使用强调色' })).toBeChecked()
     await page.getByRole('button', { name: '关闭设置', exact: true }).click()
+    await expect(page.locator('#workbench-pane')).toHaveCount(0)
 
     // Pixel baselines for icon-split live in e2e/m3-layout.spec.ts; here verify the interactive hover strip.
     const target = links.nth(3)
