@@ -2328,6 +2328,7 @@ button.sd-grid-block[aria-pressed="true"] {
   .sd .sd-button,
   .sd .reset,
   .sd-segmented button {
+    min-width: 44px;
     min-height: 44px;
   }
   .sd .sd-input,
