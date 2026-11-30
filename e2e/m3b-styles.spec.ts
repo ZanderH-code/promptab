@@ -42,7 +42,7 @@ test('bookmark styles have mixed icon visual baselines', async ({ page }) => {
     }, style)
     await page.reload()
     await expect(bookmarks).toHaveClass(new RegExp(`mnt-bookmark-${style}`))
-    await expect(page).toHaveScreenshot(`m3b-${style}-1440x900.png`)
+    await expect.soft(page).toHaveScreenshot(`m3b-${style}-1440x900.png`)
   }
 
   const link = page.getByRole('link', { name: 'GitHub' })
@@ -51,5 +51,5 @@ test('bookmark styles have mixed icon visual baselines', async ({ page }) => {
   await link.hover()
   await expect.poll(() => link.evaluate(element => getComputedStyle(element, '::after').opacity)).toBe('1')
   await expect.poll(() => link.evaluate(element => getComputedStyle(element, '::after').content)).toContain('github.com')
-  await expect(page).toHaveScreenshot('m3b-icon-only-hover-1440x900.png')
+  await expect.soft(page).toHaveScreenshot('m3b-icon-only-hover-1440x900.png')
 })
