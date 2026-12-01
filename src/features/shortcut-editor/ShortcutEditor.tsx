@@ -59,14 +59,16 @@ export function ShortcutEditor({ shortcut, isNew = false, profile, t, onChange, 
   const fileInput = useRef<HTMLInputElement>(null)
   const tileInput = useRef<HTMLInputElement>(null)
   const form = useRef<HTMLFormElement>(null)
-  const firstField = useRef<HTMLInputElement>(null)
+  const urlField = useRef<HTMLInputElement>(null)
+  const nameField = useRef<HTMLInputElement>(null)
   const titleId = useId()
-  // Focus the address on open and give focus back to whatever opened the dialog.
+  // Focus the address of a new website and the name of a saved one, and give focus back to whatever
+  // opened the dialog.
   useEffect(() => {
     const previous = document.activeElement instanceof HTMLElement ? document.activeElement : null
-    const field = firstField.current
+    const field = (isNew ? urlField : nameField).current
     field?.focus()
-    // Put the caret after the "https://" draft (or the saved address) so typing continues the address.
+    // Put the caret at the end so typing continues the "https://" draft or the saved text.
     field?.setSelectionRange(field.value.length, field.value.length)
     return () => { if (previous?.isConnected) previous.focus() }
     // Run once per opened dialog; App remounts the editor for each shortcut.
@@ -234,11 +236,11 @@ export function ShortcutEditor({ shortcut, isNew = false, profile, t, onChange, 
         <div className="editor-fields">
           <label className="stack">
             {t('editor.url')}
-            <input ref={firstField} required inputMode="url" autoComplete="url" value={shortcut.url} placeholder="https://example.com" onChange={event => changeUrl(event.target.value)} />
+            <input ref={urlField} required inputMode="url" autoComplete="url" value={shortcut.url} placeholder="https://example.com" onChange={event => changeUrl(event.target.value)} />
           </label>
           <label className="stack">
             {t('editor.name')}
-            <input required value={shortcut.name} placeholder={t('editor.namePlaceholder')} onChange={event => changeName(event.target.value)} />
+            <input ref={nameField} required value={shortcut.name} placeholder={t('editor.namePlaceholder')} onChange={event => changeName(event.target.value)} />
           </label>
           {isNew && groups.length > 0 && (
             <label className="stack">
