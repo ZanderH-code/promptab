@@ -293,6 +293,18 @@ describe('sync state document', () => {
     expect(() => parseSyncState(JSON.parse(JSON.stringify(merged)))).not.toThrow()
   })
 
+  it('breaks a full-library tie by code unit so every device drops the same theme', () => {
+    // localeCompare orders a, A00..A48, B and would drop B; code-unit order ends with a.
+    const ids = ['a', 'B', ...Array.from({ length: MAX_SAVED_THEMES - 1 }, (_, index) => `A${String(index).padStart(2, '0')}`)]
+    expect(ids).toHaveLength(MAX_SAVED_THEMES + 1)
+    const local = stateFromProfiles([], ids.map(id => savedTheme(id)), T0)
+    const merged = mergeStates(local, stateFromProfiles([], [], T0))
+    expect(Object.keys(merged.themes.items)).toHaveLength(MAX_SAVED_THEMES)
+    expect(merged.themes.items.B).toBeDefined()
+    expect(merged.themes.items.a).toBeUndefined()
+    expect(merged.themes.deleted.a).toBe(T0)
+  })
+
   it('does not read Object.prototype members as base entries', async () => {
     // A profile id may be any non-empty string, including a name inherited from Object.prototype.
     const value = await profile('constructor')

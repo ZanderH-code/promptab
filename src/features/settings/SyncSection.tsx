@@ -15,9 +15,9 @@ export function SyncSection({ settings, store }: Props) {
   const profiles = store ? Object.keys(store.getState().profiles).length : 1
   const choice = status.choice
   const disabled = !status.ready || status.busy || !status.available || !store
-  const confirmThen = async (message: SyncMessage, label: SyncMessage, action: () => void) => {
-    if (await confirm({ title: text(message), confirmLabel: text(label), cancelLabel: text('cancel'), danger: true })) action()
-  }
+  const confirmThen = (message: SyncMessage, label: SyncMessage, action: () => void) => confirm({
+    title: text(message), confirmLabel: text(label), cancelLabel: text('cancel'), danger: true,
+  }, action)
   const content = (
     <section aria-labelledby="sync-heading" aria-busy={status.busy}>
       <h3 id="sync-heading">{text('title')}</h3>
@@ -28,9 +28,10 @@ export function SyncSection({ settings, store }: Props) {
           <span>{text('thisDevice', { profiles })}</span>
           <span>{text('cloudCopy', { profiles: choice.profiles, date: new Date(choice.updatedAt).toLocaleString(settings.language) })}</span>
         </p>
+        {status.needsSignIn && <p role="note">{text('reauth')} <button type="button" className="sd-button" disabled={disabled} onClick={() => void syncActions.signIn()}>{text('signIn')}</button></p>}
         <div className="sync-choice">
-          <button type="button" className="sd-button" disabled={status.busy} onClick={() => void confirmThen('restoreConfirm', 'restore', () => void syncActions.restore())}>{text('restore')}</button>
-          <button type="button" className="sd-button" disabled={status.busy} onClick={() => void confirmThen('backupConfirm', 'backup', () => void syncActions.backup())}>{text('backup')}</button>
+          <button type="button" className="sd-button" disabled={disabled} onClick={() => void confirmThen('restoreConfirm', 'restore', () => void syncActions.restore())}>{text('restore')}</button>
+          <button type="button" className="sd-button" disabled={disabled} onClick={() => void confirmThen('backupConfirm', 'backup', () => void syncActions.backup())}>{text('backup')}</button>
         </div>
         <div className="sync-actions">
           <button type="button" className="sd-button" disabled={disabled} onClick={() => void syncActions.signOut()}>{text('signOut')}</button>

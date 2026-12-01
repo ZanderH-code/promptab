@@ -75,8 +75,8 @@ export default function App() {
     const first = requestAnimationFrame(() => { second = requestAnimationFrame(() => {
       // The web app stores these in localStorage; the extension uses storage.local.
       const storage = appLocalArea()
-      void storage?.get(['mnt.sync.enabled', 'mnt.gdrive.authPending']).then(value => {
-        if (alive && (value['mnt.sync.enabled'] === true || value['mnt.gdrive.authPending'] === true)) setSyncMounted(true)
+      void storage?.get(['mnt.sync.enabled', 'mnt.gdrive.authPending', 'mnt.gdrive.deletePending']).then(value => {
+        if (alive && (value['mnt.sync.enabled'] === true || value['mnt.gdrive.authPending'] === true || value['mnt.gdrive.deletePending'] === true)) setSyncMounted(true)
       })
     }) })
     return () => { alive = false; cancelAnimationFrame(first); cancelAnimationFrame(second) }

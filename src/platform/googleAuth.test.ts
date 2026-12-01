@@ -63,18 +63,34 @@ describe('Google token cache', () => {
     expect(session.data['mnt.gdrive.token']).toBeUndefined()
   })
 
-  it('reports a different Google account so the device does not trust its old sync base', async () => {
+  it('refuses a silent renewal that lands on a different Google account', async () => {
     const local = area()
     const onAccountChange = vi.fn(async () => {})
     const auth = createGoogleAuth(identity(['user-1', 'user-2']), area(), { clientId: 'client', lock, firefox: false, local, onAccountChange })
     await auth.signIn()
     expect(onAccountChange).not.toHaveBeenCalled()
     await auth.invalidate('t1')
-    await auth.token()
+    // The new token belongs to user-2; returning it would let the in-flight request touch the wrong folder.
+    await expect(auth.token()).rejects.toBeInstanceOf(DriveAuthError)
+    expect(onAccountChange).toHaveBeenCalledTimes(1)
+    expect(local.data['mnt.gdrive.account']).toBe('user-1')
+  })
+
+  it('applies an interactive account switch to the stored account and the sync base under the sync lock', async () => {
+    const local = area()
+    const onAccountChange = vi.fn(async () => {})
+    const syncLock = vi.fn(<T,>(task: () => Promise<T>) => task())
+    const auth = createGoogleAuth(identity(['user-1', 'user-2']), area(), { clientId: 'client', lock, firefox: false, local, onAccountChange, syncLock: syncLock as unknown as <T>(task: () => Promise<T>) => Promise<T> })
+    await auth.signIn()
+    expect(syncLock).toHaveBeenCalledTimes(1)
+    await auth.signIn()
+    expect(syncLock).toHaveBeenCalledTimes(2)
     expect(onAccountChange).toHaveBeenCalledTimes(1)
     expect(local.data['mnt.gdrive.account']).toBe('user-2')
+    expect(await auth.account()).toBe('user-2')
     await auth.signOut()
     expect(local.data['mnt.gdrive.account']).toBeUndefined()
+    expect(await auth.account()).toBeUndefined()
   })
 
   it('passes no Chromium-only options to Firefox and maps a failed silent renewal to sign-in required', async () => {

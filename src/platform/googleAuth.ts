@@ -71,7 +71,7 @@ type Lock = <T>(task: () => Promise<T>) => Promise<T>
 // Several new tabs can find the token expired at once; one renews it and the rest reuse the result.
 const tokenLock: Lock = task => typeof navigator !== 'undefined' && navigator.locks ? navigator.locks.request('mnt.gdrive.token', task) as ReturnType<typeof task> : task()
 
-export type GoogleAuth = DriveAuth & { signIn(): Promise<void>; signOut(): Promise<void>; /** `redirect` means signing in leaves the page; the reload finishes the job. */ mode: 'popup' | 'redirect' }
+export type GoogleAuth = DriveAuth & { signIn(): Promise<void>; signOut(): Promise<void>; /** The Google account ID this device currently uses, if known. */ account(): Promise<string | undefined>; /** `redirect` means signing in leaves the page; the reload finishes the job. */ mode: 'popup' | 'redirect' }
 
 type AuthOptions = {
   clientId?: string; now?: () => number; lock?: Lock; firefox?: boolean
@@ -79,9 +79,16 @@ type AuthOptions = {
   local?: SessionArea
   /** Google returned a different account than the one this device synced with. */
   onAccountChange?: () => Promise<void>
+  /** Guards the account switch and its stored keys against an in-flight sync. */
+  syncLock?: Lock
 }
 
-export function createGoogleAuth(identity: Identity, session: SessionArea | undefined, { clientId = GOOGLE_CLIENT_ID, now = () => Date.now(), lock = tokenLock, firefox = isFirefoxExtension(), local, onAccountChange }: AuthOptions = {}): GoogleAuth {
+// The same named lock the sync controller uses, so an interactive sign-in cannot swap accounts mid-sync.
+const defaultSyncLock: Lock = task => typeof navigator !== 'undefined' && navigator.locks
+  ? navigator.locks.request('mnt.sync', task) as ReturnType<typeof task>
+  : task()
+
+export function createGoogleAuth(identity: Identity, session: SessionArea | undefined, { clientId = GOOGLE_CLIENT_ID, now = () => Date.now(), lock = tokenLock, firefox = isFirefoxExtension(), local, onAccountChange, syncLock = defaultSyncLock }: AuthOptions = {}): GoogleAuth {
   let memory: Cached | null = null
   const save = async (value: Cached | null) => {
     memory = value
@@ -106,10 +113,21 @@ export function createGoogleAuth(identity: Identity, session: SessionArea | unde
     try { redirect = await identity.launchWebAuthFlow(details) } catch { throw new DriveAuthError() }
     if (!redirect) throw new DriveAuthError()
     const { account, ...value } = parseAuthRedirect(redirect, flow, clientId, now())
-    // A different account has a different Drive folder: what this device last agreed with no longer applies.
-    if (flow.account && flow.account !== account) await onAccountChange?.()
-    if (local && flow.account !== account) await local.set({ [ACCOUNT_KEY]: account })
-    await save(value)
+    // A silent renewal that lands on another account must not hand its token to the in-flight request:
+    // that request would read and write the wrong Drive folder.
+    if (!interactive && flow.account && flow.account !== account) {
+      await onAccountChange?.()
+      throw new DriveAuthError()
+    }
+    const commit = async () => {
+      // A different account has a different Drive folder: what this device last agreed with no longer applies.
+      if (flow.account && flow.account !== account) await onAccountChange?.()
+      if (local && flow.account !== account) await local.set({ [ACCOUNT_KEY]: account })
+      await save(value)
+    }
+    // An interactive picker may legitimately switch accounts; make that switch atomic with any running sync.
+    if (interactive) await syncLock(commit)
+    else await commit()
     return value.token
   }
   return {
@@ -122,6 +140,7 @@ export function createGoogleAuth(identity: Identity, session: SessionArea | unde
     async signIn() { await launch(true) },
     // Turning Drive sync off forgets the account too; turning it on again always shows Google's account picker.
     async signOut() { await save(null); await local?.remove(ACCOUNT_KEY) },
+    async account() { return local ? (await local.get(ACCOUNT_KEY))[ACCOUNT_KEY] as string | undefined : undefined },
     mode: 'popup' as const,
   }
 }
@@ -250,5 +269,6 @@ export function createWebGoogleAuth({ clientId = GOOGLE_CLIENT_ID, now = () => D
       await localArea?.remove(ACCOUNT_KEY)
       await sessionArea?.remove(WEB_FLOW_KEY)
     },
+    async account() { return localArea ? (await localArea.get(ACCOUNT_KEY))[ACCOUNT_KEY] as string | undefined : undefined },
   }
 }

@@ -409,7 +409,7 @@ function mergeThemes(local: SyncedThemes, cloud: SyncedThemes): SyncedThemes {
     }
   }
   // Two full libraries must not merge into one the app cannot read back; keep the newest and tombstone the rest.
-  const over = Object.entries(items).sort((left, right) => right[1].at - left[1].at || left[0].localeCompare(right[0])).slice(MAX_SAVED_THEMES)
+  const over = Object.entries(items).sort((left, right) => right[1].at - left[1].at || (left[0] < right[0] ? -1 : left[0] > right[0] ? 1 : 0)).slice(MAX_SAVED_THEMES)
   for (const [id, entry] of over) {
     deleted[id] = Math.max(deleted[id] ?? 0, entry.at)
     delete items[id]
