@@ -84,15 +84,23 @@ describe('pointer: dragging', () => {
   })
 
   const drops: [string, Point, Effect[]][] = [
-    ['remove', REMOVE, [{ kind: 'commit', edit: { kind: 'remove', ids: [site('a')] } }, { kind: 'haptic', at: 'drop' }, { kind: 'announce', message: { key: 'dropped', item: site('a') } }]],
+    ['remove', REMOVE, [{ kind: 'announce', message: { key: 'over', target: { kind: 'remove' } } }, { kind: 'commit', edit: { kind: 'remove', ids: [site('a')] } }, { kind: 'haptic', at: 'drop' }, { kind: 'announce', message: { key: 'dropped', item: site('a') } }]],
     ['a folder', FOLDER, [{ kind: 'commit', edit: { kind: 'into', ids: [site('a')], group: FOLD } }, { kind: 'haptic', at: 'drop' }, { kind: 'announce', message: { key: 'dropped', item: site('a') } }]],
-    ['edit', EDIT, [{ kind: 'editor', item: site('a') }]],
+    ['edit', EDIT, [{ kind: 'announce', message: { key: 'over', target: { kind: 'edit' } } }, { kind: 'editor', item: site('a') }]],
     ['the empty page', PAGE, [{ kind: 'announce', message: { key: 'cancelled' } }]],
   ]
   it.each(drops)('a release on %s acts at once, with no dwell', (_name, point, effects) => {
     const result = run([...lift(), release(point, 20)])
     expect(result.phase).toBe('idle')
     expect(result.effects.slice(2)).toEqual(effects)
+  })
+
+  it('announces reaching a drop target once, not on every move over it', () => {
+    const { effects } = run([...lift(), move(REMOVE, 20), move(by(5, REMOVE), 30), move(EDIT, 40)])
+    expect(effects.filter(effect => effect.kind === 'announce').slice(1)).toEqual([
+      { kind: 'announce', message: { key: 'over', target: { kind: 'remove' } } },
+      { kind: 'announce', message: { key: 'over', target: { kind: 'edit' } } },
+    ])
   })
 
   it('Escape cancels a drag without committing', () => {
@@ -107,6 +115,13 @@ describe('pointer: dragging', () => {
     const result = run([...lift('f1', inDialog), move({ x: 100, y: 500 }, 20)], initialEditState, dialogLayout)
     expect(result.effects).toContainEqual({ kind: 'closeFolder' })
     expect(result.phase).toBe('dragging')
+  })
+
+  it('closes the folder dialog when a drop target over it is reached', () => {
+    const inDialog = { x: 650, y: 132 }
+    const overlapping = { ...dialogLayout, dialog: { ...dialogLayout.dialog!, rect: { left: 0, top: 0, right: 820, bottom: 240 } } }
+    const result = run([...lift('f1', inDialog), move(REMOVE, 20)], initialEditState, overlapping)
+    expect(result.effects).toContainEqual({ kind: 'closeFolder' })
   })
 })
 

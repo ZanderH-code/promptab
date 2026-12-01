@@ -70,7 +70,7 @@ it('loads the brand catalog on search focus and stores the selected icon data', 
   view.rerender(renderEditor(selected))
 })
 
-it('is a labelled modal titled for adding or editing, focuses the address and closes on Escape', () => {
+it('is a labelled modal titled for adding or editing, focuses the address of a new website and the name of a saved one, and closes on Escape', () => {
   const onClose = vi.fn()
   const draft = { id: 'new', name: '', url: 'https://', color: '#123456', icon: '' }
   const view = render(<ShortcutEditor shortcut={draft} isNew t={t} onChange={() => {}} onClose={onClose} onSave={event => event.preventDefault()} onError={() => {}} />)
@@ -83,6 +83,7 @@ it('is a labelled modal titled for adding or editing, focuses the address and cl
 
   render(<ShortcutEditor shortcut={{ ...draft, id: '1', name: 'Example', url: 'https://example.com' }} t={t} onChange={() => {}} onClose={() => {}} onSave={event => event.preventDefault()} onError={() => {}} />)
   expect(screen.getByRole('dialog', { name: 'Edit website' })).toBeInTheDocument()
+  expect(screen.getByLabelText('Name')).toHaveFocus()
 })
 
 it('edits every tile setting an import can set, and resets one back to the widget style', () => {

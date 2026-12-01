@@ -1,3 +1,4 @@
+import { Pencil, X } from 'lucide-react'
 import { useLayoutEffect, useRef, type ReactNode } from 'react'
 import { createPortal } from 'react-dom'
 import { applyEdit } from '../../core/gesture/applyEdit'
@@ -23,6 +24,7 @@ function message(binding: GridBinding, announcement: Announcement, layout: Layou
   const copy = strings[binding.language]
   const name = (id: SiteId) => binding.shortcut(id)?.name ?? id
   const over = (target: Target | undefined): string => {
+    if (target?.kind === 'remove' || target?.kind === 'edit') return gesture.phase === 'dragging' ? copy[target.kind === 'remove' ? 'overRemove' : 'overEdit'](name(gesture.carry[0])) : ''
     if (target?.kind === 'into') return copy.overFolder(binding.groupName(target.group))
     if (target?.kind !== 'slot') return ''
     const carry: readonly SiteId[] = 'carry' in gesture ? gesture.carry : []
@@ -150,7 +152,7 @@ function translateOf(node: HTMLElement) {
   return { x: matrix?.m41 ?? 0, y: matrix?.m42 ?? 0 }
 }
 
-/** Reads the targets from the DOM: the grid's tiles, folders and headers, and the open folder dialog's tiles. */
+/** Reads the targets from the DOM: the grid's tiles, folders and headers, the open folder dialog's tiles and the drop targets. */
 export function measure(grid: GridId | undefined) {
   const root = bindingOf(grid)?.root.current
   if (!root) return
@@ -172,7 +174,7 @@ export function measure(grid: GridId | undefined) {
     cells,
     folders: of('button.mnt-folder[data-folder]', node => node.dataset.folder),
     headers: of('[data-drop-group] > .mnt-group-title', node => node.parentElement?.dataset.dropGroup),
-    targets: [],
+    targets: Array.from(document.querySelectorAll<HTMLElement>(`.mnt-drop-targets[data-grid="${CSS.escape(grid!)}"] [data-target]`), node => ({ kind: node.dataset.target as 'remove' | 'edit', rect: settled(node) })),
     dialog: dialog?.dataset.folder ? { group: dialog.dataset.folder as GroupId, rect: settled(dialog) } : null,
   } })
 }
@@ -242,8 +244,10 @@ export function press(grid: GridId, item: SiteId, input: PointerInput, pointerId
     if (phase() !== 'dragging') return
     scroller ??= scrollerOf(bindingOf(grid)?.root.current)
     const box = scroller === document.scrollingElement ? { top: 0, bottom: innerHeight } : scroller.getBoundingClientRect()
-    const top = Math.max(box.top, 0), bottom = Math.min(box.bottom, innerHeight), edge = 48
-    const speed = point.y > bottom - edge ? Math.min(point.y - bottom + edge, edge) : point.y < top + edge ? -Math.min(top + edge - point.y, edge) : 0
+    // The drop targets cover the top edge: the page scrolls up just below them, never while over them.
+    const bar = Math.max(0, ...gestureStore.getState().layout.targets.map(target => target.rect.bottom))
+    const top = Math.max(box.top, bar), bottom = Math.min(box.bottom, innerHeight), edge = 48
+    const speed = point.y > bottom - edge ? Math.min(point.y - bottom + edge, edge) : point.y < bar ? 0 : point.y < top + edge ? -Math.min(top + edge - point.y, edge) : 0
     if (!speed) { scrolledAt = 0; return }
     const now = performance.now(), elapsed = scrolledAt ? Math.min(now - scrolledAt, 50) : 16
     const before = scroller.scrollTop
@@ -378,10 +382,27 @@ export function flip(grid: GridId, placed: Placed, reducedMotion: boolean, track
   return tracking ? next : new Map()
 }
 
+const hotOf = ({ edit: { gesture } }: GestureState) => gesture.phase === 'dragging' && (gesture.target.kind === 'remove' || gesture.target.kind === 'edit') ? gesture.target.kind : null
+
+/**
+ * Remove and Edit along the top of the page, only while a pointer drags. They are hidden from assistive
+ * technology and never take focus: the menu offers both, and reaching one is announced.
+ */
+function DropTargets({ grid, canEdit }: { grid: GridId; canEdit: boolean }) {
+  const hot = useGesture(hotOf)
+  const copy = strings[bindingOf(grid)?.language ?? 'en']
+  // Every measure reads the targets afresh, so they leave the layout with the bar.
+  useLayoutEffect(() => measure(grid), [grid, canEdit])
+  return <div className="mnt-drop-targets" data-grid={grid} aria-hidden="true">
+    <div className="mnt-drop-target" data-target="remove" data-hot={hot === 'remove' || undefined}><span><X size={18} aria-hidden="true" />{copy.remove}</span></div>
+    {canEdit && <div className="mnt-drop-target" data-target="edit" data-hot={hot === 'edit' || undefined}><span><Pencil size={16} aria-hidden="true" />{copy.edit}</span></div>}
+  </div>
+}
+
 /**
  * The lifted copy of the carried website: under the pointer while dragging and held, over the insertion
  * point while placing with the keyboard, where a bar marks the gap. Positioned straight from the store
- * on every step, so it follows the pointer without a React render.
+ * on every step, so it follows the pointer without a React render. A pointer drag also shows the drop targets.
  */
 export function DragLayer({ grid, reducedMotion, render }: { grid: GridId; reducedMotion: boolean; render: (id: SiteId) => ReactNode }) {
   const view = useGesture(state => state.view?.grid === grid ? state.view : null)
@@ -408,6 +429,7 @@ export function DragLayer({ grid, reducedMotion, render }: { grid: GridId; reduc
   }, [view])
   if (!view) return null
   return createPortal(<>
+    {view.mode === 'drag' && <DropTargets grid={grid} canEdit={view.carry.length === 1} />}
     <div ref={float} className="mnt-drag-float" inert style={{ width: lift.width, height: lift.height }}>
       <div className="shortcut-wrap mnt-drag-overlay" aria-hidden="true" data-lifted={reducedMotion ? undefined : 'true'}
         style={reducedMotion ? undefined : { transform: `scale(${LIFT})`, transformOrigin: `${lift.grab.x}px ${lift.grab.y}px` }}>{render(view.carry[0])}</div>

@@ -7,6 +7,7 @@
   @keyframes mnt-fade-in { from { opacity: 0; } }
   @keyframes mnt-rise-in { from { opacity: 0; translate: 0 6px; } }
   @keyframes mnt-drop-in { from { opacity: 0; translate: 0 -4px; } }
+  @keyframes mnt-slide-down { from { opacity: 0; translate: 0 -100%; } }
 
   @media (prefers-reduced-motion: no-preference) {
     :root:not([data-reduce-motion="on"]) {
@@ -15,6 +16,10 @@
       .modal { animation: mnt-rise-in var(--mnt-dur-base) var(--mnt-ease); }
       .context-menu, .dropdown-content { animation: mnt-drop-in var(--mnt-dur-fast) var(--mnt-ease); transform-origin: top; }
       .undo-toast { animation: mnt-rise-in var(--mnt-dur-base) var(--mnt-ease); }
+      /* The drop targets a drag brings in, and the widgets they cover. */
+      .mnt-drop-target > span { animation: mnt-slide-down var(--mnt-dur-base) var(--mnt-ease); transition: scale var(--mnt-dur-fast) var(--mnt-ease); }
+      .mnt-drop-target[data-hot] > span { scale: 1.06; }
+      [data-widget="clock"], [data-widget="search"] { transition: opacity var(--mnt-dur-base) var(--mnt-ease); }
 
       /* A pressed website tile gives a little. */
       .shortcut-icon, .add-shortcut span { transition: transform .2s, scale var(--mnt-dur-fast) var(--mnt-ease); }
