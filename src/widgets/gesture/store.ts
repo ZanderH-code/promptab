@@ -112,6 +112,8 @@ export function ensureAnnouncer(language: GridBinding['language']) {
   let live = document.getElementById(LIVE_ID), help = document.getElementById(HELP_ID)
   if (!live) {
     live = Object.assign(document.createElement('div'), { id: LIVE_ID, className: 'visually-hidden' })
+    // Fixed, so it adds nothing to the page's height: an absolute node at the end of body would.
+    Object.assign(live.style, { position: 'fixed', top: '0', left: '0' })
     live.setAttribute('aria-live', 'assertive')
     live.setAttribute('aria-atomic', 'true')
     help = Object.assign(document.createElement('div'), { id: HELP_ID, hidden: true })
