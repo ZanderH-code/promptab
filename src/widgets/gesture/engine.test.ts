@@ -9,7 +9,7 @@ import { gestureStore, registerGrid, type GridBinding } from './store'
 const item = (id: string) => ({ id, name: id.toUpperCase(), url: `https://example.com/${id}`, icon: id, color: '#123456' } as Shortcut)
 const desk = (...ids: string[]): Group[] => [{ id: 'desk', name: 'Desk', collapsed: false, items: ids.map(item) }]
 
-let binding: GridBinding, groups: Group[], clock = 0
+let binding: GridBinding, groups: Group[], clock = 0, unregister = () => {}
 beforeEach(() => {
   groups = desk('a', 'b', 'c', 'd', 'e')
   binding = {
@@ -17,7 +17,7 @@ beforeEach(() => {
     shortcut: id => groups.flatMap(group => group.items).find(entry => entry.id === id), groupName: id => id,
     onGroups: vi.fn(update => { groups = update(groups) }), onContextMenu: vi.fn(), onCloseMenu: vi.fn(), onEdit: vi.fn(),
   }
-  registerGrid(GRID, { current: binding })
+  unregister = registerGrid(GRID, { current: binding })
   gestureStore.setState({ edit: { gesture: { phase: 'idle' }, selection: new Set() }, layout, view: null, pending: [], folder: null, parked: null })
   clock = 0
   vi.spyOn(performance, 'now').mockImplementation(() => clock)
@@ -26,7 +26,8 @@ beforeEach(() => {
   // Nor PointerEvent; the engine tells pointer ends from touch ends with it.
   vi.stubGlobal('PointerEvent', class extends MouseEvent { pointerId: number; constructor(type: string, init: PointerEventInit = {}) { super(type, init); this.pointerId = init.pointerId ?? 0 } })
 })
-afterEach(() => { dispatch({ type: 'cancel' }); document.body.replaceChildren(); vi.restoreAllMocks(); vi.unstubAllGlobals() })
+// Unregistered, the grid's pending focus restore finds nothing left to do.
+afterEach(() => { unregister(); document.body.replaceChildren(); vi.restoreAllMocks(); vi.unstubAllGlobals() })
 
 const run = (...events: [GestureEvent, number][]) => { for (const [event, at] of events) { clock = at; dispatch(event) } }
 const press = (input: 'mouse' | 'touch', point: Point = iconCentre(0, 0)): [GestureEvent, number] => [{ type: 'press', grid: GRID, item: site('a'), input, point }, 0]
