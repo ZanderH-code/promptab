@@ -73,7 +73,6 @@ for (const device of devices) {
         await expect(target(page, 'remove')).toHaveAttribute('data-hot')
         await expect(target(page, 'edit')).not.toHaveAttribute('data-hot')
         await expect(page.locator('#mnt-gesture-live')).toHaveText('Release to remove C.')
-        await page.screenshot({ path: test.info().outputPath(`over-remove-${device.name}.png`) })
         await drag.drop()
         await expect(bar(page)).toHaveCount(0)
         await expect(page.locator('.bookmarks [data-sortable-id]')).toHaveCount(ids.length - 1)
