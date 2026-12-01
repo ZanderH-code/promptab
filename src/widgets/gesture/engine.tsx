@@ -252,9 +252,20 @@ export function press(grid: GridId, item: SiteId, input: PointerInput, pointerId
     if (now === 'dragging') autoscroll()
   }
   const onPointerMove = (event: PointerEvent) => { if (event.pointerId === pointerId) move({ x: event.clientX, y: event.clientY }, event) }
-  const onTouchMove = (event: TouchEvent) => { const touch = event.touches[0]; if (touch) move({ x: touch.clientX, y: touch.clientY }, event) }
+  // The finger that pressed: the first one still down when the touch is first seen. Others are ignored.
+  let finger: number | undefined
+  const onTouchMove = (event: TouchEvent) => {
+    const touch = finger === undefined ? event.touches[0] : [...event.touches].find(candidate => candidate.identifier === finger)
+    if (!touch) return
+    finger = touch.identifier
+    move({ x: touch.clientX, y: touch.clientY }, event)
+  }
   const onEnd = (event: Event) => {
     if (event instanceof PointerEvent && event.pointerId !== pointerId) return
+    if ('changedTouches' in event) {
+      const { touches, changedTouches } = event as TouchEvent
+      if (finger === undefined ? touches.length > 0 : ![...changedTouches].some(touch => touch.identifier === finger)) return
+    }
     const binding = bindingOf(grid)
     send(event.type.endsWith('cancel') ? { type: 'cancel' } : { type: 'release', point, folder: { id: crypto.randomUUID() as GroupId, name: binding?.newFolder ?? '' } })
   }
@@ -332,10 +343,12 @@ export function flip(grid: GridId, placed: Placed, reducedMotion: boolean, track
   const frame = root.getBoundingClientRect()
   const origin = (el: HTMLElement) => el.closest('.mnt-folder-dialog') ? { x: 0, y: 0 } : { x: frame.left, y: frame.top }
   const keyOf = (el: HTMLElement) => el.dataset.sortableId ?? 'placeholder'
-  if (dropped.rect) {
-    placed.set(dropped.id, { x: dropped.rect.left - frame.left, y: dropped.rect.top - frame.top })
-    dropped.rect = null
+  const landed = dropped.rect && nodes.find(el => el.dataset.sortableId === dropped.id)
+  if (dropped.rect && landed) {
+    const from = origin(landed)
+    placed.set(dropped.id, { x: dropped.rect.left - from.x, y: dropped.rect.top - from.y })
   }
+  dropped.rect = null
   for (const el of nodes) { el.style.transition = 'none'; el.style.transform = '' }
   const next: Placed = new Map()
   for (const el of nodes) {

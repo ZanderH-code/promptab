@@ -64,3 +64,49 @@ describe('gesture engine effects', () => {
   })
 })
 
+/** A node at a fixed place on screen; jsdom lays nothing out. */
+function placedAt<T extends HTMLElement>(node: T, left: number, top: number, width = 100, height = 120): T {
+  node.getBoundingClientRect = () => DOMRect.fromRect({ x: left, y: top, width, height })
+  return node
+}
+const touches = (type: string, down: number[], changed: number[], at: Point = { x: 0, y: 0 }) => Object.assign(new Event(type, { cancelable: true }), {
+  touches: down.map(identifier => ({ identifier, clientX: at.x, clientY: at.y })),
+  changedTouches: changed.map(identifier => ({ identifier, clientX: at.x, clientY: at.y })),
+})
+const rect = DOMRect.fromRect({ x: 0, y: 100, width: 100, height: 120 })
+
+describe('pointer input', () => {
+  it('a second finger lifting leaves the drag with the first', () => {
+    pressTile(GRID, site('a'), 'touch', 1, iconCentre(0, 0), rect, 0)
+    run([{ type: 'longPress' }, 450])
+    clock = 500
+    window.dispatchEvent(touches('touchmove', [0], [0], leftOf(2, 0)))
+    expect(gestureStore.getState().edit.gesture.phase).toBe('dragging')
+    window.dispatchEvent(touches('touchend', [0], [1]))
+    expect(gestureStore.getState().edit.gesture.phase).toBe('dragging')
+    window.dispatchEvent(touches('touchend', [], [0]))
+    expect(gestureStore.getState().edit.gesture.phase).toBe('idle')
+  })
+
+  it('a website dropped in the folder dialog slides in from where it was let go', () => {
+    const tile = placedAt(Object.assign(document.createElement('div'), { innerHTML: '<a href="#">F</a>' }), 600, 100)
+    tile.dataset.sortableId = 'f1'
+    const dialog = placedAt(document.createElement('section'), 580, 80, 300, 200)
+    Object.assign(dialog, { className: 'mnt-folder-dialog' })
+    Object.assign(dialog.dataset, { grid: GRID, folder: 'fold' })
+    dialog.append(Object.assign(document.createElement('div'), { className: 'grid' }))
+    dialog.firstElementChild!.setAttribute('data-group', 'fold')
+    dialog.firstElementChild!.append(tile)
+    const root = placedAt(document.createElement('div'), 100, 50, 800, 600)
+    const float = placedAt(Object.assign(document.createElement('div'), { className: 'mnt-drag-float' }), 500, 300)
+    document.body.append(root, dialog, float)
+    binding.root = { current: root }
+    pressTile(GRID, 'f1' as SiteId, 'mouse', 1, { x: 650, y: 130 }, tile.getBoundingClientRect(), 0)
+    window.dispatchEvent(new PointerEvent('pointermove', { pointerId: 1, clientX: 700, clientY: 150 }))
+    window.dispatchEvent(new PointerEvent('pointerup', { pointerId: 1, clientX: 700, clientY: 150 }))
+    const transforms: string[] = []
+    Object.defineProperty(tile.style, 'transform', { configurable: true, get: () => transforms.at(-1) ?? '', set: value => { transforms.push(value) } })
+    flip(GRID, new Map(), false, true)
+    expect(transforms.find(Boolean)).toBe('translate(-100px, 200px)')
+  })
+})
