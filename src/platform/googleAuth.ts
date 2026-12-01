@@ -74,8 +74,11 @@ type Lock = <T>(task: () => Promise<T>) => Promise<T>
 const tokenLock: Lock = task => typeof navigator !== 'undefined' && navigator.locks ? navigator.locks.request('mnt.gdrive.token', task) as ReturnType<typeof task> : task()
 
 export type GoogleAuth = DriveAuth & {
-  /** A web flow stores its one-time intent inside the OAuth flow, so it survives the page load. */
-  signIn(intent?: SignInIntent): Promise<void>
+  /**
+   * A web flow stores its one-time intent inside the OAuth flow, so it survives the page load. `account`, when
+   * given, is the only Google account this sign-in may return; picking another one fails without switching.
+   */
+  signIn(intent?: SignInIntent, account?: string): Promise<void>
   signOut(): Promise<void>
   /** The Google account ID this device currently uses, if known. */
   account(): Promise<string | undefined>
@@ -117,17 +120,21 @@ export function createGoogleAuth(identity: Identity, session: SessionArea | unde
   // Renew a minute early so a request never starts with a token about to lapse.
   const fresh = (value: Cached | null) => value && value.expiresAt - 60_000 > now() ? value.token : null
   /** A token only counts while the account it was issued for is still the account this device syncs with. */
-  const usable = async (value: Cached | null) => {
+  const usable = async (value: Cached | null, expect?: string) => {
     if (!value) return null
     if (local) {
       const stored = (await local.get(ACCOUNT_KEY))[ACCOUNT_KEY]
       if (typeof stored !== 'string' || stored !== value.account) throw new DriveAuthError()
     }
+    if (expect && value.account !== expect) throw new DriveAuthError()
     return fresh(value)
   }
-  const launch = async (interactive: boolean) => {
+  const launch = async (interactive: boolean, expect?: string) => {
     if (!clientId) throw new Error('Google Drive sync is not configured in this build')
     const known = local ? (await local.get(ACCOUNT_KEY))[ACCOUNT_KEY] : undefined
+    // Silent renewal only renews a named account: without one Google would pick the browser's default account.
+    if (!interactive && local && typeof known !== 'string') throw new DriveAuthError()
+    if (!interactive && expect && known !== expect) throw new DriveAuthError()
     const flow: Flow = { state: crypto.randomUUID(), nonce: crypto.randomUUID(), account: typeof known === 'string' ? known : undefined }
     const details: FlowDetails = { url: authUrl(clientId, identity.getRedirectURL(), flow, interactive), interactive }
     // Google's silent page may redirect from script; Chromium would otherwise abort it on load. Firefox rejects these keys.
@@ -140,12 +147,13 @@ export function createGoogleAuth(identity: Identity, session: SessionArea | unde
     // that request would read and write the wrong Drive folder. The account switch is deferred to the
     // next interactive commit, so re-picking the known account resumes merging instead of starting over.
     if (!interactive && flow.account && flow.account !== account) throw new DriveAuthError()
+    // A sign-in made for one account (deleting its cloud copy) must not switch this device to another one.
+    if (expect && account !== expect) throw new DriveAuthError()
     const commit = async () => {
       // Re-read under the lock: another tab may have switched accounts since this flow started.
       const stored = local ? (await local.get(ACCOUNT_KEY))[ACCOUNT_KEY] as string | undefined : undefined
-      // A silent renewal is only for the account it started with; if that changed, abort instead of switching back.
-      // Without a stored account (a device that never named one) adopting the grant is the first sign-in.
-      if (local && !interactive && typeof stored === 'string' && stored !== account) throw new DriveAuthError()
+      // A silent renewal is only for the account it started with; if that changed or was signed out, abort.
+      if (local && !interactive && stored !== account) throw new DriveAuthError()
       // A different account has a different Drive folder: what this device last agreed with no longer applies.
       if (local && typeof stored === 'string' && stored !== account) await onAccountChange?.()
       if (local && stored !== account) await local.set({ [ACCOUNT_KEY]: account })
@@ -157,13 +165,13 @@ export function createGoogleAuth(identity: Identity, session: SessionArea | unde
     return value.token
   }
   return {
-    async token() {
-      const current = await usable(await cached())
+    async token(account) {
+      const current = await usable(await cached(), account)
       if (current) return current
-      return lock(async () => await usable(await cached()) ?? launch(false))
+      return lock(async () => await usable(await cached(), account) ?? launch(false, account))
     },
     async invalidate(token) { if ((await cached())?.token === token) await save(null) },
-    async signIn() { await launch(true) },
+    async signIn(_intent, account) { await launch(true, account) },
     // Turning Drive sync off forgets the account too; turning it on again always shows Google's account picker.
     async signOut() { await save(null); await local?.remove(ACCOUNT_KEY) },
     async account() { return local ? (await local.get(ACCOUNT_KEY))[ACCOUNT_KEY] as string | undefined : undefined },
@@ -175,14 +183,14 @@ export function createGoogleAuth(identity: Identity, session: SessionArea | unde
  * Ask for Drive network access, then sign in. The permission request is the first thing this does because browsers
  * only show it during the click; Firefox also asks for the matching data-collection consent.
  */
-export function connectGoogleDrive(auth: Pick<GoogleAuth, 'signIn'>): Promise<boolean> {
+export function connectGoogleDrive(auth: Pick<GoogleAuth, 'signIn'>, account?: string): Promise<boolean> {
   const permissions = extensionApi()?.permissions
   if (!permissions) return Promise.resolve(false)
   const request: Parameters<typeof permissions.request>[0] = { origins: [`${DRIVE_ORIGIN}/*`] }
   if (isFirefoxExtension()) request.data_collection = ['bookmarksInfo', 'authenticationInfo']
   return permissions.request(request).then(async granted => {
     if (!granted) return false
-    try { await auth.signIn() } catch (error) { if (error instanceof DriveAuthError) return false; throw error }
+    try { await auth.signIn(undefined, account) } catch (error) { if (error instanceof DriveAuthError) return false; throw error }
     return true
   })
 }
@@ -229,6 +237,8 @@ export function createWebGoogleAuth({ clientId = GOOGLE_CLIENT_ID, now = () => D
   const history = injectedHistory ?? (typeof window === 'undefined' ? undefined : window.history)
   let memory: Cached | null = null
   let consumed = false
+  /** Why the returned sign-in was rejected; the next Drive call reports it once. */
+  let consumeError: unknown
   const readCached = async (): Promise<Cached | null> => {
     const raw = sessionArea ? (await sessionArea.get(WEB_TOKEN_KEY))[WEB_TOKEN_KEY] as Partial<Cached> | undefined : memory
     return raw && typeof raw.token === 'string' && typeof raw.expiresAt === 'number' && typeof raw.account === 'string' && raw.account
@@ -265,6 +275,8 @@ export function createWebGoogleAuth({ clientId = GOOGLE_CLIENT_ID, now = () => D
     if (!clientId || !token || !Number.isFinite(expiresIn) || expiresIn <= 0) throw new DriveAuthError()
     if (!(params.get('scope') ?? '').split(' ').includes(DRIVE_SCOPE)) throw new DriveScopeError()
     const account = accountOf(params.get('id_token'), clientId, stored.nonce)
+    // A sign-in made for one account (deleting its cloud copy) never switches this device to another one.
+    if (stored.account && account !== stored.account) throw new DriveAuthError()
     const previous = localArea ? (await localArea.get(ACCOUNT_KEY))[ACCOUNT_KEY] : undefined
     // A different account has a different Drive folder: the last agreed state no longer applies.
     if (typeof previous === 'string' && previous !== account) await onAccountChange?.()
@@ -273,32 +285,39 @@ export function createWebGoogleAuth({ clientId = GOOGLE_CLIENT_ID, now = () => D
   }
   return {
     mode: 'redirect' as const,
-    async token() {
+    async token(account) {
+      if (consumeError) { const error = consumeError; consumeError = undefined; throw error }
       await consumeRedirect()
       const value = await readCached()
       if (value) {
         // The token is only valid under the account this page's shared storage now names.
         const stored = localArea ? (await localArea.get(ACCOUNT_KEY))[ACCOUNT_KEY] : undefined
         if (localArea && (typeof stored !== 'string' || stored !== value.account)) throw new DriveAuthError()
+        if (account && value.account !== account) throw new DriveAuthError()
         const current = fresh(value)
         if (current) return current
       }
       throw new DriveAuthError()
     },
     async invalidate(token) { await consumeRedirect().catch(() => undefined); if ((await readCached())?.token === token) await save(null) },
-    async signIn(intent?: SignInIntent) {
+    async signIn(intent?: SignInIntent, account?: string) {
       if (!clientId) throw new Error('Google Drive sync is not configured in this build')
       if (!location) throw new Error('Google sign-in needs a browser page')
       // The CSRF state and nonce must survive the redirect; without session storage the callback cannot be verified.
       if (!sessionArea) throw new Error('Google sign-in needs browser session storage')
       // Writing a fresh flow replaces (and therefore clears) any earlier pending intent.
-      const flow: Flow = { state: crypto.randomUUID(), nonce: crypto.randomUUID(), intent }
+      const flow: Flow = { state: crypto.randomUUID(), nonce: crypto.randomUUID(), intent, ...(account ? { account } : {}) }
       await sessionArea.set({ [WEB_FLOW_KEY]: flow })
       const url = authUrl(clientId, webRedirectUri(location), flow, true)
       if (navigate) navigate(url)
       else location.assign(url)
     },
-    async intent() { return pendingWebIntent(sessionArea, location) },
+    /** The returned flow's intent; reading it also consumes the redirect, so the token never lingers in the address bar. */
+    async intent() {
+      const intent = await pendingWebIntent(sessionArea, location)
+      try { await consumeRedirect() } catch (error) { consumeError = error }
+      return intent
+    },
     async signOut() {
       await save(null)
       await localArea?.remove(ACCOUNT_KEY)

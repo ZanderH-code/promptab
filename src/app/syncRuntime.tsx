@@ -105,6 +105,8 @@ export function createSyncController(store: StoreApi<ProfileStore>, api: Api, lo
   let undoChoiceState: SyncState | null = null
   let undoChoiceAccount: string | undefined
   let undoSnapshot: Undo | null = null
+  /** The Google account a merge-mode undo snapshot was pulled from; undo never pushes it into another one. */
+  let undoAccount: string | undefined
   let undoRevision: number | null = null
   /** `choice` means the snapshot came from a first-run restore, which must be undone locally only. */
   let undoMode: 'choice' | 'merge' = 'merge'
@@ -127,15 +129,13 @@ export function createSyncController(store: StoreApi<ProfileStore>, api: Api, lo
   /** The base or Google account moved under an operation; never write into a folder this device never agreed with. */
   class AgreementChanged extends Error {}
 
-  /** Throw unless this base belongs to the Google account this device is signed in to (rule A). */
-  const assertBaseAccount = async (value: SyncBase | null) => {
-    if (!value?.account) return
-    const account = await api.account?.()
-    if (account && account !== value.account) throw new DriveAuthError()
+  /** Rule A, strictly: this device must be signed in to exactly `expected` now. No account, or no expectation, never matches. */
+  const assertAccount = async (expected: string | undefined) => {
+    if (!expected || (await api.account?.()) !== expected) throw new DriveAuthError()
   }
-  /** The stored base, if any, must still belong to the current account (used before a destructive call). */
-  const assertLocalAccount = async () => {
-    await assertBaseAccount(parseSyncBase((await api.local.get(BASE))[BASE]))
+  /** Throw unless this base belongs to the Google account this device is signed in to. A base from before accounts were recorded has none. */
+  const assertBaseAccount = async (value: SyncBase | null) => {
+    if (value?.account) await assertAccount(value.account)
   }
   const readBase = async () => {
     const value = parseSyncBase((await api.local.get(BASE))[BASE])
@@ -146,11 +146,6 @@ export function createSyncController(store: StoreApi<ProfileStore>, api: Api, lo
   const saveBase = async (state: SyncState, account: string | undefined) => {
     base = stateToBase(state, account)
     await api.local.set({ [BASE]: base })
-  }
-  /** A first-run choice and its undo copy are only valid under the account that produced them. */
-  const assertChoiceAccount = async (expected: string | undefined) => {
-    const account = await api.account?.()
-    if (expected && account && account !== expected) throw new DriveAuthError()
   }
   const needSignIn = async () => {
     set({ needsSignIn: true })
@@ -242,8 +237,8 @@ export function createSyncController(store: StoreApi<ProfileStore>, api: Api, lo
       if (missed) timer.schedule()
     }
   }
-  /** Replace this device's profiles and themes with a merged state, keeping profiles that did not change. */
-  const applyState = async (state: SyncState) => {
+  /** Replace this device's profiles and themes with a merged state from `account`'s cloud, keeping profiles that did not change. */
+  const applyState = async (state: SyncState, account: string | undefined) => {
     const current = profiles()
     const existing = new Map(current.map(profile => [profile.meta.id, profile]))
     const next: ProfileV2[] = []
@@ -259,10 +254,17 @@ export function createSyncController(store: StoreApi<ProfileStore>, api: Api, lo
     const themesChanged = !themesEqual(themes, incomingThemes)
     undoSnapshot = { profiles: structuredClone(current), activeProfileId: active, themes: structuredClone(themes) }
     undoMode = 'merge'
+    undoAccount = account
     if (themesChanged) await applyCollection({ profiles: next, activeProfileId }, incomingThemes)
     else await applyCollection({ profiles: next, activeProfileId })
     undoRevision = store.getState().revision
     set({ canUndo: true })
+  }
+
+  /** Drop everything this tab knew about an account once it signs out or its cloud copy is deleted. */
+  const forget = () => {
+    base = null; choiceState = null; choiceAccount = undefined; undoChoiceState = null; undoChoiceAccount = undefined
+    undoSnapshot = null; undoAccount = undefined; undoRevision = null; undoMode = 'merge'
   }
 
   /** The base and account this device agreed with, re-read so a mid-operation switch can abort the write. */
@@ -317,19 +319,24 @@ export function createSyncController(store: StoreApi<ProfileStore>, api: Api, lo
     }
   }
 
+  /** Erase `account`'s cloud copy, every Drive request bound to that account, then forget this device's agreement. */
+  const removeCloud = async (account: string | undefined) => {
+    await assertAccount(account)
+    await api.cloud.removeAll(account!)
+    await markDriveSuccess()
+    await api.local.set({ [ENABLED]: false })
+    // Only a completed delete may forget what this device last agreed with.
+    await api.local.remove([AUTH_PENDING, BASE])
+    try { await api.cloud.disconnect?.() } catch { /* The token is already unusable; nothing to keep. */ }
+    forget()
+    set({ enabled: false, choice: null, canUndo: false, needsSignIn: false, status: 'deleted' })
+  }
+
   /** Finish a Delete that the OAuth flow this tab returned from requested. */
   const finishDelete = async () => {
     try {
-      await assertLocalAccount()
-      await api.cloud.removeAll()
-      await markDriveSuccess()
-      await api.local.set({ [ENABLED]: false })
-      // Only a completed delete may forget what this device last agreed with.
-      await api.local.remove(BASE)
-      try { await api.cloud.disconnect?.() } catch { /* The token is already unusable; nothing to keep. */ }
-      base = null; choiceState = null; choiceAccount = undefined; undoChoiceState = null; undoChoiceAccount = undefined
-      undoSnapshot = null; undoRevision = null; undoMode = 'merge'
-      set({ enabled: false, choice: null, canUndo: false, needsSignIn: false, status: 'deleted' })
+      // The flow refused any account other than the one Delete was clicked for, so the account it returned is the target.
+      await removeCloud(await api.account?.())
     } catch (error) {
       // Keep the base and report the enabled state that is actually stored.
       const enabled = (await api.local.get(ENABLED))[ENABLED] === true
@@ -394,7 +401,7 @@ export function createSyncController(store: StoreApi<ProfileStore>, api: Api, lo
     // Fetch references this device is missing even when no section changed (for example after storage eviction).
     await verifyAgreement(agreed)
     await syncAssets(merged)
-    if (changed) await applyState(merged)
+    if (changed) await applyState(merged, agreed.account)
     // The account or another tab may have moved while assets transferred; never write across that boundary.
     await verifyAgreement(agreed)
     if (push) await api.cloud.writeState(merged)
@@ -524,19 +531,20 @@ export function createSyncController(store: StoreApi<ProfileStore>, api: Api, lo
       if (settings[ENABLED] !== true || settings[BASE] !== undefined) {
         // Another tab resolved the choice (or signed out) after this one read the copy.
         choiceState = null
+        choiceAccount = undefined
         set(settings[ENABLED] === true ? { choice: null, status: null } : { enabled: false, choice: null, status: 'off' })
         return
       }
       const agreed = await agreement()
       // A choice read under one Google account is never resolved under another.
-      await assertChoiceAccount(choiceAccount)
+      await assertAccount(choiceAccount)
       const state = choiceState
       // A queued edit from another tab must be part of the undo snapshot.
       await store.getState().refresh()
       await verifyAgreement(agreed)
       if (await syncAssets(state)) await markDriveSuccess()
       await verifyAgreement(agreed)
-      await applyState(state)
+      await applyState(state, agreed.account)
       await verifyAgreement(agreed)
       await saveBase(state, agreed.account)
       // Keep the remote copy for undo even after the choice screen is gone.
@@ -559,7 +567,7 @@ export function createSyncController(store: StoreApi<ProfileStore>, api: Api, lo
         return
       }
       const agreed = await agreement()
-      await assertChoiceAccount(choiceAccount)
+      await assertAccount(choiceAccount)
       await store.getState().refresh()
       const remote = await api.cloud.readState()
       await markDriveSuccess()
@@ -575,12 +583,19 @@ export function createSyncController(store: StoreApi<ProfileStore>, api: Api, lo
       undoChoiceState = null
       undoChoiceAccount = undefined
       undoSnapshot = null
+      undoAccount = undefined
       undoRevision = null
       undoMode = 'merge'
       set({ choice: null, canUndo: false, status: 'synced' })
     }),
     undo: () => run(async () => {
-      if (!undoSnapshot || !snapshot.enabled) return
+      if (!undoSnapshot) return
+      // Read what is stored, not this tab's last view: another tab may have signed out or deleted the cloud.
+      if ((await api.local.get(ENABLED))[ENABLED] !== true) {
+        forget()
+        set({ enabled: false, choice: null, canUndo: false, status: 'undoUnavailable' })
+        return
+      }
       // Adopt another tab's commits before deciding whether this snapshot still applies: re-applying it over
       // newer local edits would silently undo work this device never saw.
       await store.getState().refresh()
@@ -590,7 +605,9 @@ export function createSyncController(store: StoreApi<ProfileStore>, api: Api, lo
         return
       }
       const saved = undoSnapshot
+      const pulledFrom = undoAccount
       undoSnapshot = null
+      undoAccount = undefined
       set({ canUndo: false })
       if (undoMode === 'choice') {
         // The first-run restore never agreed with the cloud: undo is local, keeps the cloud intact and
@@ -599,7 +616,7 @@ export function createSyncController(store: StoreApi<ProfileStore>, api: Api, lo
         const expected = undoChoiceAccount
         undoChoiceState = null
         undoChoiceAccount = undefined
-        await assertChoiceAccount(expected)
+        await assertAccount(expected)
         try {
           await applyCollection({ profiles: structuredClone(saved.profiles), activeProfileId: saved.activeProfileId }, structuredClone(saved.themes))
         } catch (error) {
@@ -615,6 +632,8 @@ export function createSyncController(store: StoreApi<ProfileStore>, api: Api, lo
         set({ choice: remote ? statePreview(remote) : null, status: remote ? 'choose' : 'off' })
         return
       }
+      // The snapshot is what this device held before a pull from one account; never push it into another.
+      await assertAccount(pulledFrom)
       // Only undo what this device pulled: profiles other devices added since the snapshot stay untouched.
       const byId = new Map(profiles().map(profile => [profile.meta.id, profile]))
       const agreedAt = base ? Math.max(0,
@@ -649,12 +668,15 @@ export function createSyncController(store: StoreApi<ProfileStore>, api: Api, lo
       await api.local.set({ [ENABLED]: false })
       await api.local.remove([AUTH_PENDING, BASE])
       await api.cloud.disconnect?.()
-      base = null; choiceState = null; choiceAccount = undefined; undoChoiceState = null; undoChoiceAccount = undefined
-      undoSnapshot = null; undoRevision = null; undoMode = 'merge'
+      forget()
       set({ enabled: false, choice: null, canUndo: false, needsSignIn: false, status: 'off' })
     }),
     deleteCloud: async () => {
-      const needsSignIn = !snapshot.enabled || snapshot.needsSignIn
+      // The account this tab showed when the person clicked Delete, read synchronously so a popup can still open.
+      // Only that account's Drive may be erased; another tab switching or signing out meanwhile aborts the delete.
+      const shown = snapshot.enabled ? base?.account ?? choiceAccount : undefined
+      let target = shown
+      const needsSignIn = !shown || snapshot.needsSignIn
       if (needsSignIn) {
         // One sign-in prompt at a time, shared with the Sign in button.
         if (enabling) return
@@ -662,16 +684,19 @@ export function createSyncController(store: StoreApi<ProfileStore>, api: Api, lo
         try {
           if (stopped) return
           set({ status: null, busy: true })
+          // A known account rides inside the sign-in: picking another one fails instead of switching this device.
           if (api.authMode === 'redirect') {
             // The page leaves for Google; the intent travels inside that flow and start() finishes the delete.
-            const connected = await (api.cloud.connect?.('delete') ?? Promise.resolve(true))
+            const connected = await (api.cloud.connect?.('delete', shown) ?? Promise.resolve(true))
             if (!connected && !stopped) set({ status: 'signInFailed' })
             return
           }
           // A popup prompt must start inside this click, before any other await.
-          const connected = await (api.cloud.connect?.('delete') ?? Promise.resolve(true))
+          const connected = await (api.cloud.connect?.('delete', shown) ?? Promise.resolve(true))
           if (stopped) return
           if (!connected) { set({ status: 'signInFailed' }); return }
+          // Signed out before: the account the person just picked is the one they chose to erase.
+          target ??= await api.account?.()
         } catch (error) {
           if (!stopped) await fail(error)
           return
@@ -681,17 +706,13 @@ export function createSyncController(store: StoreApi<ProfileStore>, api: Api, lo
         }
       }
       await run(async () => {
-        // The stored base must still belong to this account before erasing its Drive folder.
-        await assertLocalAccount()
-        await api.cloud.removeAll()
-        await markDriveSuccess()
-        await api.local.set({ [ENABLED]: false })
-        // Only a completed delete may forget what this device last agreed with.
-        await api.local.remove([AUTH_PENDING, BASE])
-        try { await api.cloud.disconnect?.() } catch { /* The token is already unusable; nothing to keep. */ }
-        base = null; choiceState = null; choiceAccount = undefined; undoChoiceState = null; undoChoiceAccount = undefined
-        undoSnapshot = null; undoRevision = null; undoMode = 'merge'
-        set({ enabled: false, choice: null, canUndo: false, needsSignIn: false, status: 'deleted' })
+        if (!needsSignIn && (await api.local.get(ENABLED))[ENABLED] !== true) {
+          // Another tab signed out or deleted the cloud copy since this tab showed the account.
+          forget()
+          set({ enabled: false, choice: null, canUndo: false, status: 'off' })
+          return
+        }
+        await removeCloud(target)
       })
     },
     /** Re-check the cloud now; the UI debounces this after edits. */
@@ -713,7 +734,7 @@ function driveApi(): Api | null {
       session,
       authMode: 'popup',
       account: () => auth.account(),
-      cloud: googleDriveCloud(auth, { connect: () => connectGoogleDrive(auth), disconnect: () => auth.signOut(), events: { document, window } }),
+      cloud: googleDriveCloud(auth, { connect: (_intent, account) => connectGoogleDrive(auth, account), disconnect: () => auth.signOut(), events: { document, window } }),
       themes: createAppThemeLibrary(),
       assets,
     }
@@ -726,7 +747,7 @@ function driveApi(): Api | null {
     authMode: web.mode,
     account: () => web.account(),
     intent: () => web.intent?.() ?? Promise.resolve(undefined),
-    cloud: googleDriveCloud(web, { connect: intent => web.signIn(intent).then(() => true), disconnect: () => web.signOut(), events: { document, window } }),
+    cloud: googleDriveCloud(web, { connect: (intent, account) => web.signIn(intent, account).then(() => true), disconnect: () => web.signOut(), events: { document, window } }),
     themes: createAppThemeLibrary(),
     assets,
   }

@@ -167,6 +167,27 @@ describe('Google token cache', () => {
   it('refuses to start without a client ID', async () => {
     await expect(createGoogleAuth(identity(), undefined, { clientId: '', lock }).signIn()).rejects.toThrow('not configured')
   })
+
+  it('never renews silently without a known account, so Google cannot pick the browser default', async () => {
+    const id = identity(['user-2'])
+    const auth = createGoogleAuth(id, area(), { clientId: 'client', lock, firefox: false, local: area() })
+    await expect(auth.token()).rejects.toBeInstanceOf(DriveAuthError)
+    expect(id.launchWebAuthFlow).not.toHaveBeenCalled()
+  })
+
+  it('binds a token request and a Delete sign-in to the expected account', async () => {
+    const local = area()
+    const onAccountChange = vi.fn(async () => {})
+    const id = identity(['user-1', 'user-2'])
+    const auth = createGoogleAuth(id, area(), { clientId: 'client', lock, firefox: false, local, onAccountChange })
+    await auth.signIn()
+    expect(await auth.token('user-1')).toBe('t1')
+    await expect(auth.token('user-2')).rejects.toBeInstanceOf(DriveAuthError)
+    // The picker returns user-2 for a sign-in that may only return user-1: refuse without switching this device.
+    await expect(auth.signIn('delete', 'user-1')).rejects.toBeInstanceOf(DriveAuthError)
+    expect(local.data['mnt.gdrive.account']).toBe('user-1')
+    expect(onAccountChange).not.toHaveBeenCalled()
+  })
 })
 
 describe('web Google sign-in', () => {
@@ -253,9 +274,9 @@ describe('web Google sign-in', () => {
     const url = new URL(navigate.mock.calls[0][0])
     // No redirect yet: an intent stored by an earlier flow is not reported.
     expect(await auth.intent?.()).toBeUndefined()
-    loc.hash = `#${new URLSearchParams({ state: 'someone-else' })}`
+    loc.hash = `#${new URLSearchParams({ state: 'someone-else', error: 'access_denied' })}`
     expect(await auth.intent?.()).toBeUndefined()
-    loc.hash = `#${new URLSearchParams({ state: url.searchParams.get('state')! })}`
+    loc.hash = `#${new URLSearchParams({ state: url.searchParams.get('state')!, error: 'access_denied' })}`
     expect(await auth.intent?.()).toBe('delete')
     // A new sign-in replaces the flow, so the earlier intent cannot be replayed by an old address bar.
     await auth.signIn('enable')
@@ -294,5 +315,29 @@ describe('web Google sign-in', () => {
     await auth.signOut()
     expect(local.data['mnt.gdrive.account']).toBeUndefined()
     expect(session.data['mnt.gdrive.token']).toBeUndefined()
+  })
+
+  it('refuses a Delete redirect that returns a different account, without switching this device', async () => {
+    const loc = location()
+    const session = area()
+    const local = area()
+    local.data['mnt.gdrive.account'] = 'user-1'
+    session.data['mnt.gdrive.token'] = { token: 'old', expiresAt: 3_600_000, account: 'user-1' }
+    const onAccountChange = vi.fn(async () => {})
+    const navigate = vi.fn()
+    const record = history()
+    const auth = createWebGoogleAuth({ clientId: 'web-client', session, local, location: loc, history: record, navigate, now: () => 0, onAccountChange })
+    await auth.signIn('delete', 'user-1')
+    const url = new URL(navigate.mock.calls[0][0])
+    loc.hash = `#${new URLSearchParams({ access_token: 'new', expires_in: '3600', scope: `openid ${DRIVE_SCOPE}`, state: url.searchParams.get('state')!, id_token: idToken({ sub: 'user-2', nonce: url.searchParams.get('nonce')! }, 'web-client') })}`
+    // Reading the intent consumes the redirect, so the token leaves the address bar at once.
+    expect(await auth.intent?.()).toBe('delete')
+    expect(record.replaceState).toHaveBeenCalled()
+    expect(local.data['mnt.gdrive.account']).toBe('user-1')
+    expect(onAccountChange).not.toHaveBeenCalled()
+    // The rejection is reported to the next Drive call, which therefore never runs as either account.
+    await expect(auth.token('user-1')).rejects.toBeInstanceOf(DriveAuthError)
+    expect(await auth.token('user-1')).toBe('old')
+    await expect(auth.token('user-2')).rejects.toBeInstanceOf(DriveAuthError)
   })
 })

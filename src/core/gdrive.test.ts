@@ -245,8 +245,11 @@ describe('Google Drive cloud', () => {
     drive.add(`promptab-asset-${'d'.repeat(64)}`, new Uint8Array([1]))
     drive.add('promptab-sync.json', '{}')
     drive.add('someone-elses-file', '{}')
-    await googleDriveCloud(auth(), { fetch: drive.fetch }).removeAll()
+    const bound = { token: vi.fn(async (_account?: string) => 'good'), invalidate: vi.fn(async () => {}) }
+    await googleDriveCloud(bound, { fetch: drive.fetch }).removeAll('user-1')
     expect([...drive.files.values()].map(file => file.name)).toEqual(['someone-elses-file'])
+    // Every listing and delete asks for a token issued to the account being erased.
+    expect(bound.token.mock.calls.every(([account]) => account === 'user-1')).toBe(true)
   })
 
   it('renews a rejected token once, then asks the person to sign in', async () => {

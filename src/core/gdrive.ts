@@ -13,8 +13,11 @@ const MIN_TRANSFER_TIMEOUT_MS = 60_000
 const WATCH_COOLDOWN_MS = 30_000
 const LIST_FIELDS = 'files(id,name,mimeType,modifiedTime,createdTime,size),nextPageToken'
 
-/** Supplies a Drive access token; `invalidate` drops one Google rejected so the next call fetches a fresh one. */
-export type DriveAuth = { token(): Promise<string>; invalidate(token: string): Promise<void> }
+/**
+ * Supplies a Drive access token; `invalidate` drops one Google rejected so the next call fetches a fresh one.
+ * With `account`, the token must have been issued for exactly that Google account, or `token` throws.
+ */
+export type DriveAuth = { token(account?: string): Promise<string>; invalidate(token: string): Promise<void> }
 type Fetch = (url: string, init: RequestInit) => Promise<Response>
 type Events = { addEventListener(type: string, fn: () => void): void; removeEventListener(type: string, fn: () => void): void }
 
@@ -34,11 +37,12 @@ export type DriveCloud = {
   uploadAsset(id: string, blob: Blob, replace?: string[]): Promise<void>
   /** `files` are copies from `listAssets`; download tries them without listing the folder again. */
   downloadAsset(id: string, files?: CloudAsset['files']): Promise<Blob | undefined>
-  removeAll(): Promise<void>
+  /** Erase this app's files in `account`'s Drive only; every request is refused under any other account. */
+  removeAll(account: string): Promise<void>
   /** Calls back when the cloud copy may have changed; returns an unsubscribe function. */
   watch?(onChange: () => void): () => void
   /** Sign-in or permission prompt needed before use. Call it straight from the click; false means the person declined. `intent` rides inside the sign-in flow when the page leaves for Google. */
-  connect?(intent?: 'delete' | 'enable'): Promise<boolean>
+  connect?(intent?: 'delete' | 'enable', account?: string): Promise<boolean>
   /** Forget this device's credentials when sync is turned off or the cloud copy is deleted. */
   disconnect?(): Promise<void>
 }
@@ -46,7 +50,8 @@ export type DriveCloud = {
 type Options = {
   fetch?: Fetch
   /** Runs the browser sign-in; must start inside the click that enables sync. */
-  connect?: (intent?: 'delete' | 'enable') => Promise<boolean>
+  /** `account`, when given, is the only Google account the sign-in may return. */
+  connect?: (intent?: 'delete' | 'enable', account?: string) => Promise<boolean>
   disconnect?: () => Promise<void>
   /** Where to listen for "the person came back to this tab" and "the network is back". */
   events?: { document?: Events; window?: Events }
@@ -86,8 +91,8 @@ const timeOf = (file: DriveFile) => {
 export function googleDriveCloud(auth: DriveAuth, options: Options = {}): DriveCloud {
   const fetcher: Fetch = options.fetch ?? ((url, init) => fetch(url, init))
   const now = options.now ?? (() => Date.now())
-  const call = async (url: string, init: RequestInit = {}, retry = true, timeout = TIMEOUT_MS): Promise<Response> => {
-    const token = await auth.token()
+  const call = async (url: string, init: RequestInit = {}, retry = true, timeout = TIMEOUT_MS, account?: string): Promise<Response> => {
+    const token = await auth.token(account)
     const response = await fetcher(url, {
       ...init,
       headers: { ...init.headers as Record<string, string>, Authorization: `Bearer ${token}` },
@@ -95,20 +100,20 @@ export function googleDriveCloud(auth: DriveAuth, options: Options = {}): DriveC
     })
     if (response.status === 401) {
       await auth.invalidate(token)
-      if (retry) return call(url, init, false, timeout)
+      if (retry) return call(url, init, false, timeout, account)
       throw new DriveAuthError()
     }
     if (!response.ok && response.status !== 404) throw new Error(`Google Drive request failed (${response.status})`)
     return response
   }
   /** Every app-folder file this app owns, newest first within each name. */
-  const listFiles = async (): Promise<DriveFile[]> => {
+  const listFiles = async (account?: string): Promise<DriveFile[]> => {
     const files: DriveFile[] = []
     let pageToken = ''
     do {
       const query = new URLSearchParams({ spaces: 'appDataFolder', fields: LIST_FIELDS, pageSize: '1000' })
       if (pageToken) query.set('pageToken', pageToken)
-      const response = await call(`${DRIVE_ORIGIN}/drive/v3/files?${query}`)
+      const response = await call(`${DRIVE_ORIGIN}/drive/v3/files?${query}`, {}, true, TIMEOUT_MS, account)
       if (!response.ok) throw new Error(`Google Drive request failed (${response.status})`)
       const body = await response.json() as { files?: DriveFile[]; nextPageToken?: unknown }
       for (const file of body.files ?? []) if (typeof file?.id === 'string') files.push(file)
@@ -232,10 +237,10 @@ export function googleDriveCloud(auth: DriveAuth, options: Options = {}): DriveC
       }
       return undefined
     },
-    async removeAll() {
-      const files = await listFiles()
+    async removeAll(account: string) {
+      const files = await listFiles(account)
       for (const file of files) {
-        if (file.name === DRIVE_STATE_NAME || file.name?.startsWith('promptab-')) await call(fileUrl(file.id), { method: 'DELETE' })
+        if (file.name === DRIVE_STATE_NAME || file.name?.startsWith('promptab-')) await call(fileUrl(file.id), { method: 'DELETE' }, true, TIMEOUT_MS, account)
       }
     },
     connect: options.connect,

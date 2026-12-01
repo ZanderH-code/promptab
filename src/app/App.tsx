@@ -10,7 +10,7 @@ import type { OnboardingAction } from '../widgets/OnboardingCard'
 import { ProfileWidgets } from '../widgets/ProfileWidgets'
 import type { ContextMenuEvent } from '../widgets/ShortcutGridContent'
 import { appLocalArea, appSessionArea } from '../platform/appStorage'
-import { pendingWebIntent } from '../platform/webFlow'
+import { hasWebRedirect, pendingWebIntent } from '../platform/webFlow'
 import { moveBookmarks } from '../widgets/bookmarkGroups'
 import { Banners, PreviewBanner, SafeModeBanner } from '../features/banners/Banners'
 import { useSafeMode } from './safeMode'
@@ -78,7 +78,8 @@ export default function App() {
       const storage = appLocalArea()
       // A web sign-in that redirected back carries its one-time intent in this tab's OAuth flow, not in a shared flag.
       void Promise.all([storage?.get('mnt.sync.enabled'), pendingWebIntent(appSessionArea(), window.location)]).then(([value, intent]) => {
-        if (alive && (value?.['mnt.sync.enabled'] === true || intent !== undefined)) setSyncMounted(true)
+        // Any returned sign-in mounts the runtime so the token leaves the address bar, even if sync was turned off meanwhile.
+        if (alive && (value?.['mnt.sync.enabled'] === true || intent !== undefined || hasWebRedirect(window.location))) setSyncMounted(true)
       })
     }) })
     return () => { alive = false; cancelAnimationFrame(first); cancelAnimationFrame(second) }
