@@ -146,12 +146,14 @@ export function googleDriveCloud(auth: DriveAuth, options: Options = {}): DriveC
   const cloud: DriveCloud = {
     async readState(): Promise<SyncState | null> {
       const copies = (await listFiles()).filter(file => file.name === DRIVE_STATE_NAME)
+      let sawContent = false
       for (const copy of copies) {
-        const response = await call(`${fileUrl(copy.id)}?alt=media`)
+        const response = await call(`${fileUrl(copy.id)}?alt=media`, {}, true, transferTimeout(sizeOf(copy)))
         if (response.status === 404) continue
         if (Number(response.headers.get('Content-Length')) > MAX_STATE_BYTES) throw new Error('Sync quota exceeded')
         const text = await response.text()
         if (!text.trim()) continue
+        sawContent = true
         if (encoder.encode(text).length > MAX_STATE_BYTES) throw new Error('Sync quota exceeded')
         try {
           const state = parseSyncState(JSON.parse(text))
@@ -159,16 +161,20 @@ export function googleDriveCloud(auth: DriveAuth, options: Options = {}): DriveC
           return stateIsEmpty(state) ? null : state
         } catch { /* An interrupted upload can leave a partial copy; try the next one. */ }
       }
+      // An empty cloud is null, but a non-empty copy that cannot be read must fail loudly: reporting null
+      // would let the caller back up over data it could not understand.
+      if (sawContent) throw new Error('Could not read Google Drive sync data')
       return null
     },
     async writeState(state: SyncState) {
       const body = JSON.stringify(state)
-      if (encoder.encode(body).length > MAX_STATE_BYTES) throw new Error('Sync quota exceeded')
+      const bytes = encoder.encode(body).length
+      if (bytes > MAX_STATE_BYTES) throw new Error('Sync quota exceeded')
       const files = await listFiles()
       const copies = files.filter(file => file.name === DRIVE_STATE_NAME)
       const [newest, ...stale] = copies
       if (newest) {
-        const response = await call(`${fileUrl(newest.id, true)}?uploadType=media`, { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body })
+        const response = await call(`${fileUrl(newest.id, true)}?uploadType=media`, { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body }, true, transferTimeout(bytes))
         if (!response.ok) throw new Error(`Google Drive request failed (${response.status})`)
       } else {
         await createFile(DRIVE_STATE_NAME, 'application/json', body)
@@ -203,8 +209,9 @@ export function googleDriveCloud(auth: DriveAuth, options: Options = {}): DriveC
         stale = copies.map(copy => copy.id)
       }
       // Zero-byte or truncated copies cannot be that asset; replace them rather than trusting the name.
-      for (const fileId of stale) await call(fileUrl(fileId), { method: 'DELETE' })
+      // Upload the valid copy first so a failed upload never leaves the asset without a usable file.
       await createFile(assetName(id), blob.type || 'application/octet-stream', blob)
+      for (const fileId of stale) await call(fileUrl(fileId), { method: 'DELETE' })
     },
     async downloadAsset(id: string, files?: CloudAsset['files']): Promise<Blob | undefined> {
       if (!hashPattern.test(id)) throw new Error('Invalid asset id')

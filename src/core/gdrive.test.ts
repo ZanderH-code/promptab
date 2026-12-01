@@ -198,6 +198,47 @@ describe('Google Drive cloud', () => {
     expect(await googleDriveCloud(auth(), { fetch: drive.fetch }).readState()).toBeNull()
   })
 
+  it('throws instead of reporting an empty cloud when a non-empty copy cannot be read', async () => {
+    for (const body of ['{"kind":', JSON.stringify({ ...(await state()), version: 999 })]) {
+      const drive = fakeDrive()
+      drive.add('promptab-state.json', body)
+      await expect(googleDriveCloud(auth(), { fetch: drive.fetch }).readState()).rejects.toThrow()
+      // Never report "empty": a caller would then back up over the unreadable copy.
+      expect(drive.calls.some(call => call.startsWith('POST') || call.startsWith('PATCH'))).toBe(false)
+    }
+  })
+
+  it('keeps the old asset copies until the replacement upload has succeeded', async () => {
+    const drive = fakeDrive()
+    const body = new Uint8Array([1, 2, 3, 4])
+    const id = Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256', body)), byte => byte.toString(16).padStart(2, '0')).join('')
+    const truncated = drive.add(`promptab-asset-${id}`, new Uint8Array([1]), 'image/png')
+    const passthrough = drive.fetch.getMockImplementation()!
+    drive.fetch.mockImplementation(async (url: string, init: RequestInit) => {
+      if (url.includes('/upload/') && init.method === 'POST') return new Response('', { status: 500 })
+      return passthrough(url, init)
+    })
+    await expect(googleDriveCloud(auth(), { fetch: drive.fetch }).uploadAsset(id, new Blob([body], { type: 'image/png' }))).rejects.toThrow()
+    // The replacement failed, so the old copy must still be there; a later download can remove it by hash check.
+    expect(drive.files.has(truncated)).toBe(true)
+  })
+
+  it('gives a large state read and write the transfer timeout instead of the metadata timeout', async () => {
+    const drive = fakeDrive()
+    const big = await state()
+    big.profiles.main.sections.custom.value = { css: 'x'.repeat(2_000_000), cssEnabled: false, variables: [], values: {} }
+    const cloud = googleDriveCloud(auth(), { fetch: drive.fetch })
+    await cloud.writeState(big)
+    const timeout = vi.spyOn(AbortSignal, 'timeout')
+    try {
+      await cloud.writeState(big)
+      expect(Math.max(...timeout.mock.calls.map(([ms]) => ms as number))).toBeGreaterThan(60_000)
+      timeout.mockClear()
+      await cloud.readState()
+      expect(Math.max(...timeout.mock.calls.map(([ms]) => ms as number))).toBeGreaterThan(60_000)
+    } finally { timeout.mockRestore() }
+  })
+
   it('deletes the state, assets and the old browser-sync file, but nothing else', async () => {
     const drive = fakeDrive()
     drive.add('promptab-state.json', '{}')

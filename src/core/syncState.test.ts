@@ -1,9 +1,9 @@
 import { describe, expect, it } from 'vitest'
 import { defaultProfile } from '../features/settings/sectionDefaults'
 import type { ProfileV2 } from './schema/profile'
-import type { SavedTheme } from './themes/library'
+import { MAX_SAVED_THEMES, type SavedTheme } from './themes/library'
 import {
-  buildLocalState, mergeStates, parseSyncBase, parseSyncState, profileFromSynced, referencedAssetIds,
+  backupState, buildLocalState, mergeStates, parseSyncBase, parseSyncState, profileFromSynced, referencedAssetIds,
   stateDiffersFromLocal, stateFromProfiles, stateIsEmpty, statePreview, stateToBase, themesFromState, valueHash,
 } from './syncState'
 
@@ -206,5 +206,106 @@ describe('sync state document', () => {
     const merged = mergeStates(buildLocalState([moved], [], base, T0 + HOUR), buildLocalState([trimmed], [], base, T0 + 2 * HOUR))
     // Taking the newer coupled pair wins over a per-section mix that would strand the widget in side2.
     expect(profileFromSynced(merged.profiles.main).widgets.find(widget => widget.id === 'date')?.area).toBe('side1')
+  })
+
+  it('picks the layout+widgets pair by pair time, not by an unrelated newer section, and stamps both halves together', async () => {
+    const main = await profile('main')
+    main.layout = { ...main.layout, areas: ['overview', 'bookmarks', 'side1', 'side2'], breakpoints: undefined, columns: undefined, rows: undefined }
+    main.widgets = main.widgets.map(widget => widget.id === 'date' ? { ...widget, area: 'side1' } : widget)
+    // Side A repairs the coupling one way but has the newest section (theme) elsewhere.
+    const localProfile = structuredClone(main)
+    localProfile.theme = withAccent(localProfile, '#111111', T0).theme
+    localProfile.layout = { ...localProfile.layout, areas: ['overview', 'bookmarks', 'side2'] }
+    localProfile.widgets = localProfile.widgets.map(widget => widget.id === 'date' ? { ...widget, area: 'side2' } : widget)
+    // Side B repairs it the other way; its pair is newer even though no other section is.
+    const cloudProfile = structuredClone(main)
+    cloudProfile.layout = { ...cloudProfile.layout, areas: ['overview', 'bookmarks', 'side1'] }
+    const local = stateFromProfiles([localProfile], [], T0)
+    local.profiles.main.sections.theme.at = T0 + 10 * HOUR
+    local.profiles.main.sections.layout.at = T0 + 5 * HOUR
+    local.profiles.main.sections.widgets.at = T0 + HOUR
+    const cloud = stateFromProfiles([cloudProfile], [], T0)
+    cloud.profiles.main.sections.layout.at = T0 + 2 * HOUR
+    cloud.profiles.main.sections.widgets.at = T0 + 6 * HOUR
+    const merged = mergeStates(local, cloud)
+    const sections = merged.profiles.main.sections
+    expect((sections.layout.value as typeof main.layout).areas).toEqual(['overview', 'bookmarks', 'side1'])
+    expect((sections.widgets.value as typeof main.widgets).find(widget => widget.id === 'date')?.area).toBe('side1')
+    // Both halves carry the newest of the four timestamps, so the pair stays intact on the next merge.
+    expect(sections.layout.at).toBe(T0 + 6 * HOUR)
+    expect(sections.widgets.at).toBe(T0 + 6 * HOUR)
+  })
+
+  it('rescues one profile deterministically when both devices deleted a different one', async () => {
+    const first = await profile('first')
+    const second = await profile('second')
+    let cloud = stateFromProfiles([first, second], [], T0)
+    // Device A deleted "first", device B deleted "second"; both agreed on the original copy.
+    let baseA = stateToBase(cloud)
+    let baseB = stateToBase(cloud)
+    let localA: ProfileV2[] = [second]
+    let localB: ProfileV2[] = [first]
+    const rounds: string[][] = []
+    for (let round = 0; round < 4; round++) {
+      const stateA = mergeStates(buildLocalState(localA, [], baseA, T0 + (round * 2 + 1) * HOUR), cloud)
+      cloud = stateA
+      baseA = stateToBase(stateA)
+      localA = Object.values(stateA.profiles).map(profileFromSynced)
+      rounds.push(Object.keys(stateA.profiles).sort())
+      const stateB = mergeStates(buildLocalState(localB, [], baseB, T0 + (round * 2 + 2) * HOUR), cloud)
+      cloud = stateB
+      baseB = stateToBase(stateB)
+      localB = Object.values(stateB.profiles).map(profileFromSynced)
+      rounds.push(Object.keys(stateB.profiles).sort())
+    }
+    // No ping-pong: the last syncs all agree on the same single rescued profile, stamped above its tombstone.
+    expect(rounds.at(-1)).toEqual(rounds.at(-2))
+    expect(rounds.at(-1)).toHaveLength(1)
+    expect(Object.keys(cloud.profiles)).toEqual(rounds.at(-1))
+    expect(cloud.deleted[rounds.at(-1)![0]]).toBeUndefined()
+  })
+
+  it('does not tombstone a local profile or theme when backing up', async () => {
+    const main = await profile('main')
+    const remote = stateFromProfiles([main], [savedTheme('a')], T0)
+    // The remote copy still carries deletions for ids this device has live right now.
+    remote.deleted.main = T0 + HOUR
+    remote.themes.deleted.a = T0 + HOUR
+    const backup = backupState([main], [savedTheme('a')], remote, T0 + 2 * HOUR)
+    expect(backup.profiles.main).toBeDefined()
+    expect(backup.deleted.main).toBeUndefined()
+    expect(backup.themes.items.a).toBeDefined()
+    expect(backup.themes.deleted.a).toBeUndefined()
+  })
+
+  it('caps a merged theme library at the saved-theme limit instead of writing an unreadable state', async () => {
+    const main = await profile('main')
+    const localThemes = Array.from({ length: MAX_SAVED_THEMES }, (_, index) => savedTheme(`local-${index}`, T0 + index))
+    const cloudThemes = Array.from({ length: MAX_SAVED_THEMES }, (_, index) => savedTheme(`cloud-${index}`, T0 + 1000 + index))
+    const local = buildLocalState([main], localThemes, null, T0)
+    const cloud = stateFromProfiles([main], cloudThemes, T0 + 2000)
+    const merged = mergeStates(local, cloud)
+    expect(Object.keys(merged.themes.items)).toHaveLength(MAX_SAVED_THEMES)
+    // The newest survive; the rest become tombstones so every device removes them.
+    expect(Object.keys(merged.themes.items).sort()).toEqual(cloudThemes.map(theme => theme.id).sort())
+    expect(Object.values(merged.themes.deleted)).toHaveLength(MAX_SAVED_THEMES)
+    // A merged state over the limit could not be read back, which would wedge every device.
+    expect(() => parseSyncState(JSON.parse(JSON.stringify(merged)))).not.toThrow()
+  })
+
+  it('does not read Object.prototype members as base entries', async () => {
+    // A profile id may be any non-empty string, including a name inherited from Object.prototype.
+    const value = await profile('constructor')
+    const base = stateToBase(stateFromProfiles([value], [], T0))
+    expect(Object.getPrototypeOf(base.profiles)).toBeNull()
+    expect(Object.getPrototypeOf(base.deleted)).toBeNull()
+    expect(Object.getPrototypeOf(base.themes.items)).toBeNull()
+    expect(Object.getPrototypeOf(base.themes.deleted)).toBeNull()
+    const edited = withAccent(value, '#123456', T0 + HOUR)
+    const local = buildLocalState([edited], [], base, T0 + HOUR)
+    // Inherited members must not leak into a timestamp (which would turn it into NaN).
+    const id = 'constructor'
+    expect(local.profiles[id].sections.theme.at).toBe(T0 + HOUR)
+    expect(parseSyncBase(JSON.parse(JSON.stringify(base)))?.deleted).toEqual({})
   })
 })

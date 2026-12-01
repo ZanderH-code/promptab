@@ -33,21 +33,22 @@ export function SyncSection({ settings, store }: Props) {
           <button type="button" className="sd-button" disabled={status.busy} onClick={() => void confirmThen('backupConfirm', 'backup', () => void syncActions.backup())}>{text('backup')}</button>
         </div>
         <div className="sync-actions">
-          <button type="button" className="sd-button" disabled={status.busy} onClick={() => void syncActions.signOut()}>{text('signOut')}</button>
+          <button type="button" className="sd-button" disabled={disabled} onClick={() => void syncActions.signOut()}>{text('signOut')}</button>
+          <button type="button" className="sd-button" disabled={disabled} onClick={() => void confirmThen('deleteConfirm', 'deleteCloud', () => void syncActions.deleteCloud())}>{text('deleteCloud')}</button>
         </div>
       </>}
       {!choice && status.enabled && <>
         <p>{text('on')}</p>
-        {status.needsSignIn && <p role="note">{text('reauth')} <button type="button" className="sd-button" disabled={status.busy} onClick={() => void syncActions.signIn()}>{text('signIn')}</button></p>}
+        {status.needsSignIn && <p role="note">{text('reauth')} <button type="button" className="sd-button" disabled={disabled} onClick={() => void syncActions.signIn()}>{text('signIn')}</button></p>}
         <div className="sync-actions">
-          <button type="button" className="sd-button" disabled={status.busy} onClick={() => void syncActions.signOut()}>{text('signOut')}</button>
-          <button type="button" className="sd-button" disabled={status.busy} onClick={() => void confirmThen('deleteConfirm', 'deleteCloud', () => void syncActions.deleteCloud())}>{text('deleteCloud')}</button>
+          <button type="button" className="sd-button" disabled={disabled} onClick={() => void syncActions.signOut()}>{text('signOut')}</button>
+          <button type="button" className="sd-button" disabled={disabled} onClick={() => void confirmThen('deleteConfirm', 'deleteCloud', () => void syncActions.deleteCloud())}>{text('deleteCloud')}</button>
         </div>
       </>}
       {!choice && !status.enabled && status.available && <div className="sync-actions">
         <button type="button" className="sd-button" data-primary disabled={disabled} onClick={() => void syncActions.signIn()}>{text('signIn')}</button>
-        {/* Deleting the Drive copy must stay possible when sync is off or sign-in is broken. */}
-        <button type="button" className="sd-button" disabled={status.busy} onClick={() => void confirmThen('deleteConfirm', 'deleteCloud', () => void syncActions.deleteCloud())}>{text('deleteCloud')}</button>
+        {/* Signed out, this signs in first, then deletes; the click itself starts the Google prompt. */}
+        <button type="button" className="sd-button" disabled={disabled} onClick={() => void confirmThen('deleteConfirm', 'deleteCloud', () => void syncActions.deleteCloud())}>{text('deleteCloud')}</button>
       </div>}
       {dialog}
     </section>

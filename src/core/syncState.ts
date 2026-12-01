@@ -1,5 +1,5 @@
 import { parseProfileV2, type ProfileV2 } from './schema/profile'
-import { parseSavedThemes, type SavedTheme } from './themes/library'
+import { MAX_SAVED_THEMES, parseSavedThemes, type SavedTheme } from './themes/library'
 
 /**
  * The whole synced state as one document: every profile split into independent sections, each with a
@@ -155,10 +155,11 @@ export function backupState(profiles: ProfileV2[], themes: SavedTheme[], remote:
     }
   }
   for (const id of Object.keys(remote?.profiles ?? {})) if (!localIds.has(id)) state.deleted[id] = floor
-  for (const [id, at] of Object.entries(remote?.deleted ?? {})) if (!state.deleted[id] || state.deleted[id] < at) state.deleted[id] = at
+  // A live local profile must not inherit a remote tombstone for the same id.
+  for (const [id, at] of Object.entries(remote?.deleted ?? {})) if (!localIds.has(id) && (!state.deleted[id] || state.deleted[id] < at)) state.deleted[id] = at
   const themeIds = new Set(themes.map(theme => theme.id))
   for (const id of Object.keys(remote?.themes.items ?? {})) if (!themeIds.has(id)) state.themes.deleted[id] = floor
-  for (const [id, at] of Object.entries(remote?.themes.deleted ?? {})) if (!state.themes.deleted[id] || state.themes.deleted[id] < at) state.themes.deleted[id] = at
+  for (const [id, at] of Object.entries(remote?.themes.deleted ?? {})) if (!themeIds.has(id) && (!state.themes.deleted[id] || state.themes.deleted[id] < at)) state.themes.deleted[id] = at
   return state
 }
 
@@ -186,9 +187,10 @@ export function buildLocalState(profiles: ProfileV2[], themes: SavedTheme[], bas
   }
   for (const profile of profiles) {
     const id = profile.meta.id
-    const agreed = base?.profiles[id]
+    // Object.hasOwn keeps ids such as "constructor" from reading an inherited member as a base entry.
+    const agreed = base && Object.hasOwn(base.profiles, id) ? base.profiles[id] : undefined
     const edit = profileTime(profile)
-    const resurrected = base?.deleted[id]
+    const resurrected = base && Object.hasOwn(base.deleted, id) ? base.deleted[id] : undefined
     state.profiles[id] = {
       sections: Object.fromEntries(SECTION_KEYS.map(section => {
         const value = structuredClone(sectionValue(profile, section))
@@ -201,9 +203,10 @@ export function buildLocalState(profiles: ProfileV2[], themes: SavedTheme[], bas
   }
   const themeIds = new Set(themes.map(theme => theme.id))
   for (const theme of themes) {
-    const known = base?.themes.items[theme.id]
+    const known = base && Object.hasOwn(base.themes.items, theme.id) ? base.themes.items[theme.id] : undefined
+    const tombstone = base && Object.hasOwn(base.themes.deleted, theme.id) ? base.themes.deleted[theme.id] : undefined
     const unchanged = known && known.hash === valueHash(theme)
-    const at = unchanged ? known.at : Math.max(now, (known?.at ?? 0) + 1, (base?.themes.deleted[theme.id] ?? 0) + 1)
+    const at = unchanged ? known.at : Math.max(now, (known?.at ?? 0) + 1, (tombstone ?? 0) + 1)
     state.themes.items[theme.id] = { at, value: structuredClone(theme) }
   }
   for (const [id, at] of Object.entries(base?.themes.deleted ?? {})) if (!themeIds.has(id)) state.themes.deleted[id] = at
@@ -216,17 +219,15 @@ export function buildLocalState(profiles: ProfileV2[], themes: SavedTheme[], bas
 }
 
 export function stateToBase(state: SyncState): SyncBase {
-  return {
-    version: SYNC_STATE_VERSION,
-    profiles: Object.fromEntries(Object.entries(state.profiles).map(([id, profile]) => [id,
-      Object.fromEntries(SECTION_KEYS.map(section => [section, { at: profile.sections[section].at, hash: valueHash(profile.sections[section].value) }])) as Record<SyncSection, { at: number; hash: string }>,
-    ])),
-    deleted: { ...state.deleted },
-    themes: {
-      items: Object.fromEntries(Object.entries(state.themes.items).map(([id, item]) => [id, { at: item.at, hash: valueHash(item.value) }])),
-      deleted: { ...state.themes.deleted },
-    },
+  const base: SyncBase = { version: SYNC_STATE_VERSION, profiles: emptyRecord(), deleted: emptyRecord(), themes: { items: emptyRecord(), deleted: emptyRecord() } }
+  // Every id-keyed record is null-prototype: profile and theme ids are arbitrary strings.
+  for (const [id, profile] of Object.entries(state.profiles)) {
+    base.profiles[id] = Object.fromEntries(SECTION_KEYS.map(section => [section, { at: profile.sections[section].at, hash: valueHash(profile.sections[section].value) }])) as Record<SyncSection, { at: number; hash: string }>
   }
+  for (const [id, at] of Object.entries(state.deleted)) base.deleted[id] = at
+  for (const [id, item] of Object.entries(state.themes.items)) base.themes.items[id] = { at: item.at, hash: valueHash(item.value) }
+  for (const [id, at] of Object.entries(state.themes.deleted)) base.themes.deleted[id] = at
+  return base
 }
 
 export function parseSyncBase(value: unknown): SyncBase | null {
@@ -243,14 +244,18 @@ export function parseSyncBase(value: unknown): SyncBase | null {
     }
     base.profiles[id] = sections
   }
-  for (const at of Object.values(value.deleted)) if (!isTime(at)) return null
-  base.deleted = { ...(value.deleted as Record<string, number>) }
+  for (const [id, at] of Object.entries(value.deleted)) {
+    if (!isTime(at)) return null
+    base.deleted[id] = at
+  }
   for (const [id, item] of Object.entries(value.themes.items)) {
     if (!isRecord(item) || !isTime(item.at) || typeof item.hash !== 'string') return null
     base.themes.items[id] = { at: item.at, hash: item.hash }
   }
-  for (const at of Object.values(value.themes.deleted)) if (!isTime(at)) return null
-  base.themes.deleted = { ...(value.themes.deleted as Record<string, number>) }
+  for (const [id, at] of Object.entries(value.themes.deleted)) {
+    if (!isTime(at)) return null
+    base.themes.deleted[id] = at
+  }
   return base
 }
 
@@ -305,9 +310,16 @@ function mergeProfile(local: SyncedProfile, cloud: SyncedProfile): SyncedProfile
   const merged = mergeSections(local, cloud)
   try { profileFromSections(merged.sections); return merged } catch { /* Fall through to a coupled pair. */ }
   // layout.areas and widget.area must agree. If independent edits broke that, keep the newer pair whole.
-  const newer = Math.max(...sectionTimes(local)) >= Math.max(...sectionTimes(cloud)) ? local : cloud
+  const pairTime = (profile: SyncedProfile) => Math.max(profile.sections.layout.at, profile.sections.widgets.at)
+  const newer = pairTime(local) >= pairTime(cloud) ? local : cloud
+  // Stamp both halves with the newest of the four, so a later merge cannot split the pair again.
+  const at = Math.max(local.sections.layout.at, local.sections.widgets.at, cloud.sections.layout.at, cloud.sections.widgets.at)
   const paired: SyncedProfile = {
-    sections: { ...merged.sections, layout: newer.sections.layout, widgets: newer.sections.widgets },
+    sections: {
+      ...merged.sections,
+      layout: { at, value: newer.sections.layout.value },
+      widgets: { at, value: newer.sections.widgets.value },
+    },
   }
   try { profileFromSections(paired.sections); return paired } catch { return newer }
 }
@@ -351,12 +363,22 @@ export function mergeStates(local: SyncState, cloud: SyncState): SyncState {
       delete deleted[id]
     }
   }
-  // Never hand the app an empty collection: keep the most recently touched profile and its tombstone out.
+  // Never hand the app an empty collection: keep one profile and its tombstone out.
   if (!Object.keys(profiles).length) {
     const candidates = [...Object.entries(local.profiles), ...Object.entries(cloud.profiles)]
-    const [id, profile] = candidates.reduce((best, item) => maxProfileTime(item[1]) > maxProfileTime(best[1]) ? item : best)
-    profiles[id] = profile
-    delete deleted[id]
+    if (candidates.length) {
+      // Break ties by id so every device rescues the same profile instead of ping-ponging between two.
+      const [id, profile] = candidates.reduce((best, item) => {
+        const difference = maxProfileTime(item[1]) - maxProfileTime(best[1])
+        return difference > 0 || (difference === 0 && item[0] < best[0]) ? item : best
+      })
+      // Stamp the rescue above its tombstone; otherwise the next merge would delete it again.
+      const at = Math.max(maxProfileTime(profile), (Object.hasOwn(deleted, id) ? deleted[id] : 0) + 1)
+      profiles[id] = {
+        sections: Object.fromEntries(SECTION_KEYS.map(section => [section, { at, value: profile.sections[section].value }])) as Record<SyncSection, SectionEntry>,
+      }
+      delete deleted[id]
+    }
   }
   const themes = mergeThemes(local.themes, cloud.themes)
   const merged: SyncState = {
@@ -385,6 +407,12 @@ function mergeThemes(local: SyncedThemes, cloud: SyncedThemes): SyncedThemes {
       items[id] = entry
       delete deleted[id]
     }
+  }
+  // Two full libraries must not merge into one the app cannot read back; keep the newest and tombstone the rest.
+  const over = Object.entries(items).sort((left, right) => right[1].at - left[1].at || left[0].localeCompare(right[0])).slice(MAX_SAVED_THEMES)
+  for (const [id, entry] of over) {
+    deleted[id] = Math.max(deleted[id] ?? 0, entry.at)
+    delete items[id]
   }
   return { items, deleted }
 }
@@ -450,4 +478,17 @@ export function referencedAssetIds(state: SyncState): string[] {
   for (const profile of Object.values(state.profiles)) for (const section of SECTION_KEYS) visit(profile.sections[section].value)
   for (const item of Object.values(state.themes.items)) visit(item.value)
   return [...ids]
+}
+
+/** Asset ids used as `background.video.asset`, which need the (larger) wallpaper-video limit even without a video MIME type. */
+export function videoAssetIds(state: SyncState): Set<string> {
+  const ids = new Set<string>()
+  for (const profile of Object.values(state.profiles)) {
+    const background = profile.sections.background.value
+    if (!background || typeof background !== 'object') continue
+    const asset = (background as { video?: { asset?: unknown } }).video?.asset
+    const match = typeof asset === 'string' ? /^mnt-asset:([a-f0-9]{64})$/.exec(asset) : null
+    if (match) ids.add(match[1])
+  }
+  return ids
 }
