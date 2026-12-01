@@ -72,17 +72,21 @@ function startPlacing(state: EditState, grid: GridId, item: SiteId, via: Placing
   return [{ ...state, gesture: { phase: 'placing', grid, carry, via, cursor: Math.max(cursor, 0) } }, [announce({ key: 'pickedUp', item })]]
 }
 
-/** Left and right walk the visual order; up and down jump to the nearest target in the next row. */
-function moveCursor(list: ReturnType<typeof placeables>, cursor: number, key: Key): number {
+/**
+ * Left and right walk the visual order; up and down jump to the nearest target in the next row. Anchors
+ * closer than half the shortest tile share a row: a scaled page measures one row a subpixel apart.
+ */
+function moveCursor(list: ReturnType<typeof placeables>, cursor: number, key: Key, layout: Layout): number {
   if (key === 'ArrowLeft') return Math.max(cursor - 1, 0)
   if (key === 'ArrowRight') return Math.min(cursor + 1, list.length - 1)
+  const heights = [...layout.cells, ...layout.folders].map(({ rect }) => rect.bottom - rect.top)
+  const row = heights.length ? Math.min(...heights) / 2 : 1
   const here = list[cursor].anchor, up = key === 'ArrowUp'
-  let best = cursor, bestDy = Infinity, bestDx = Infinity
-  list.forEach(({ anchor }, index) => {
-    const dy = up ? here.y - anchor.y : anchor.y - here.y, dx = Math.abs(anchor.x - here.x)
-    if (dy > 0 && (dy < bestDy || (dy === bestDy && dx < bestDx))) { best = index; bestDy = dy; bestDx = dx }
-  })
-  return best
+  const below = list.map(({ anchor }, index) => ({ index, dy: up ? here.y - anchor.y : anchor.y - here.y, dx: Math.abs(anchor.x - here.x) }))
+    .filter(candidate => candidate.dy > row)
+  if (!below.length) return cursor
+  const next = Math.min(...below.map(candidate => candidate.dy))
+  return below.filter(candidate => candidate.dy - next <= row).reduce((best, candidate) => candidate.dx < best.dx ? candidate : best).index
 }
 
 /** `placing` with its cursor inside `list`, which `step` has already made sure is not empty. */
@@ -95,7 +99,7 @@ function stepPlacing(state: EditState, placing: Placing, event: GestureEvent, la
     case 'Escape': return [{ ...state, gesture: IDLE }, [CANCELLED]]
     case 'Space': case 'Enter': case 'Tab': return drop(state, placing.carry, list[placing.cursor].target, null)
     default: {
-      const cursor = moveCursor(list, placing.cursor, event.key)
+      const cursor = moveCursor(list, placing.cursor, event.key, layout)
       if (cursor === placing.cursor) return stay
       return [{ ...state, gesture: { ...placing, cursor } }, [announce({ key: 'over', target: list[cursor].target })]]
     }
