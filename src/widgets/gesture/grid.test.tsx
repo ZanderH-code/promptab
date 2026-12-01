@@ -1,0 +1,146 @@
+// @vitest-environment jsdom
+import '@testing-library/jest-dom/vitest'
+import { act, cleanup, fireEvent, render, waitFor, within } from '@testing-library/react'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { translate } from '../../i18n'
+import type { Shortcut } from '../../core/model'
+import type { GridId, SiteId } from '../../core/gesture/types'
+import { ShortcutGrid, type Group, type ShortcutGridProps } from '../ShortcutGrid'
+import { gestureStore, loadEngine } from './store'
+
+const shortcut = (id: string): Shortcut => ({ id, name: id, url: `https://example.com/${id}`, icon: id[0], color: '#123456' } as Shortcut)
+const desk = (...ids: string[]): Group[] => [{ id: 'desk', name: 'Desk', collapsed: false, items: ids.map(shortcut) }]
+const props = (groups: Group[], extra: Partial<ShortcutGridProps> = {}): ShortcutGridProps => ({
+  groups, shortcuts: groups.flatMap(group => group.items) as Shortcut[], editing: false, t: (key, params) => translate('en', key, params), language: 'en',
+  style: 'tile', source: 'all', showGroupTitles: true, maxColumns: 6, showAdd: false, iconColor: 'per-site', openInNewTab: true, liftOnHover: false,
+  onGroups: vi.fn(), onEdit: vi.fn(), onRemove: vi.fn(), onMove: vi.fn(), onAdd: vi.fn(), onContextMenu: vi.fn(), onCloseMenu: vi.fn(), onGroupContextMenu: vi.fn(), onboarding: false, onOnboardingAction: vi.fn(),
+  ...extra,
+})
+
+const phase = () => gestureStore.getState().edit.gesture.phase
+const order = (scope: HTMLElement) => [...scope.querySelectorAll<HTMLElement>('[data-sortable-id]')].map(node => node.dataset.sortableId)
+/** A key no gesture should be holding on to still reaches the page. */
+const reachesPage = (key: string) => fireEvent.keyDown(document.body, { key })
+const key = (name: string) => fireEvent.keyDown(document.activeElement ?? document.body, { key: name })
+
+/** Space on a website's link: the keyboard pick-up, the one gesture jsdom can drive end to end. */
+async function pickUp(scope: HTMLElement, name: string) {
+  const link = within(scope).getByRole('link', { name })
+  link.focus()
+  fireEvent.keyDown(link, { key: ' ' })
+  await waitFor(() => expect(phase()).toBe('placing'))
+}
+
+beforeEach(async () => {
+  // jsdom has no CSS namespace; the engine escapes website ids to find their links.
+  vi.stubGlobal('CSS', { escape: (value: string) => value })
+  await loadEngine()
+})
+afterEach(() => {
+  cleanup()
+  act(() => gestureStore.setState({ edit: { gesture: { phase: 'idle' }, selection: new Set() }, view: null, folder: null, parked: null }))
+  vi.unstubAllGlobals()
+})
+
+describe('a grid leaving mid-gesture', () => {
+  it('a website deleted while carried ends the gesture and frees the keyboard', async () => {
+    const view = render(<ShortcutGrid {...props(desk('A', 'B', 'C'))} />)
+    await pickUp(view.container, 'A')
+    view.rerender(<ShortcutGrid {...props(desk('B', 'C'))} />)
+    expect(phase()).toBe('idle')
+    expect(reachesPage('ArrowRight')).toBe(true)
+  })
+
+  it('unmounting the grid ends its gesture and frees the keyboard', async () => {
+    const view = render(<ShortcutGrid {...props(desk('A', 'B', 'C'))} />)
+    await pickUp(view.container, 'A')
+    view.unmount()
+    expect(phase()).toBe('idle')
+    expect(gestureStore.getState().view).toBeNull()
+    expect(reachesPage('ArrowRight')).toBe(true)
+  })
+
+  it('switching the grid to edit mode ends its gesture', async () => {
+    const view = render(<ShortcutGrid {...props(desk('A', 'B', 'C'))} />)
+    await pickUp(view.container, 'A')
+    view.rerender(<ShortcutGrid {...props(desk('A', 'B', 'C'), { editing: true })} />)
+    expect(phase()).toBe('idle')
+  })
+
+  it('Space does not pick a website up once focus has left it', async () => {
+    const view = render(<ShortcutGrid {...props(desk('A', 'B', 'C'))} />)
+    const link = within(view.container).getByRole('link', { name: 'A' })
+    link.focus()
+    fireEvent.keyDown(link, { key: ' ' })
+    within(view.container).getByRole('link', { name: 'B' }).focus()
+    await act(() => new Promise(resolve => setTimeout(resolve, 0)))
+    expect(phase()).toBe('idle')
+  })
+})
+
+describe('edits made faster than they save', () => {
+  /** onGroups as the app runs it: queued, applied later in order. */
+  function queued() {
+    const updates: ((groups: Group[]) => Group[])[] = []
+    return { onGroups: vi.fn((update: (groups: Group[]) => Group[]) => { updates.push(update) }), flush: (groups: Group[]) => updates.splice(0).reduce((current, update) => update(current), groups) }
+  }
+
+  it('a second edit builds on the first before it has saved', async () => {
+    const save = queued(), groups = desk('A', 'B', 'C', 'D')
+    const view = render(<ShortcutGrid {...props(groups, { onGroups: save.onGroups })} />)
+    await pickUp(view.container, 'A')
+    key('ArrowRight'); key(' ')
+    expect(order(view.container)).toEqual(['B', 'A', 'C', 'D'])
+    // Back where it started: against the saved groups this changes nothing, against what is shown it does.
+    await pickUp(view.container, 'A')
+    key('ArrowLeft'); key(' ')
+    expect(save.onGroups).toHaveBeenCalledTimes(2)
+    expect(order(view.container)).toEqual(['A', 'B', 'C', 'D'])
+    expect(save.flush(groups)[0].items.map(item => item.id)).toEqual(['A', 'B', 'C', 'D'])
+  })
+
+  it('an unsaved edit stays shown over a change from another tab, and gives way once saved', async () => {
+    const save = queued(), groups = desk('A', 'B', 'C', 'D')
+    const view = render(<ShortcutGrid {...props(groups, { onGroups: save.onGroups })} />)
+    await pickUp(view.container, 'A')
+    key('ArrowRight'); key(' ')
+    const synced = desk('A', 'B', 'C', 'D', 'E')
+    view.rerender(<ShortcutGrid {...props(synced, { onGroups: save.onGroups })} />)
+    expect(order(view.container)).toEqual(['B', 'A', 'C', 'D', 'E'])
+    const saved = save.flush(synced)
+    view.rerender(<ShortcutGrid {...props(saved, { onGroups: save.onGroups })} />)
+    expect(order(view.container)).toEqual(['B', 'A', 'C', 'D', 'E'])
+    expect(gestureStore.getState().pending).toHaveLength(0)
+  })
+})
+
+describe('two website grids on one page', () => {
+  const folders = (): Group[] => [...desk('Alpha'), { id: 'fold', name: 'Fold', collapsed: false, items: [shortcut('Beta'), shortcut('Gamma')] }]
+  function twoGrids() {
+    const first = props(folders()), second = props(folders())
+    const view = render(<><section data-testid="first"><ShortcutGrid {...first} /></section><section data-testid="second"><ShortcutGrid {...second} /></section></>)
+    return { first, second, one: view.getByTestId('first'), two: view.getByTestId('second') }
+  }
+
+  it('a drag out of one grid\'s folder leaves the other grid\'s folder alone', async () => {
+    const { one } = twoGrids()
+    fireEvent.click(await within(one).findByRole('button', { name: /Open folder Fold/ }))
+    const grid = gestureStore.getState().folder!.grid as GridId
+    const { dispatch } = await loadEngine()
+    // The open dialog on the left; the pointer lifts Beta in it and leaves it to the right.
+    const rect = (left: number) => ({ left, top: 0, right: left + 100, bottom: 100 })
+    act(() => gestureStore.setState({ layout: { cells: [{ site: 'Beta' as SiteId, group: 'fold' as never, rect: rect(0), icon: rect(0) }], folders: [], headers: [], targets: [], dialog: { group: 'fold' as never, rect: rect(0) } } }))
+    act(() => { dispatch({ type: 'press', grid, item: 'Beta' as SiteId, input: 'mouse', point: { x: 50, y: 50 } }); dispatch({ type: 'move', point: { x: 400, y: 50 } }) })
+    expect(phase()).toBe('dragging')
+    expect(document.querySelectorAll('.mnt-folder-dialog')).toHaveLength(1)
+  })
+
+  it('a right-click opens the menu from the grid clicked, focus returning to its own link', async () => {
+    const { first, second, two } = twoGrids()
+    const link = within(two).getByRole('link', { name: 'Alpha' })
+    fireEvent.contextMenu(link)
+    await waitFor(() => expect(second.onContextMenu).toHaveBeenCalled())
+    expect(first.onContextMenu).not.toHaveBeenCalled()
+    expect(vi.mocked(second.onContextMenu).mock.calls[0][0].focusTarget).toBe(link)
+  })
+})

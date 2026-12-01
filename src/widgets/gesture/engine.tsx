@@ -1,0 +1,417 @@
+import { useLayoutEffect, useRef, type ReactNode } from 'react'
+import { createPortal } from 'react-dom'
+import { applyEdit } from '../../core/gesture/applyEdit'
+import { placeables, placeableTargets } from '../../core/gesture/resolveTarget'
+import { DWELL_MS, LONG_PRESS_MS, step } from '../../core/gesture/step'
+import type { Announcement, Gesture, GestureEvent, GridId, Group, GroupId, Key, Layout, Point, PointerInput, Rect, SiteId, Slot, Target } from '../../core/gesture/types'
+import { bindingOf, bindings, gestureStore, LIVE_ID, strings, useGesture, type GestureState, type GridBinding, type PendingEdit, type View } from './store'
+
+/**
+ * The gesture engine: runs the pure machine, turns pointer and keyboard input into its events, runs its
+ * effects through the grid's callbacks, and draws the drag. Loaded on first contact with a grid.
+ */
+
+/** The pressed tile's size and where in it the pointer grabbed: the floating copy keeps both. */
+const lift = { width: 0, height: 0, grab: { x: 0, y: 0 } }
+/** Where the floating copy was when a drag ended: the grid slides the dropped tile in from there. */
+const dropped: { id: string; rect: DOMRect | null } = { id: '', rect: null }
+const LIFT = 1.06
+const KEYS: Record<string, Key> = { ' ': 'Space', Enter: 'Enter', Tab: 'Tab', Escape: 'Escape', ArrowUp: 'ArrowUp', ArrowDown: 'ArrowDown', ArrowLeft: 'ArrowLeft', ArrowRight: 'ArrowRight' }
+const phase = () => gestureStore.getState().edit.gesture.phase
+
+function message(binding: GridBinding, announcement: Announcement, layout: Layout, gesture: Gesture): string {
+  const copy = strings[binding.language]
+  const name = (id: SiteId) => binding.shortcut(id)?.name ?? id
+  const over = (target: Target | undefined): string => {
+    if (target?.kind === 'into') return copy.overFolder(binding.groupName(target.group))
+    if (target?.kind !== 'slot') return ''
+    const carry: readonly SiteId[] = 'carry' in gesture ? gesture.carry : []
+    const cells = layout.cells.filter(cell => cell.group === target.slot.group && !carry.includes(cell.site))
+    const index = cells.findIndex(cell => cell.site === target.slot.before)
+    return copy.overPosition((index < 0 ? cells.length : index) + 1)
+  }
+  switch (announcement.key) {
+    // A keyboard pick-up says where the website is, as each arrow press will.
+    case 'pickedUp': {
+      const picked = copy.pickedUp(name(announcement.item))
+      return gesture.phase === 'placing' ? `${picked} ${over(placeableTargets(layout, gesture.carry)[gesture.cursor])}` : picked
+    }
+    case 'over': return over(announcement.target)
+    case 'dropped': return copy.dropped(name(announcement.item))
+    case 'cancelled': return copy.cancelled
+  }
+}
+
+const sameSlot = (a: Slot | null, b: Slot | null) => a === b || (!!a && !!b && a.group === b.group && a.before === b.before)
+
+/** The placeholder stays in its last slot while the pointer rests on a folder, a merge or the empty page. */
+function viewOf(gesture: Gesture, layout: Layout, previous: View | null): View | null {
+  let next: View
+  if (gesture.phase === 'held') next = { grid: gesture.grid, carry: [gesture.item], mode: 'held', slot: null, merge: null, into: null }
+  else if (gesture.phase === 'dragging') {
+    const { target } = gesture
+    const slot = target.kind === 'slot' ? target.slot : previous?.mode === 'drag' ? previous.slot : null
+    next = { grid: gesture.grid, carry: gesture.carry, mode: 'drag', slot, merge: target.kind === 'merge' ? target.onto : null, into: target.kind === 'into' ? target.group : null }
+  } else if (gesture.phase === 'placing') {
+    const target = placeableTargets(layout, gesture.carry)[gesture.cursor]
+    next = { grid: gesture.grid, carry: gesture.carry, mode: 'placing', slot: target?.kind === 'slot' ? target.slot : null, merge: null, into: target?.kind === 'into' ? target.group : null }
+  } else return null
+  const same = previous && previous.grid === next.grid && previous.mode === next.mode && previous.carry.join() === next.carry.join()
+    && sameSlot(previous.slot, next.slot) && previous.merge === next.merge && previous.into === next.into
+  return same ? previous : next
+}
+
+/** The grid's open folder dialog; a parked one is only kept mounted for the touch that left it. */
+const dialogOf = (grid: GridId | undefined) => grid ? document.querySelector<HTMLElement>(`.mnt-folder-dialog[data-grid="${CSS.escape(grid)}"]:not([data-parked])`) : null
+/** The grid's own tiles: two grids on a page can show the same websites. */
+const scopesOf = (grid: GridId | undefined) => [bindingOf(grid)?.root.current, dialogOf(grid)].filter(scope => !!scope)
+const linkOf = (grid: GridId | undefined, id: string, settledOnly = false) => {
+  for (const scope of scopesOf(grid)) {
+    const link = scope.querySelector<HTMLElement>(`[data-sortable-id="${CSS.escape(id)}"]${settledOnly ? ':not([data-dragging])' : ''} a`)
+    if (link) return link
+  }
+}
+const gridOf = (gesture: Gesture) => gesture.phase === 'idle' ? undefined : gesture.grid
+
+/** What a grid draws: its saved groups with the edits not yet saved applied in order. */
+export const shown = (groups: Group[], pending: readonly PendingEdit[]) => pending.reduce((current, { edit }) => applyEdit(current, edit), groups)
+
+/** Steps the machine, then runs its effects through the grid that owns the gesture. */
+export function dispatch(event: GestureEvent, now = performance.now()) {
+  const before = gestureStore.getState()
+  const [edit, effects] = step(before.edit, event, before.layout, now)
+  const grid = gridOf(before.edit.gesture) ?? gridOf(edit.gesture) ?? ('grid' in event ? event.grid : event.type === 'key' ? event.focus?.grid : undefined)
+  const binding = bindingOf(grid)
+  const patch: Partial<GestureState> = { edit, view: viewOf(edit.gesture, before.layout, before.view) }
+  if (edit.gesture.phase === 'idle') patch.parked = null
+  for (const effect of effects) {
+    const shortcut = 'item' in effect ? binding?.shortcut(effect.item) : undefined
+    switch (effect.kind) {
+      case 'commit': {
+        if (!binding) break
+        // The edit was made on what the grid shows, which may hold edits still saving. One that changes
+        // nothing there (a drop back in place) leaves no empty undo step.
+        const base = shown(binding.groups, before.pending)
+        if (applyEdit(base, effect.edit) === base) break
+        const entry: PendingEdit = { edit: effect.edit, saved: false }
+        patch.pending = [...before.pending, entry]
+        binding.onGroups(groups => {
+          gestureStore.setState(state => ({ pending: state.pending.map(pending => pending === entry ? { ...entry, saved: true } : pending) }))
+          return applyEdit(groups, effect.edit)
+        })
+        break
+      }
+      case 'menu':
+        if (shortcut) binding!.onContextMenu({ clientX: effect.at.x, clientY: effect.at.y, focusTarget: linkOf(grid, effect.item), preventDefault() {}, stopPropagation() {} }, shortcut)
+        break
+      case 'closeMenu': binding?.onCloseMenu(); break
+      case 'closeFolder': {
+        const open = before.folder
+        if (open) { patch.folder = null; if (edit.gesture.phase !== 'idle') patch.parked = open }
+        break
+      }
+      case 'editor': if (shortcut) binding!.onEdit(shortcut); break
+      case 'haptic':
+        try { navigator.vibrate?.(effect.at === 'merge' ? 20 : 10) } catch { /* Unsupported or blocked: haptics are a nicety. */ }
+        break
+      case 'announce': {
+        const live = document.getElementById(LIVE_ID)
+        if (live && binding) live.textContent = message(binding, effect.message, before.layout, edit.gesture)
+        break
+      }
+    }
+  }
+  gestureStore.setState(patch)
+}
+
+/** A grid that unmounts or stops taking gestures: end the gesture it owns and close its folder. */
+export function release(grid: GridId) {
+  if (gridOf(gestureStore.getState().edit.gesture) === grid) dispatch({ type: 'cancel' })
+  const { folder, parked } = gestureStore.getState()
+  if (folder?.grid === grid || parked?.grid === grid) gestureStore.setState({ folder: folder?.grid === grid ? null : folder, parked: parked?.grid === grid ? null : parked })
+}
+
+/** The saved groups changed (a delete, an undo, another tab): a website that is gone stops being carried or selected. */
+export function sync() {
+  const { edit: { gesture, selection } } = gestureStore.getState()
+  if (gesture.phase === 'idle' && !selection.size) return
+  const present = new Set(bindings().flatMap(binding => binding.groups.flatMap(group => group.items.map(item => item.id as SiteId))))
+  dispatch({ type: 'sync', present })
+}
+
+/** A node's rect where its layout puts it, without the translate a reflow animation has on it. */
+function settled(node: Element, shift = { x: 0, y: 0 }): Rect {
+  const { left, top, right, bottom } = node.getBoundingClientRect()
+  return { left: left - shift.x, top: top - shift.y, right: right - shift.x, bottom: bottom - shift.y }
+}
+function translateOf(node: HTMLElement) {
+  const transform = getComputedStyle(node).transform
+  const matrix = transform && transform !== 'none' ? new DOMMatrixReadOnly(transform) : null
+  return { x: matrix?.m41 ?? 0, y: matrix?.m42 ?? 0 }
+}
+
+/** Reads the targets from the DOM: the grid's tiles, folders and headers, and the open folder dialog's tiles. */
+export function measure(grid: GridId | undefined) {
+  const root = bindingOf(grid)?.root.current
+  if (!root) return
+  const carry = gestureStore.getState().view?.carry ?? []
+  const dialog = dialogOf(grid)
+  const cells: Layout['cells'][number][] = []
+  for (const scope of dialog ? [root, dialog] : [root]) {
+    for (const node of scope.querySelectorAll<HTMLElement>('[data-sortable-id], .mnt-drop-placeholder')) {
+      const site = (node.dataset.sortableId ?? carry[0]) as SiteId | undefined
+      const group = node.closest<HTMLElement>('[data-group]')?.dataset.group as GroupId | undefined
+      if (node.dataset.dragging === 'hidden' || !site || !group) continue
+      const shift = translateOf(node), icon = node.querySelector('.shortcut-icon'), rect = settled(node, shift)
+      cells.push({ site, group, rect, icon: icon ? settled(icon, shift) : rect })
+    }
+  }
+  const of = (selector: string, group: (node: HTMLElement) => string | undefined) => Array.from(root.querySelectorAll<HTMLElement>(selector))
+    .flatMap(node => { const id = group(node); return id ? [{ group: id as GroupId, rect: settled(node) }] : [] })
+  gestureStore.setState({ layout: {
+    cells,
+    folders: of('button.mnt-folder[data-folder]', node => node.dataset.folder),
+    headers: of('[data-drop-group] > .mnt-group-title', node => node.parentElement?.dataset.dropGroup),
+    targets: [],
+    dialog: dialog?.dataset.folder ? { group: dialog.dataset.folder as GroupId, rect: settled(dialog) } : null,
+  } })
+}
+
+/**
+ * Swallows the click a drag or long press leaves behind, from the moment the tile lifts: a slow page can
+ * deliver it before the release. Call the returned function at the release; a fresh press then starts clean.
+ */
+function suppressClick() {
+  let released = false, timer = 0
+  const block = (event: MouseEvent) => { event.preventDefault(); event.stopPropagation(); if (released) cleanup() }
+  const fresh = () => { if (released) cleanup() }
+  const cleanup = () => {
+    document.removeEventListener('click', block, true)
+    document.removeEventListener('pointerdown', fresh, true)
+    window.clearTimeout(timer)
+  }
+  document.addEventListener('click', block, true)
+  document.addEventListener('pointerdown', fresh, true)
+  return () => { released = true; timer = window.setTimeout(cleanup, 400) }
+}
+
+/** A moved node loses focus and a dropped one may be new: give focus back to the website that moved. */
+function restoreFocus(grid: GridId, item: SiteId) {
+  let tries = 0
+  const tick = () => {
+    const active = document.activeElement
+    if (!bindingOf(grid) || (active && active !== document.body && !active.closest('[data-parked], [data-dragging="hidden"]'))) return
+    const link = linkOf(grid, item, true)
+    if (link) link.focus({ preventScroll: true })
+    else if (++tries < 30) requestAnimationFrame(tick)
+  }
+  requestAnimationFrame(tick)
+}
+
+function scrollerOf(node: HTMLElement | null | undefined): HTMLElement {
+  for (let el = node?.parentElement; el; el = el.parentElement) {
+    if (/auto|scroll/.test(getComputedStyle(el).overflowY) && el.scrollHeight > el.clientHeight) return el
+  }
+  return document.scrollingElement as HTMLElement
+}
+
+const setLift = (rect: DOMRect, grab: Point) => Object.assign(lift, { width: rect.width, height: rect.height, grab })
+
+/**
+ * Follows one pointer from press to release. Touch is read from touch events, which stay bound to the
+ * pressed node, so that node must stay mounted (hidden at most) until the finger lifts. `at` is when the
+ * pointer went down: the first press may wait for this module to load, and the long press counts from then.
+ */
+export function press(grid: GridId, item: SiteId, input: PointerInput, pointerId: number, start: Point, rect: DOMRect, at: number, touched: EventTarget = window) {
+  if (phase() !== 'idle') return
+  setLift(rect, { x: start.x - rect.left, y: start.y - rect.top })
+  measure(grid)
+  dispatch({ type: 'press', grid, item, input, point: start }, at)
+  let point = start, longTimer = 0, dwellTimer = 0, frame = 0, scrolledAt = 0
+  let lifted: (() => void) | undefined
+  let scroller: HTMLElement | undefined
+  /** Every end of a drag goes through here, so the dropped tile can start from the floating copy. */
+  const send = (event: GestureEvent) => {
+    if (event.type !== 'move' && event.type !== 'dwell' && phase() === 'dragging') Object.assign(dropped, { id: item, rect: document.querySelector('.mnt-drag-float')?.getBoundingClientRect() ?? null })
+    dispatch(event)
+  }
+  // Scroll the page while the pointer rests near its top or bottom edge, by time rather than by frame,
+  // so a slow machine scrolls as far: up to 48px every 50ms, faster the closer the pointer is to the edge.
+  const autoscroll = () => {
+    cancelAnimationFrame(frame)
+    if (phase() !== 'dragging') return
+    scroller ??= scrollerOf(bindingOf(grid)?.root.current)
+    const box = scroller === document.scrollingElement ? { top: 0, bottom: innerHeight } : scroller.getBoundingClientRect()
+    const top = Math.max(box.top, 0), bottom = Math.min(box.bottom, innerHeight), edge = 48
+    const speed = point.y > bottom - edge ? Math.min(point.y - bottom + edge, edge) : point.y < top + edge ? -Math.min(top + edge - point.y, edge) : 0
+    if (!speed) { scrolledAt = 0; return }
+    const now = performance.now(), elapsed = scrolledAt ? Math.min(now - scrolledAt, 50) : 16
+    const before = scroller.scrollTop
+    scroller.scrollTop += Math.round(speed * elapsed / 50) || Math.sign(speed)
+    scrolledAt = now
+    if (scroller.scrollTop !== before) { measure(grid); send({ type: 'move', point }) }
+    frame = requestAnimationFrame(autoscroll)
+  }
+  const move = (next: Point, event: Event) => {
+    point = next
+    send({ type: 'move', point })
+    const now = phase()
+    // Once held, the finger owns the page: a cancelled touchmove keeps the browser from scrolling.
+    if (event.cancelable && (now === 'held' || now === 'dragging')) event.preventDefault()
+    if (now === 'dragging') autoscroll()
+  }
+  const onPointerMove = (event: PointerEvent) => { if (event.pointerId === pointerId) move({ x: event.clientX, y: event.clientY }, event) }
+  // The finger that pressed: the first one still down when the touch is first seen. Others are ignored.
+  let finger: number | undefined
+  const onTouchMove = (event: TouchEvent) => {
+    const touch = finger === undefined ? event.touches[0] : [...event.touches].find(candidate => candidate.identifier === finger)
+    if (!touch) return
+    finger = touch.identifier
+    move({ x: touch.clientX, y: touch.clientY }, event)
+  }
+  const onEnd = (event: Event) => {
+    if (event instanceof PointerEvent && event.pointerId !== pointerId) return
+    if ('changedTouches' in event) {
+      const { touches, changedTouches } = event as TouchEvent
+      if (finger === undefined ? touches.length > 0 : ![...changedTouches].some(touch => touch.identifier === finger)) return
+    }
+    const binding = bindingOf(grid)
+    send(event.type.endsWith('cancel') ? { type: 'cancel' } : { type: 'release', point, folder: { id: crypto.randomUUID() as GroupId, name: binding?.newFolder ?? '' } })
+  }
+  const onKey = (event: KeyboardEvent) => {
+    if (event.key !== 'Escape' || phase() !== 'dragging') return
+    event.preventDefault(); event.stopPropagation()
+    send({ type: 'key', key: 'Escape' })
+  }
+  const onScroll = () => { if (phase() === 'dragging') measure(grid) }
+  // Touch events go to the node the finger went down on even once it leaves the document (an icon
+  // swapped for its fallback, a re-render), where they no longer bubble to the window: listen on it.
+  const touch = input === 'touch', follow = touch ? touched : window
+  const listeners: [EventTarget, string, EventListener, AddEventListenerOptions][] = [
+    [follow, touch ? 'touchmove' : 'pointermove', (touch ? onTouchMove : onPointerMove) as EventListener, { passive: false }],
+    [follow, touch ? 'touchend' : 'pointerup', onEnd, {}],
+    [follow, touch ? 'touchcancel' : 'pointercancel', onEnd, {}],
+    [window, 'keydown', onKey as EventListener, { capture: true }],
+    [window, 'scroll', onScroll, { capture: true, passive: true }],
+  ]
+  for (const [target, type, listener, options] of listeners) target.addEventListener(type, listener, options)
+  // Timers can fire a hair early, and the machine ignores a long press that is not yet due.
+  if (input !== 'mouse') longTimer = window.setTimeout(() => send({ type: 'longPress' }), at + LONG_PRESS_MS - performance.now() + 4)
+  let last = gestureStore.getState().edit.gesture
+  const unsubscribe = gestureStore.subscribe(({ edit: { gesture } }) => {
+    if (gesture.phase === 'dragging' && gesture.pending && (last.phase !== 'dragging' || last.pending !== gesture.pending)) {
+      // Re-armed for every new pending target; the machine ignores a dwell that is not yet due.
+      window.clearTimeout(dwellTimer)
+      dwellTimer = window.setTimeout(() => send({ type: 'dwell' }), DWELL_MS[gesture.pending.target.kind === 'merge' ? 'merge' : 'slot'] + 4)
+    }
+    if (gesture.phase === 'held' || gesture.phase === 'dragging') lifted ??= suppressClick()
+    last = gesture
+    if (gesture.phase !== 'idle') return
+    unsubscribe()
+    for (const [target, type, listener, options] of listeners) target.removeEventListener(type, listener, options)
+    window.clearTimeout(longTimer); window.clearTimeout(dwellTimer); cancelAnimationFrame(frame)
+    if (lifted) { lifted(); restoreFocus(grid, item) }
+  })
+}
+
+/** Space on a focused tile: arrows move the insertion point, Space, Enter or Tab drop, Escape or a click cancels. */
+export function pickUp(grid: GridId, item: SiteId, rect: DOMRect) {
+  if (phase() !== 'idle') return
+  setLift(rect, { x: rect.width / 2, y: rect.height / 2 })
+  measure(grid)
+  dispatch({ type: 'key', key: 'Space', focus: { grid, item } })
+  if (phase() !== 'placing') return
+  const onKey = (event: KeyboardEvent) => {
+    const key = KEYS[event.key]
+    if (!key) return
+    event.preventDefault(); event.stopPropagation()
+    dispatch({ type: 'key', key })
+  }
+  const onPointer = () => dispatch({ type: 'cancel' })
+  window.addEventListener('keydown', onKey, true)
+  window.addEventListener('pointerdown', onPointer, true)
+  const unsubscribe = gestureStore.subscribe(({ edit: { gesture } }) => {
+    if (gesture.phase !== 'idle') return
+    unsubscribe()
+    window.removeEventListener('keydown', onKey, true)
+    window.removeEventListener('pointerdown', onPointer, true)
+    restoreFocus(grid, item)
+  })
+}
+
+type Placed = Map<string, { x: number; y: number }>
+
+/**
+ * Slides tiles from where they were drawn to where a reflow put them, then hands the new positions to
+ * the machine. Positions are kept relative to the grid (the dialog's are fixed), so a scroll moves nothing.
+ */
+export function flip(grid: GridId, placed: Placed, reducedMotion: boolean, tracking: boolean): Placed {
+  const root = bindingOf(grid)?.root.current
+  if (!root) return placed
+  const dialog = dialogOf(grid)
+  const selector = '[data-sortable-id], .mnt-drop-placeholder'
+  const nodes = [...root.querySelectorAll<HTMLElement>(selector), ...(dialog?.querySelectorAll<HTMLElement>(selector) ?? [])]
+  const frame = root.getBoundingClientRect()
+  const origin = (el: HTMLElement) => el.closest('.mnt-folder-dialog') ? { x: 0, y: 0 } : { x: frame.left, y: frame.top }
+  const keyOf = (el: HTMLElement) => el.dataset.sortableId ?? 'placeholder'
+  const landed = dropped.rect && nodes.find(el => el.dataset.sortableId === dropped.id)
+  if (dropped.rect && landed) {
+    const from = origin(landed)
+    placed.set(dropped.id, { x: dropped.rect.left - from.x, y: dropped.rect.top - from.y })
+  }
+  dropped.rect = null
+  for (const el of nodes) { el.style.transition = 'none'; el.style.transform = '' }
+  const next: Placed = new Map()
+  for (const el of nodes) {
+    const rect = el.getBoundingClientRect(), at = { x: rect.left - origin(el).x, y: rect.top - origin(el).y }
+    if (!rect.width) continue
+    next.set(keyOf(el), at)
+    const was = placed.get(keyOf(el))
+    if (!reducedMotion && was && (was.x !== at.x || was.y !== at.y)) el.style.transform = `translate(${was.x - at.x}px, ${was.y - at.y}px)`
+  }
+  void root.offsetWidth
+  for (const el of nodes) {
+    el.style.transition = el.style.transform ? 'transform 180ms ease' : ''
+    el.style.transform = ''
+  }
+  if (phase() !== 'idle') measure(grid)
+  return tracking ? next : new Map()
+}
+
+/**
+ * The lifted copy of the carried website: under the pointer while dragging and held, over the insertion
+ * point while placing with the keyboard, where a bar marks the gap. Positioned straight from the store
+ * on every step, so it follows the pointer without a React render.
+ */
+export function DragLayer({ grid, reducedMotion, render }: { grid: GridId; reducedMotion: boolean; render: (id: SiteId) => ReactNode }) {
+  const view = useGesture(state => state.view?.grid === grid ? state.view : null)
+  const float = useRef<HTMLDivElement>(null), marker = useRef<HTMLDivElement>(null)
+  useLayoutEffect(() => {
+    if (!view) return
+    const position = () => {
+      const { edit: { gesture }, layout } = gestureStore.getState()
+      let left: number, top: number
+      if (gesture.phase === 'dragging' || gesture.phase === 'held') {
+        const point = gesture.phase === 'held' ? gesture.origin : gesture.pointer
+        left = point.x - lift.grab.x; top = point.y - lift.grab.y
+      } else if (gesture.phase === 'placing') {
+        const anchor = placeables(layout, gesture.carry)[gesture.cursor]?.anchor
+        if (!anchor) return
+        if (marker.current) marker.current.style.transform = `translate3d(${anchor.x - 2}px, ${anchor.y - lift.height / 2}px, 0)`
+        // Hover over the gap, raised a little so the bar under it stays visible.
+        left = anchor.x - lift.width / 2; top = anchor.y - lift.height * 0.75
+      } else return
+      if (float.current) float.current.style.transform = `translate3d(${left}px, ${top}px, 0)`
+    }
+    position()
+    return gestureStore.subscribe(position)
+  }, [view])
+  if (!view) return null
+  return createPortal(<>
+    <div ref={float} className="mnt-drag-float" inert style={{ width: lift.width, height: lift.height }}>
+      <div className="shortcut-wrap mnt-drag-overlay" aria-hidden="true" data-lifted={reducedMotion ? undefined : 'true'}
+        style={reducedMotion ? undefined : { transform: `scale(${LIFT})`, transformOrigin: `${lift.grab.x}px ${lift.grab.y}px` }}>{render(view.carry[0])}</div>
+    </div>
+    {view.mode === 'placing' && !view.into && <div ref={marker} className="mnt-drop-marker" aria-hidden="true" style={{ height: lift.height }} />}
+  </>, document.body)
+}

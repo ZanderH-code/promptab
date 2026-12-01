@@ -1,6 +1,6 @@
 import { expect, test } from '@playwright/test'
 import {
-  center, dragMouse, expectIntegrity, idsOf, launchExtension, loadDragLayer, openApp, readGroups, seedGroups, seedSettings,
+  aside, center, dragMouse, expectIntegrity, idsOf, launchExtension, loadDragLayer, openApp, readGroups, seedGroups, seedSettings,
   tile, waitForDomOrder, waitForOrders, type ExtensionSession, type SeedGroup,
 } from './extension-fixture'
 
@@ -62,8 +62,8 @@ test('multi-tab: concurrent drags keep every item once and apply both moves', as
       await expect(pageB.locator('.clock')).toBeVisible()
       await loadDragLayer(pageA, 'a')
       await loadDragLayer(pageB, 'e')
-      await dragMouse(pageA, await center(tile(pageA, 'a')), await center(tile(pageA, 'b')), { release: false })
-      await dragMouse(pageB, await center(tile(pageB, 'e')), await center(tile(pageB, 'd')), { release: false })
+      await dragMouse(pageA, await center(tile(pageA, 'a')), await aside(tile(pageA, 'b')), { release: false })
+      await dragMouse(pageB, await center(tile(pageB, 'e')), await aside(tile(pageB, 'd')), { release: false })
       await Promise.all([pageA.mouse.up(), pageB.mouse.up()])
       await waitForOrders(pageA, [['b', 'a', 'c', 'e', 'd']], 15_000)
       await pageA.waitForTimeout(200)
@@ -76,7 +76,7 @@ test('multi-tab: concurrent drags keep every item once and apply both moves', as
   } finally { await session.close() }
 })
 
-test('startup: the drag layer loads only after interaction', async () => {
+test('startup: the gesture engine loads only after interaction', async () => {
   const session = await launchExtension()
   const page = session.page
   const requests: string[] = []
@@ -90,9 +90,9 @@ test('startup: the drag layer loads only after interaction', async () => {
     ])
     await page.waitForLoadState('networkidle')
     await page.waitForTimeout(500)
-    expect(requests.filter(url => /DisplayDragGrid|EditingShortcutGrid|dnd|drag/i.test(url))).toEqual([])
+    expect(requests.filter(url => /engine|EditingShortcutGrid|dnd|drag/i.test(url))).toEqual([])
     await loadDragLayer(page, 'a')
-    expect(requests.some(url => /DisplayDragGrid/i.test(url))).toBe(true)
+    await expect.poll(() => requests.some(url => /\/engine-[^/]*\.js$/.test(url))).toBe(true)
     expect(page.url()).toContain('/index.html')
   } finally { await session.close() }
 })

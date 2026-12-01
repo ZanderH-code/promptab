@@ -86,7 +86,7 @@ export type GestureEvent =
   | { readonly type: 'longPress' }
   | { readonly type: 'dwell' }
   | { readonly type: 'cancel' }
-  | { readonly type: 'contextMenu'; readonly item: SiteId; readonly at: Point }
+  | { readonly type: 'contextMenu'; readonly grid: GridId; readonly item: SiteId; readonly at: Point }
   | { readonly type: 'moveTo'; readonly grid: GridId; readonly item: SiteId }
   /** A tap on one of `placeableTargets` while placing. */
   | { readonly type: 'place'; readonly index: number }

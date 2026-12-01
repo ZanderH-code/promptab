@@ -42,6 +42,7 @@ export const zhCN = {
   'groups.moveTo': '移动到…',
   'groups.newGroupOption': '新建分组…',
   'groups.newGroupName': '新分组名称',
+  'groups.newFolder': '新文件夹',
   'groups.expand': '展开 {name}',
   'groups.collapse': '收起 {name}',
   'groups.select': '选择 {name}',

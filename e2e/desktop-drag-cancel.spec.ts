@@ -166,6 +166,8 @@ test('auto-scrolls while dragging in a 900x500 viewport with 40 items', async ()
     await page.mouse.move((await center(tile(page, 'i0'))).x + 10, (await center(tile(page, 'i0'))).y, { steps: 2 })
     await page.mouse.move(450, 495, { steps: 8 })
     await expect.poll(() => page.evaluate(() => document.querySelector('#canvas-pane')!.scrollTop), { timeout: 5000 }).toBeGreaterThan(0)
+    // Scrolled far enough that the drop point below is over the websites, not the group's heading.
+    await expect.poll(() => page.evaluate(() => document.elementFromPoint(450, 250)?.closest('.grid [data-sortable-id], .grid .mnt-drop-placeholder') !== null), { timeout: 5000 }).toBe(true)
     await page.mouse.move(450, 250, { steps: 8 })
     await page.mouse.up()
     await page.waitForFunction(() => document.querySelector('.bookmarks [data-sortable-id]')?.getAttribute('data-sortable-id') !== 'i0')

@@ -35,7 +35,7 @@ type MoveState = { shortcut: Shortcut; groupId: string; name: string; invalid?: 
 
 /** Widgets re-render only when their data changes, not whenever a menu, dialog or banner in App does. */
 const Widgets = memo(ProfileWidgets)
-const WIDGET_HANDLERS = ['onOnboardingAction', 'onContextMenu', 'onGroups', 'onGroupContextMenu', 'onOpenAll', 'onRemove', 'onMove', 'onAdd', 'onBookmarkContextMenu', 'onOpenSettings', 'onEnterEditMode', 'onAccent', 'onWidgetChange'] as const
+const WIDGET_HANDLERS = ['onOnboardingAction', 'onContextMenu', 'onGroups', 'onGroupContextMenu', 'onOpenAll', 'onRemove', 'onMove', 'onAdd', 'onBookmarkContextMenu', 'onCloseMenu', 'onOpenSettings', 'onEnterEditMode', 'onAccent', 'onWidgetChange'] as const
 type WidgetHandlers = Required<Pick<ComponentProps<typeof ProfileWidgets>, typeof WIDGET_HANDLERS[number]>>
 
 const MENU_MARGIN = 180
@@ -416,6 +416,7 @@ export default function App() {
     onMove: openMoveDialog,
     onAdd: groupId => { addGroupId.current = groupId; setEditing(newShortcut('#b0a092')) },
     onBookmarkContextMenu: (event, shortcut) => openMenu(event, 'shortcut', { clamp: true, shortcut }),
+    onCloseMenu: closeMenu,
     onOpenSettings: section => openSettings(section),
     onEnterEditMode: () => setEditMode(true),
     onAccent: accent => patch({ accent }),

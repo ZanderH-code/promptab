@@ -6,7 +6,7 @@ export type FollowFrame = { t: number; delta: number | null; visible: boolean; e
  * Installs a rAF sampler. Every frame records the cursor, the pointer delta since press, whether a
  * dragged visual exists, and the distance between that visual's centre and
  * (cursor − grab offset + half the visual's own size). Sampling runs after the frame callbacks, so
- * dnd-kit's committed position is what gets measured.
+ * the committed position is what gets measured.
  */
 export async function installFollowSampler(page: Page) {
   await page.evaluate(() => {
@@ -61,30 +61,27 @@ export const stopFollow = (page: Page): Promise<FollowFrame[]> => page.evaluate(
   (window as unknown as { __followStop: () => FollowFrame[] }).__followStop())
 
 /**
- * Waits in-page for the drag overlay, i.e. for the touch sensor's 350 ms delay to activate. A
- * locator visibility poll can resolve hundreds of milliseconds late under load, which lets Chrome's
- * native long-press menu fire before the test's first move cancels it; an rAF poll resolves on the
- * frame the overlay mounts.
+ * Waits in-page for the floating copy, i.e. for the 450 ms long press to lift the tile. A locator
+ * visibility poll can resolve hundreds of milliseconds late under load; an rAF poll resolves on the
+ * frame the copy mounts.
  */
 export const waitForDragStart = (page: Page) => page.waitForFunction(() => !!document.querySelector('.mnt-drag-overlay'), undefined, { polling: 'raf', timeout: 3000 })
 
 /**
- * Waits until dnd-kit has processed the last move with the intended item as `over`: the sortable
- * placeholder is displaced onto the target's layout slot. Touch release before this point can end
- * the drag with a stale `over` and silently lose the drop, so this is a real signal rather than a
- * longer sleep. (Theme scale is 1 in these tests, so transform lengths are CSS px.)
+ * Waits until the grid has processed the last move with the intended item as the target: the carried
+ * tile is out of the flow and the drop placeholder sits right beside `overId`, in the slot it gave up.
+ * Touch release before this point can drop on a stale slot, so this is a real signal rather than a
+ * longer sleep.
  */
 export async function waitForOver(page: Page, activeId: string, overId: string, timeout = 4000) {
   await expect.poll(() => page.evaluate(({ activeId, overId }) => {
-    const escape = (value: string) => CSS.escape(value)
-    const active = document.querySelector(`[data-sortable-id="${escape(activeId)}"]`)
-    const over = document.querySelector(`[data-sortable-id="${escape(overId)}"]`)
-    if (!active || !over) return null
-    const a = active.getBoundingClientRect(), o = over.getBoundingClientRect()
-    const matrix = getComputedStyle(over).transform
-    const values = matrix && matrix !== 'none' ? matrix.match(/^matrix\(([^)]+)\)$/)?.[1].split(',').map(Number) : null
-    return Math.hypot(a.left - (o.left - (values?.[4] ?? 0)), a.top - (o.top - (values?.[5] ?? 0)))
-  }, { activeId, overId }), { timeout }).toBeLessThan(4)
+    const active = document.querySelector(`.bookmarks [data-sortable-id="${CSS.escape(activeId)}"][data-dragging]`)
+    const placeholder = document.querySelector('.bookmarks .mnt-drop-placeholder')
+    if (!active || !placeholder?.parentElement) return false
+    const shown = Array.from(placeholder.parentElement.children).filter(node => !node.matches('[data-dragging="hidden"]'))
+    const over = shown.findIndex(node => node.getAttribute('data-sortable-id') === overId)
+    return over >= 0 && Math.abs(over - shown.indexOf(placeholder)) === 1
+  }, { activeId, overId }), { timeout }).toBe(true)
 }
 
 /**

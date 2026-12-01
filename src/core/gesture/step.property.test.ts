@@ -1,9 +1,9 @@
 import fc from 'fast-check'
 import { describe, expect, it } from 'vitest'
-import { placeableTargets } from './resolveTarget'
+import { placeableTargets, placeables } from './resolveTarget'
 import { SLOP, initialEditState, step } from './step'
 import type { EditState, Effect, GestureEvent, GroupId, Key, Layout, Point } from './types'
-import { GRID, dialogLayout, iconCentre, layout, site } from './testLayout'
+import { DESK, GRID, cellAt, dialogLayout, iconCentre, layout, site } from './testLayout'
 
 const SITES = ['a', 'b', 'c', 'd', 'e', 'f1', 'f2', 'gone'].map(site)
 const ORIGINS: Point[] = [iconCentre(0, 0), iconCentre(2, 0), { x: 650, y: 132 }]
@@ -25,7 +25,7 @@ const eventArb: fc.Arbitrary<GestureEvent> = fc.oneof(
   often(fc.constant({ type: 'longPress' as const })),
   often(fc.constant({ type: 'dwell' as const })),
   fc.constant({ type: 'cancel' as const }),
-  fc.record({ type: fc.constant('contextMenu' as const), item: siteArb, at: pointArb }),
+  fc.record({ type: fc.constant('contextMenu' as const), grid: fc.constant(GRID), item: siteArb, at: pointArb }),
   fc.record({ type: fc.constant('moveTo' as const), grid: fc.constant(GRID), item: siteArb }),
   fc.record({ type: fc.constant('place' as const), index: fc.integer({ min: -1, max: 8 }) }),
   fc.record({ type: fc.constant('key' as const), key: fc.constantFrom(...KEYS), focus: fc.option(fc.record({ grid: fc.constant(GRID), item: siteArb }), { nil: undefined }) }),
@@ -99,6 +99,26 @@ describe('gesture invariants', () => {
       for (const { before, after } of transitions(run)) {
         if (after.gesture.phase === 'dragging' && before.gesture.phase === 'pressed') expect(before.gesture.input).toBe('mouse')
       }
+    }), OPTIONS)
+  })
+
+  it('up and down always change row, however a row\'s cells are off by a subpixel', () => {
+    // Three rows of four, every cell nudged up or down by under a pixel, as a scaled page measures them.
+    const jitter = fc.array(fc.double({ min: -0.9, max: 0.9, noNaN: true }), { minLength: 12, maxLength: 12 })
+    fc.assert(fc.property(jitter, fc.integer({ min: 0, max: 11 }), fc.constantFrom('ArrowUp' as const, 'ArrowDown' as const), (offsets, start, key) => {
+      const cells = offsets.map((dy, index) => {
+        const cell = cellAt(`s${index}`, DESK, index % 4, Math.floor(index / 4))
+        return { ...cell, rect: { ...cell.rect, top: cell.rect.top + dy, bottom: cell.rect.bottom + dy } }
+      })
+      const on: Layout = { cells, folders: [], headers: [], targets: [], dialog: null }
+      let [state] = step(initialEditState, { type: 'key', key: 'Space', focus: { grid: GRID, item: site(`s${start}`) } }, on, 0)
+      const from = state.gesture.phase === 'placing' ? state.gesture.cursor : -1
+      ;[state] = step(state, { type: 'key', key }, on, 0)
+      const to = state.gesture.phase === 'placing' ? state.gesture.cursor : -1
+      const list = placeables(on, [site(`s${start}`)])
+      const rowOf = (index: number) => Math.round((list[index].anchor.y - 160) / 140) + 0
+      if (to !== from) expect(rowOf(to)).toBe(rowOf(from) + (key === 'ArrowDown' ? 1 : -1))
+      else expect(rowOf(from)).toBe(key === 'ArrowDown' ? 2 : 0)
     }), OPTIONS)
   })
 })
