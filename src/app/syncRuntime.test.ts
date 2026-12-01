@@ -1,6 +1,7 @@
 import { act, renderHook } from '@testing-library/react'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { DriveAuthError, type DriveCloud } from '../core/gdrive'
+import { DriveScopeError } from '../platform/googleAuth'
 import { MessageError } from '../i18n'
 import type { ProfileV2 } from '../core/schema/profile'
 import { stateFromProfiles, stateToBase, type SyncState } from '../core/syncState'
@@ -32,7 +33,8 @@ function area(initial: Data = {}) {
   }
 }
 
-function memoryCloud(connect: () => Promise<boolean> = async () => true) {
+// A popup sign-in resolves to the account picked; the default matches the world's default account.
+function memoryCloud(connect: () => Promise<boolean | string> = async () => 'user-1') {
   const cloud = {
     state: null as SyncState | null,
     assets: new Map<string, Blob>(),
@@ -1261,18 +1263,76 @@ describe('Google Drive sync runtime', () => {
     w.controller.stop()
   })
 
+  it('binds Delete to the signed-in account while the first-run choice is still open and the session expired', async () => {
+    const remote = await baseProfile('main', '#123456')
+    const { cloud, api } = memoryCloud()
+    cloud.state = stateFromProfiles([remote], [], Date.now())
+    const w = await world(await baseProfile(), api)
+    await w.controller.signIn()
+    expect(readSyncStatusSnapshot().choice).not.toBeNull()
+    // A new tab of the same device: no base yet, and the cached token is gone.
+    const read = api.readState
+    api.readState = async () => { throw new DriveAuthError() }
+    const tab = createSyncController(w.store, { local: w.local, cloud: api, session: w.session, themes: w.themes.api, assets: w.assets.api, authMode: 'popup', account: async () => 'user-1' }, serialLock())
+    await tab.syncNow()
+    api.readState = read
+    expect(readSyncStatusSnapshot().needsSignIn).toBe(true)
+    await tab.deleteCloud()
+    expect(api.connect).toHaveBeenLastCalledWith('delete', 'user-1')
+    w.controller.stop()
+    tab.stop()
+  })
+
+  it('keeps a web Delete retry bound to the account after the first attempt returned another one', async () => {
+    const { cloud, api } = memoryCloud()
+    const w = await world(await baseProfile(), api, memoryAssets(), 'redirect')
+    w.local.data['mnt.sync.enabled'] = true
+    w.local.data['mnt.sync.cleanup.v2'] = true
+    w.controller.stop()
+    // The redirect came back with user-2; the auth layer refused it and kept the device on user-1.
+    const reloaded = createSyncController(w.store, { local: w.local, cloud: api, session: w.session, themes: w.themes.api, assets: w.assets.api, authMode: 'redirect', intent: async () => 'delete', redirectError: () => new DriveAuthError(), account: async () => 'user-1' }, serialLock())
+    await vi.waitFor(() => expect(readSyncStatusSnapshot().needsSignIn).toBe(true))
+    expect(cloud.removed).toBe(0)
+    await reloaded.deleteCloud()
+    expect(api.connect).toHaveBeenLastCalledWith('delete', 'user-1')
+    reloaded.stop()
+  })
+
+  it('reports unticked Drive access on a returned web Delete', async () => {
+    const { cloud, api } = memoryCloud()
+    const w = await world(await baseProfile(), api, memoryAssets(), 'redirect')
+    w.controller.stop()
+    const reloaded = createSyncController(w.store, { local: w.local, cloud: api, session: w.session, themes: w.themes.api, assets: w.assets.api, authMode: 'redirect', intent: async () => 'delete', redirectError: () => new DriveScopeError(), account: async () => undefined }, serialLock())
+    await reloaded.syncNow()
+    expect(cloud.removed).toBe(0)
+    expect(readSyncStatusSnapshot().status).toBe('driveScope')
+    reloaded.stop()
+  })
+
+  it('erases the account picked in a signed-out Delete, not one another tab signed in to meanwhile', async () => {
+    const { cloud, api } = memoryCloud()
+    let account: string | undefined = 'user-1'
+    const w = await world(await baseProfile(), api, memoryAssets(), 'popup', { account: async () => account })
+    await w.controller.signOut()
+    // The picker returns user-1, but another tab's sign-in switches the device to user-2 before the delete runs.
+    vi.mocked(api.connect!).mockImplementationOnce(async () => { account = 'user-2'; return 'user-1' })
+    await w.controller.deleteCloud()
+    expect(cloud.removed).toBe(0)
+    w.controller.stop()
+  })
+
   it('keeps one sign-in prompt in flight while a signed-out Delete starts', async () => {
     const { cloud, api } = memoryCloud()
     const w = await world(await baseProfile(), api)
     await w.controller.signOut()
-    let release!: (connected: boolean) => void
+    let release!: (connected: boolean | string) => void
     vi.mocked(api.connect!).mockImplementationOnce(() => new Promise(resolve => { release = resolve }))
     const deleting = w.controller.deleteCloud()
     expect(readSyncStatusSnapshot().busy).toBe(true)
     // The Sign in button must not start a second prompt while this one is pending.
     await w.controller.signIn()
     expect(api.connect).toHaveBeenCalledTimes(1)
-    release(true)
+    release('user-1')
     await deleting
     expect(cloud.removed).toBe(1)
     w.controller.stop()

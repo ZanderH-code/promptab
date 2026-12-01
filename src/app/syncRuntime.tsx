@@ -42,6 +42,8 @@ type Api = {
   account?: () => Promise<string | undefined>
   /** The one-time intent of the redirect this tab just returned from, if it still matches its OAuth flow. */
   intent?: () => Promise<SignInIntent | undefined>
+  /** Why that redirect was rejected (wrong account, Drive access unticked), reported once. */
+  redirectError?: () => unknown
   /** `redirect` sign-in leaves the page; the reload continues the enable flow. */
   authMode: 'popup' | 'redirect'
   now?: () => number
@@ -121,6 +123,9 @@ export function createSyncController(store: StoreApi<ProfileStore>, api: Api, lo
   /** Whether the last reconcile pulled changes this device, for the undo banner decision. */
   let pulledInLastRun = false
   let enabling = false
+  /** The Google account this tab last saw while sync was on, so Delete stays bound even before a base exists. */
+  let knownAccount: string | undefined
+  const noteAccount = async () => { knownAccount = await api.account?.() }
   let queue = Promise.resolve()
   const now = api.now ?? (() => Date.now())
   const profiles = () => Object.values(store.getState().profiles)
@@ -265,6 +270,7 @@ export function createSyncController(store: StoreApi<ProfileStore>, api: Api, lo
   const forget = () => {
     base = null; choiceState = null; choiceAccount = undefined; undoChoiceState = null; undoChoiceAccount = undefined
     undoSnapshot = null; undoAccount = undefined; undoRevision = null; undoMode = 'merge'
+    knownAccount = undefined
   }
 
   /** The base and account this device agreed with, re-read so a mid-operation switch can abort the write. */
@@ -335,6 +341,9 @@ export function createSyncController(store: StoreApi<ProfileStore>, api: Api, lo
   /** Finish a Delete that the OAuth flow this tab returned from requested. */
   const finishDelete = async () => {
     try {
+      // A rejected redirect (another account, Drive access unticked) reports its own reason instead of a generic one.
+      const rejected = api.redirectError?.()
+      if (rejected) throw rejected
       // The flow refused any account other than the one Delete was clicked for, so the account it returned is the target.
       await removeCloud(await api.account?.())
     } catch (error) {
@@ -358,6 +367,7 @@ export function createSyncController(store: StoreApi<ProfileStore>, api: Api, lo
       return false
     }
     await readBase()
+    await noteAccount()
     if (choiceState) {
       // A saved base means another tab resolved the first-use choice; do not keep showing it here.
       if (!base) return false
@@ -467,6 +477,8 @@ export function createSyncController(store: StoreApi<ProfileStore>, api: Api, lo
     if (values[AUTH_PENDING] === true || values[DELETE_PENDING] === true) await api.local.remove([AUTH_PENDING, DELETE_PENDING])
     // Only a flow that this tab is returning from may trigger enable or delete, never a cached token.
     const intent = await api.intent?.()
+    // Read after the redirect is consumed: a refused pick leaves the account this device was using.
+    await noteAccount()
     set({ available: true, ready: true, enabled: enabled || intent !== undefined })
     // A click-time sign-in already owns the cloud read and the choice; do not race it from startup.
     if (enabling) return
@@ -674,7 +686,7 @@ export function createSyncController(store: StoreApi<ProfileStore>, api: Api, lo
     deleteCloud: async () => {
       // The account this tab showed when the person clicked Delete, read synchronously so a popup can still open.
       // Only that account's Drive may be erased; another tab switching or signing out meanwhile aborts the delete.
-      const shown = snapshot.enabled ? base?.account ?? choiceAccount : undefined
+      const shown = snapshot.enabled ? base?.account ?? choiceAccount ?? knownAccount : undefined
       let target = shown
       const needsSignIn = !shown || snapshot.needsSignIn
       if (needsSignIn) {
@@ -695,8 +707,9 @@ export function createSyncController(store: StoreApi<ProfileStore>, api: Api, lo
           const connected = await (api.cloud.connect?.('delete', shown) ?? Promise.resolve(true))
           if (stopped) return
           if (!connected) { set({ status: 'signInFailed' }); return }
-          // Signed out before: the account the person just picked is the one they chose to erase.
-          target ??= await api.account?.()
+          // Signed out before: the account the person just picked is the one they chose to erase. It comes from
+          // the sign-in itself, never from shared storage another tab's sign-in may have changed since.
+          target ??= typeof connected === 'string' ? connected : undefined
         } catch (error) {
           if (!stopped) await fail(error)
           return
@@ -747,6 +760,7 @@ function driveApi(): Api | null {
     authMode: web.mode,
     account: () => web.account(),
     intent: () => web.intent?.() ?? Promise.resolve(undefined),
+    redirectError: () => web.redirectError?.(),
     cloud: googleDriveCloud(web, { connect: (intent, account) => web.signIn(intent, account).then(() => true), disconnect: () => web.signOut(), events: { document, window } }),
     themes: createAppThemeLibrary(),
     assets,

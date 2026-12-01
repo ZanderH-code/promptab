@@ -232,7 +232,7 @@ describe('web Google sign-in', () => {
     const navigate = vi.fn()
     const record = history()
     const auth = createWebGoogleAuth({ clientId: 'web-client', session, local, location: loc, history: record, navigate, now: () => 1_000 })
-    await auth.signIn()
+    await auth.signIn('enable')
     const url = new URL(navigate.mock.calls[0][0])
     loc.hash = `#${new URLSearchParams({ access_token: 'web-token', expires_in: '3600', scope: `openid ${DRIVE_SCOPE}`, state: url.searchParams.get('state')!, id_token: idToken({ sub: 'user-9', nonce: url.searchParams.get('nonce')! }, 'web-client') })}`
     expect(await auth.token()).toBe('web-token')
@@ -245,7 +245,7 @@ describe('web Google sign-in', () => {
   })
 
   it('rejects a foreign state, a cancelled flow, a scope without Drive, and an expired token', async () => {
-    const flow = { state: 's', nonce: 'n' }
+    const flow = { state: 's', nonce: 'n', intent: 'enable' }
     const grant = (extra: Record<string, string> = {}) => `#${new URLSearchParams({ access_token: 't', expires_in: '3600', scope: `openid ${DRIVE_SCOPE}`, state: 's', id_token: idToken({ sub: 'user-1', nonce: 'n' }, 'web-client'), ...extra })}`
     const attempt = async (hash: string, now = 0) => {
       const loc = location()
@@ -315,6 +315,25 @@ describe('web Google sign-in', () => {
     await auth.signOut()
     expect(local.data['mnt.gdrive.account']).toBeUndefined()
     expect(session.data['mnt.gdrive.token']).toBeUndefined()
+  })
+
+  it('keeps a device signed out when a re-sign-in returns after another tab signed out', async () => {
+    const loc = location()
+    const session = area()
+    const local = area()
+    local.data['mnt.gdrive.account'] = 'user-1'
+    const navigate = vi.fn()
+    const record = history()
+    const auth = createWebGoogleAuth({ clientId: 'web-client', session, local, location: loc, history: record, navigate, now: () => 0 })
+    await auth.signIn()
+    const url = new URL(navigate.mock.calls[0][0])
+    delete local.data['mnt.gdrive.account']
+    loc.hash = `#${new URLSearchParams({ access_token: 'new', expires_in: '3600', scope: `openid ${DRIVE_SCOPE}`, state: url.searchParams.get('state')!, id_token: idToken({ sub: 'user-1', nonce: url.searchParams.get('nonce')! }, 'web-client') })}`
+    expect(await auth.intent?.()).toBeUndefined()
+    expect(record.replaceState).toHaveBeenCalled()
+    expect(local.data['mnt.gdrive.account']).toBeUndefined()
+    expect(session.data['mnt.gdrive.token']).toBeUndefined()
+    expect(auth.redirectError?.()).toBeInstanceOf(DriveAuthError)
   })
 
   it('refuses a Delete redirect that returns a different account, without switching this device', async () => {
