@@ -94,7 +94,7 @@ const serialLock = () => {
   return (task: () => Promise<void>) => { const result = tail.then(task); tail = result.catch(() => {}); return result }
 }
 
-type WorldOptions = { now?: () => number; account?: () => Promise<string | undefined> }
+type WorldOptions = { now?: () => number; account?: () => Promise<string | undefined>; intent?: () => Promise<'delete' | 'enable' | undefined> }
 
 async function world(profile: ProfileV2, cloud: DriveCloud, assets = memoryAssets(), authMode: 'popup' | 'redirect' = 'popup', options: WorldOptions = {}) {
   let saved: { revision: number; profiles: unknown; history: unknown } | null = {
@@ -125,7 +125,7 @@ async function world(profile: ProfileV2, cloud: DriveCloud, assets = memoryAsset
   }
   const lock = serialLock()
   const controller = createSyncController(store, { local, cloud, session, themes: themes.api, assets: assets.api, authMode, ...options }, lock)
-  return { store, local, session, themes, controller, assets, lock }
+  return { store, local, session, themes, controller, assets, lock, persistence }
 }
 
 const edit = (profile: ProfileV2, change: (profile: ProfileV2) => void, at: number): ProfileV2 => {
@@ -317,6 +317,74 @@ describe('Google Drive sync runtime', () => {
     await w.controller.syncNow()
     expect(readSyncStatusSnapshot().choice).toMatchObject({ profiles: 1 })
     expect(accentOf(w.store)).toBe('#112233')
+    w.controller.stop()
+  })
+
+  it('refuses to resolve a first-run choice after the Google account changed', async () => {
+    const { cloud, api } = memoryCloud()
+    let account = 'user-1'
+    const w = await world(await baseProfile(), api, memoryAssets(), 'popup', { account: async () => account })
+    const remote = await baseProfile('main', '#123456')
+    cloud.state = stateFromProfiles([remote], [], Date.parse('2026-02-01T00:00:00.000Z'))
+    await w.controller.signIn()
+    expect(readSyncStatusSnapshot().choice).toMatchObject({ profiles: 1 })
+
+    account = 'user-2'
+    await w.controller.restore()
+    // The copy was read under user-1; applying it under user-2 would import a stranger's folder.
+    expect(accentOf(w.store)).toBe('#112233')
+    expect(w.local.data['mnt.sync.base.v2']).toBeUndefined()
+    expect(readSyncStatusSnapshot()).toMatchObject({ needsSignIn: true })
+
+    await w.controller.backup()
+    expect(cloud.writes).toBe(0)
+    w.controller.stop()
+  })
+
+  it('refuses to undo a first-run restore after the Google account changed', async () => {
+    const { cloud, api } = memoryCloud()
+    let account = 'user-1'
+    const w = await world(await baseProfile(), api, memoryAssets(), 'popup', { account: async () => account })
+    cloud.state = stateFromProfiles([await baseProfile('main', '#123456')], [], Date.parse('2026-02-01T00:00:00.000Z'))
+    await w.controller.signIn()
+    await w.controller.restore()
+    expect(accentOf(w.store)).toBe('#123456')
+
+    account = 'user-2'
+    await w.controller.undo()
+    // The undo copy belongs to the old account's cloud; it must not be re-applied elsewhere.
+    expect(accentOf(w.store)).toBe('#123456')
+    expect(w.local.data['mnt.sync.base.v2']).toMatchObject({ account: 'user-1' })
+    expect(readSyncStatusSnapshot()).toMatchObject({ canUndo: false, needsSignIn: true })
+    w.controller.stop()
+  })
+
+  it('refuses to sync a base recorded under a different Google account', async () => {
+    const { cloud, api } = memoryCloud()
+    let account = 'user-1'
+    const w = await world(await baseProfile(), api, memoryAssets(), 'popup', { account: async () => account })
+    await w.controller.signIn()
+    expect(w.local.data['mnt.sync.base.v2']).toMatchObject({ account: 'user-1' })
+
+    account = 'user-2'
+    const writes = cloud.writes
+    await w.controller.syncNow()
+    // The base belongs to user-1's folder; user-2's token must not read or write it.
+    expect(cloud.writes).toBe(writes)
+    expect(readSyncStatusSnapshot().needsSignIn).toBe(true)
+    w.controller.stop()
+  })
+
+  it('refuses to delete the cloud when the stored base belongs to another account', async () => {
+    const { cloud, api } = memoryCloud()
+    const w = await world(await baseProfile(), api, memoryAssets(), 'popup', { account: async () => 'user-2' })
+    w.local.data['mnt.sync.enabled'] = true
+    w.local.data['mnt.sync.base.v2'] = stateToBase(stateFromProfiles([await baseProfile()], [], Date.now()), 'user-1')
+    cloud.state = stateFromProfiles([await baseProfile()], [], Date.now())
+    await w.controller.deleteCloud()
+    expect(cloud.removed).toBe(0)
+    expect(w.local.data['mnt.sync.base.v2']).toBeDefined()
+    expect(readSyncStatusSnapshot().needsSignIn).toBe(true)
     w.controller.stop()
   })
 
@@ -864,6 +932,66 @@ describe('Google Drive sync runtime', () => {
     second.controller.stop()
   })
 
+  it('does not schedule a redundant sync after its own pull', async () => {
+    const { cloud, api } = memoryCloud()
+    const first = await world(await baseProfile(), api)
+    const second = await world(await baseProfile(), api)
+    await first.controller.signIn()
+    await second.controller.signIn()
+    await second.controller.restore()
+    await first.store.getState().updateProfile('main', profile => edit(profile, next => { next.theme.color.accent = '#111111' }, Date.now() + 1_000))
+    await first.controller.syncNow()
+
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+    try {
+      // Drop any debounce scheduled before the pull so only the pull's own notifications are measured.
+      await vi.advanceTimersByTimeAsync(2_500)
+      await second.controller.syncNow()
+      expect(accentOf(second.store)).toBe('#111111')
+      const reads = cloud.reads
+      // The import published exactly one revision. That is the controller's own commit, not an edit to sync.
+      await vi.advanceTimersByTimeAsync(2_500)
+      expect(cloud.reads).toBe(reads)
+    } finally { vi.useRealTimers() }
+    first.controller.stop()
+    second.controller.stop()
+  })
+
+  it('syncs a theme change made while a themed import is writing its own themes', async () => {
+    const { cloud, api } = memoryCloud()
+    const first = await world(await baseProfile(), api)
+    const second = await world(await baseProfile(), api)
+    await first.controller.signIn()
+    await second.controller.signIn()
+    await second.controller.restore()
+
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+    try {
+      await vi.advanceTimersByTimeAsync(2_500)
+      await first.themes.api.write([savedTheme('remote')])
+      await first.controller.syncNow()
+
+      const persist = second.persistence.write
+      let injected = false
+      second.persistence.write = async (data, revision) => {
+        const result = await persist(data, revision)
+        // Another tab saves a theme after this import's own theme write, before its profile commit.
+        if (!injected) {
+          injected = true
+          await second.themes.api.write([...second.themes.value, savedTheme('mid-import')])
+        }
+        return result
+      }
+      await second.controller.syncNow()
+      expect(second.themes.value.map(theme => theme.id)).toContain('mid-import')
+      await vi.advanceTimersByTimeAsync(2_500)
+    } finally { vi.useRealTimers() }
+    // Only the controller's own write is its own; the change made during the import still reached Drive.
+    expect(cloud.state?.themes.items['mid-import']).toBeDefined()
+    first.controller.stop()
+    second.controller.stop()
+  })
+
   it('syncs a theme change made while a profile-only pull is being applied', async () => {
     const { cloud, api } = memoryCloud()
     const first = await world(await baseProfile(), api)
@@ -894,7 +1022,7 @@ describe('Google Drive sync runtime', () => {
     second.controller.stop()
   })
 
-  it('retries an undo when another tab commits during its import', async () => {
+  it('does not re-apply an undo over a commit another tab made during its import', async () => {
     const { api } = memoryCloud()
     const first = await world(await baseProfile(), api)
     const second = await world(await baseProfile(), api)
@@ -915,8 +1043,34 @@ describe('Google Drive sync runtime', () => {
       },
     })
     await second.controller.undo()
-    expect(accentOf(second.store)).toBe('#112233')
-    expect(readSyncStatusSnapshot().status).not.toBe('error')
+    // The undo lost the race; retrying would overwrite whatever the other tab committed.
+    expect(calls).toBe(1)
+    expect(accentOf(second.store)).toBe('#111111')
+    expect(readSyncStatusSnapshot()).toMatchObject({ status: 'undoUnavailable', canUndo: false })
+    first.controller.stop()
+    second.controller.stop()
+  })
+
+  it('checks for another tab\'s newer revision before applying an undo', async () => {
+    const { api } = memoryCloud()
+    const first = await world(await baseProfile(), api)
+    const second = await world(await baseProfile(), api)
+    await first.controller.signIn()
+    await second.controller.signIn()
+    await second.controller.restore()
+    await first.store.getState().updateProfile('main', profile => edit(profile, next => { next.theme.color.accent = '#111111' }, Date.now() + 1_000))
+    await first.controller.syncNow()
+    await second.controller.syncNow()
+    // A sibling tab publishes to the shared store; this tab has not adopted it yet.
+    const sibling = createProfileStore({ persistence: second.persistence, initialProfile: await baseProfile() })
+    await sibling.getState().initialize()
+    await sibling.getState().updateProfile('main', profile => edit(profile, next => { next.prefs.language = 'zh-CN' }, Date.now() + 2_000))
+    const importBackupCollection = vi.spyOn(second.store.getState(), 'importBackupCollection')
+    await second.controller.undo()
+    // Refresh first, then compare: re-applying the snapshot would drop the sibling tab's edit.
+    expect(importBackupCollection).not.toHaveBeenCalled()
+    expect(second.store.getState().profiles.main.prefs.language).toBe('zh-CN')
+    expect(readSyncStatusSnapshot()).toMatchObject({ status: 'undoUnavailable', canUndo: false })
     first.controller.stop()
     second.controller.stop()
   })
@@ -940,12 +1094,14 @@ describe('Google Drive sync runtime', () => {
     const w = await world(await baseProfile(), api, memoryAssets(), 'redirect')
     await w.controller.signOut()
     await w.controller.deleteCloud()
-    expect(w.local.data['mnt.gdrive.deletePending']).toBe(true)
+    // The intent rides inside the OAuth flow; shared storage never carries a replayable delete flag.
+    expect(w.local.data['mnt.gdrive.deletePending']).toBeUndefined()
+    expect(vi.mocked(api.connect!).mock.calls.at(-1)?.[0]).toBe('delete')
     expect(cloud.removed).toBe(0)
     w.controller.stop()
 
-    // The page reloads with the pending flag; start() finishes the delete the click began.
-    const reloaded = createSyncController(w.store, { local: w.local, cloud: api, session: w.session, themes: w.themes.api, assets: w.assets.api, authMode: 'redirect' }, serialLock())
+    // The page reloads and consumes the one-time intent of the redirect it returned from.
+    const reloaded = createSyncController(w.store, { local: w.local, cloud: api, session: w.session, themes: w.themes.api, assets: w.assets.api, authMode: 'redirect', intent: async () => 'delete' }, serialLock())
     await reloaded.syncNow()
     expect(cloud.removed).toBe(1)
     expect(w.local.data['mnt.gdrive.deletePending']).toBeUndefined()
@@ -956,15 +1112,77 @@ describe('Google Drive sync runtime', () => {
     reloaded.stop()
   })
 
+  it('ignores a delete flag left in shared storage by an earlier flow', async () => {
+    const { cloud, api } = memoryCloud()
+    const w = await world(await baseProfile(), api, memoryAssets(), 'redirect')
+    w.local.data['mnt.sync.enabled'] = true
+    w.local.data['mnt.gdrive.deletePending'] = true
+    w.local.data['mnt.gdrive.authPending'] = true
+    cloud.state = stateFromProfiles([await baseProfile()], [], Date.now())
+    // No redirect is waiting to be consumed in this tab, so nothing may act on the flags.
+    const reloaded = createSyncController(w.store, { local: w.local, cloud: api, session: w.session, themes: w.themes.api, assets: w.assets.api, authMode: 'redirect' }, serialLock())
+    await reloaded.syncNow()
+    expect(cloud.removed).toBe(0)
+    expect(w.local.data['mnt.gdrive.deletePending']).toBeUndefined()
+    expect(w.local.data['mnt.gdrive.authPending']).toBeUndefined()
+    reloaded.stop()
+  })
+
+  it('finishes a web enable after the redirect, including turning sync on', async () => {
+    const { cloud, api } = memoryCloud()
+    const w = await world(await baseProfile(), api, memoryAssets(), 'redirect')
+    // The enable flow returns; the shared storage has no flag, only this tab's OAuth record.
+    const reloaded = createSyncController(w.store, { local: w.local, cloud: api, session: w.session, themes: w.themes.api, assets: w.assets.api, authMode: 'redirect', intent: async () => 'enable' }, serialLock())
+    await reloaded.syncNow()
+    expect(cloud.writes).toBe(1)
+    expect(w.local.data['mnt.sync.enabled']).toBe(true)
+    expect(w.local.data['mnt.sync.base.v2']).toBeDefined()
+    expect(readSyncStatusSnapshot()).toMatchObject({ enabled: true, status: 'synced' })
+    reloaded.stop()
+  })
+
   it('forgets a pending web Delete when the Google prompt is declined', async () => {
     const { cloud, api } = memoryCloud(async () => false)
     const w = await world(await baseProfile(), api, memoryAssets(), 'redirect')
     await w.controller.signOut()
     await w.controller.deleteCloud()
     expect(cloud.removed).toBe(0)
-    expect(w.local.data['mnt.gdrive.deletePending']).toBeUndefined()
+    expect(vi.mocked(api.connect!).mock.calls.at(-1)?.[0]).toBe('delete')
     expect(readSyncStatusSnapshot().status).toBe('signInFailed')
     w.controller.stop()
+  })
+
+  it('keeps the sync base when the cloud delete fails', async () => {
+    const { cloud, api } = memoryCloud()
+    const w = await world(await baseProfile(), api, memoryAssets(), 'redirect')
+    const state = stateFromProfiles([await baseProfile()], [], Date.now())
+    w.local.data['mnt.sync.enabled'] = true
+    w.local.data['mnt.sync.base.v2'] = stateToBase(state, 'user-1')
+    cloud.state = state
+    cloud.fail = new DriveAuthError()
+    api.removeAll = vi.fn(async () => { throw new DriveAuthError() })
+    const reloaded = createSyncController(w.store, { local: w.local, cloud: api, session: w.session, themes: w.themes.api, assets: w.assets.api, authMode: 'redirect', intent: async () => 'delete', account: async () => 'user-1' }, serialLock())
+    await reloaded.syncNow()
+    // A failed delete must not forget the agreement the person can still resume from.
+    expect(api.removeAll).toHaveBeenCalledTimes(1)
+    expect(w.local.data['mnt.sync.base.v2']).toEqual(stateToBase(state, 'user-1'))
+    expect(w.local.data['mnt.sync.enabled']).toBe(true)
+    expect(readSyncStatusSnapshot()).toMatchObject({ enabled: true, needsSignIn: true })
+    reloaded.stop()
+  })
+
+  it('offers a new sign-in when the delete fails and sync was not enabled', async () => {
+    const { cloud, api } = memoryCloud()
+    const w = await world(await baseProfile(), api, memoryAssets(), 'redirect')
+    const state = stateFromProfiles([await baseProfile()], [], Date.now())
+    w.local.data['mnt.sync.base.v2'] = stateToBase(state, 'user-1')
+    cloud.state = state
+    api.removeAll = vi.fn(async () => { throw new DriveAuthError() })
+    const reloaded = createSyncController(w.store, { local: w.local, cloud: api, session: w.session, themes: w.themes.api, assets: w.assets.api, authMode: 'redirect', intent: async () => 'delete', account: async () => 'user-1' }, serialLock())
+    await reloaded.syncNow()
+    expect(w.local.data['mnt.sync.base.v2']).toBeDefined()
+    expect(readSyncStatusSnapshot()).toMatchObject({ enabled: false, status: 'signInFailed' })
+    reloaded.stop()
   })
 
   it('signs in before deleting when sync is enabled but the session expired', async () => {

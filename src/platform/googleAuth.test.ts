@@ -72,8 +72,69 @@ describe('Google token cache', () => {
     await auth.invalidate('t1')
     // The new token belongs to user-2; returning it would let the in-flight request touch the wrong folder.
     await expect(auth.token()).rejects.toBeInstanceOf(DriveAuthError)
-    expect(onAccountChange).toHaveBeenCalledTimes(1)
+    // The switch is deferred to a later interactive commit, so re-picking user-1 still resumes merging.
+    expect(onAccountChange).not.toHaveBeenCalled()
     expect(local.data['mnt.gdrive.account']).toBe('user-1')
+  })
+
+  it('never uses a cached token that another tab\'s account switch invalidated', async () => {
+    const local = area()
+    const auth = createGoogleAuth(identity(), area(), { clientId: 'client', lock, firefox: false, local })
+    await auth.signIn()
+    expect(await auth.token()).toBe('t1')
+    // Another tab switches this browser to a different Google account; this token belongs to the old one.
+    local.data['mnt.gdrive.account'] = 'user-2'
+    await expect(auth.token()).rejects.toBeInstanceOf(DriveAuthError)
+    // A token cached without an account (an earlier build) is not trusted either.
+    local.data['mnt.gdrive.account'] = 'user-1'
+    const session = area()
+    session.data['mnt.gdrive.token'] = { token: 'legacy', expiresAt: 3_600_000 }
+    const id = identity(['user-1'])
+    const relaunched = createGoogleAuth(id, session, { clientId: 'client', now: () => 0, lock, firefox: false, local })
+    // It renews instead of reusing the unbound token.
+    expect(await relaunched.token()).not.toBe('legacy')
+  })
+
+  it('aborts a silent renewal when another tab switched accounts under it', async () => {
+    const local = area()
+    local.data['mnt.gdrive.account'] = 'user-1'
+    const launches: { interactive: boolean }[] = []
+    const id = {
+      getRedirectURL: () => 'https://abc.chromiumapp.org/',
+      launchWebAuthFlow: vi.fn(async (details: { url: string; interactive: boolean }) => {
+        launches.push(details)
+        const params = new URL(details.url).searchParams
+        // A concurrent tab commits its own account switch while the silent page is open.
+        local.data['mnt.gdrive.account'] = 'user-2'
+        return redirect({ access_token: 't1', expires_in: '3600', scope: `openid ${DRIVE_SCOPE}`, state: params.get('state')!, id_token: idToken({ sub: 'user-1', nonce: params.get('nonce') }) })
+      }),
+    }
+    const onAccountChange = vi.fn(async () => {})
+    const auth = createGoogleAuth(id, area(), { clientId: 'client', now: () => 0, lock, firefox: false, local, onAccountChange })
+    await expect(auth.token()).rejects.toBeInstanceOf(DriveAuthError)
+    expect(launches[0].interactive).toBe(false)
+    expect(onAccountChange).not.toHaveBeenCalled()
+    expect(local.data['mnt.gdrive.account']).toBe('user-2')
+  })
+
+  it('re-reads the account under the lock after a picker instead of trusting the flow', async () => {
+    const local = area()
+    local.data['mnt.gdrive.account'] = 'user-1'
+    const onAccountChange = vi.fn(async () => {})
+    const id = {
+      getRedirectURL: () => 'https://abc.chromiumapp.org/',
+      launchWebAuthFlow: vi.fn(async (details: { url: string }) => {
+        const params = new URL(details.url).searchParams
+        // Another tab resolves the same account while this picker is still open.
+        local.data['mnt.gdrive.account'] = 'user-2'
+        return redirect({ access_token: 't2', expires_in: '3600', scope: `openid ${DRIVE_SCOPE}`, state: params.get('state')!, id_token: idToken({ sub: 'user-2', nonce: params.get('nonce') }) })
+      }),
+    }
+    const auth = createGoogleAuth(id, area(), { clientId: 'client', lock, firefox: false, local, onAccountChange })
+    await auth.signIn()
+    // The stored account already matches what the picker returned, so nothing needs clearing.
+    expect(onAccountChange).not.toHaveBeenCalled()
+    expect(local.data['mnt.gdrive.account']).toBe('user-2')
   })
 
   it('applies an interactive account switch to the stored account and the sync base under the sync lock', async () => {
@@ -181,6 +242,39 @@ describe('web Google sign-in', () => {
     session.data['mnt.gdrive.token'] = { token: 't', expiresAt: 3_600_000 }
     const expired = createWebGoogleAuth({ clientId: 'web-client', session, local: area(), location: location(), history: history(), now: () => 3_600_000 })
     await expect(expired.token()).rejects.toBeInstanceOf(DriveAuthError)
+  })
+
+  it('reports a tab\'s one-time intent only while its own redirect is waiting', async () => {
+    const loc = location()
+    const session = area()
+    const navigate = vi.fn()
+    const auth = createWebGoogleAuth({ clientId: 'web-client', session, local: area(), location: loc, history: history(), navigate })
+    await auth.signIn('delete')
+    const url = new URL(navigate.mock.calls[0][0])
+    // No redirect yet: an intent stored by an earlier flow is not reported.
+    expect(await auth.intent?.()).toBeUndefined()
+    loc.hash = `#${new URLSearchParams({ state: 'someone-else' })}`
+    expect(await auth.intent?.()).toBeUndefined()
+    loc.hash = `#${new URLSearchParams({ state: url.searchParams.get('state')! })}`
+    expect(await auth.intent?.()).toBe('delete')
+    // A new sign-in replaces the flow, so the earlier intent cannot be replayed by an old address bar.
+    await auth.signIn('enable')
+    expect(await auth.intent?.()).toBeUndefined()
+    await auth.signOut()
+    expect(session.data['mnt.gdrive.web.flow']).toBeUndefined()
+  })
+
+  it('never uses a cached web token issued for another account', async () => {
+    const session = area()
+    const local = area()
+    const auth = createWebGoogleAuth({ clientId: 'web-client', session, local, location: location(), history: history(), now: () => 0 })
+    session.data['mnt.gdrive.token'] = { token: 'a', expiresAt: 3_600_000, account: 'user-1' }
+    local.data['mnt.gdrive.account'] = 'user-2'
+    await expect(auth.token()).rejects.toBeInstanceOf(DriveAuthError)
+    // A token cached without an account (an earlier build) is not trusted either.
+    local.data['mnt.gdrive.account'] = 'user-1'
+    session.data['mnt.gdrive.token'] = { token: 'a', expiresAt: 3_600_000 }
+    await expect(auth.token()).rejects.toBeInstanceOf(DriveAuthError)
   })
 
   it('reports a different Google account and forgets everything on sign-out', async () => {

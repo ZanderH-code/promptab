@@ -9,7 +9,8 @@ import type { ContextMenuItem } from '../ui/ContextMenu'
 import type { OnboardingAction } from '../widgets/OnboardingCard'
 import { ProfileWidgets } from '../widgets/ProfileWidgets'
 import type { ContextMenuEvent } from '../widgets/ShortcutGridContent'
-import { appLocalArea } from '../platform/appStorage'
+import { appLocalArea, appSessionArea } from '../platform/appStorage'
+import { pendingWebIntent } from '../platform/webFlow'
 import { moveBookmarks } from '../widgets/bookmarkGroups'
 import { Banners, PreviewBanner, SafeModeBanner } from '../features/banners/Banners'
 import { useSafeMode } from './safeMode'
@@ -75,8 +76,9 @@ export default function App() {
     const first = requestAnimationFrame(() => { second = requestAnimationFrame(() => {
       // The web app stores these in localStorage; the extension uses storage.local.
       const storage = appLocalArea()
-      void storage?.get(['mnt.sync.enabled', 'mnt.gdrive.authPending', 'mnt.gdrive.deletePending']).then(value => {
-        if (alive && (value['mnt.sync.enabled'] === true || value['mnt.gdrive.authPending'] === true || value['mnt.gdrive.deletePending'] === true)) setSyncMounted(true)
+      // A web sign-in that redirected back carries its one-time intent in this tab's OAuth flow, not in a shared flag.
+      void Promise.all([storage?.get('mnt.sync.enabled'), pendingWebIntent(appSessionArea(), window.location)]).then(([value, intent]) => {
+        if (alive && (value?.['mnt.sync.enabled'] === true || intent !== undefined)) setSyncMounted(true)
       })
     }) })
     return () => { alive = false; cancelAnimationFrame(first); cancelAnimationFrame(second) }

@@ -54,6 +54,17 @@ describe('sync state document', () => {
     expect(parseSyncBase(JSON.parse(JSON.stringify(base)))).toEqual(base)
   })
 
+  it('records the Google account a base belongs to and round-trips it', async () => {
+    const original = await profile('main')
+    const base = stateToBase(stateFromProfiles([original], [], T0), 'user-1')
+    expect(base.account).toBe('user-1')
+    expect(parseSyncBase(JSON.parse(JSON.stringify(base)))).toEqual(base)
+    // A base without an account (an earlier build) still parses; a malformed one is rejected.
+    expect(parseSyncBase(stateToBase(stateFromProfiles([original], [], T0)))).not.toHaveProperty('account')
+    expect(() => parseSyncBase({ ...base, account: 42 })).not.toThrow()
+    expect(parseSyncBase({ ...base, account: 42 })).toBeNull()
+  })
+
   it('merges two devices editing different profiles without a conflict', async () => {
     const main = await profile('main')
     const work = await profile('work')

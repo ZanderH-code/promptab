@@ -27,6 +27,8 @@ export type SyncState = {
 /** What this device last agreed with the cloud, kept as hashes so the local copy stays small. */
 export type SyncBase = {
   version: typeof SYNC_STATE_VERSION
+  /** The Google account this agreement belongs to; a base is never reused under another account. */
+  account?: string
   profiles: Record<string, Record<SyncSection, { at: number; hash: string }>>
   deleted: Record<string, number>
   themes: { items: Record<string, { at: number; hash: string }>; deleted: Record<string, number> }
@@ -218,8 +220,8 @@ export function buildLocalState(profiles: ProfileV2[], themes: SavedTheme[], bas
   return state
 }
 
-export function stateToBase(state: SyncState): SyncBase {
-  const base: SyncBase = { version: SYNC_STATE_VERSION, profiles: emptyRecord(), deleted: emptyRecord(), themes: { items: emptyRecord(), deleted: emptyRecord() } }
+export function stateToBase(state: SyncState, account?: string): SyncBase {
+  const base: SyncBase = { version: SYNC_STATE_VERSION, ...(account ? { account } : {}), profiles: emptyRecord(), deleted: emptyRecord(), themes: { items: emptyRecord(), deleted: emptyRecord() } }
   // Every id-keyed record is null-prototype: profile and theme ids are arbitrary strings.
   for (const [id, profile] of Object.entries(state.profiles)) {
     base.profiles[id] = Object.fromEntries(SECTION_KEYS.map(section => [section, { at: profile.sections[section].at, hash: valueHash(profile.sections[section].value) }])) as Record<SyncSection, { at: number; hash: string }>
@@ -234,6 +236,10 @@ export function parseSyncBase(value: unknown): SyncBase | null {
   if (!isRecord(value) || value.version !== SYNC_STATE_VERSION || !isRecord(value.profiles) || !isRecord(value.deleted) || !isRecord(value.themes)) return null
   if (!isRecord(value.themes.items) || !isRecord(value.themes.deleted)) return null
   const base: SyncBase = { version: SYNC_STATE_VERSION, profiles: emptyRecord(), deleted: emptyRecord(), themes: { items: emptyRecord(), deleted: emptyRecord() } }
+  if (value.account !== undefined) {
+    if (typeof value.account !== 'string') return null
+    base.account = value.account
+  }
   for (const [id, profile] of Object.entries(value.profiles)) {
     if (!isRecord(profile)) return null
     const sections = {} as Record<SyncSection, { at: number; hash: string }>

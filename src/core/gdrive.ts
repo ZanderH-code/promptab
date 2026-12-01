@@ -37,8 +37,8 @@ export type DriveCloud = {
   removeAll(): Promise<void>
   /** Calls back when the cloud copy may have changed; returns an unsubscribe function. */
   watch?(onChange: () => void): () => void
-  /** Sign-in or permission prompt needed before use. Call it straight from the click; false means the person declined. */
-  connect?(): Promise<boolean>
+  /** Sign-in or permission prompt needed before use. Call it straight from the click; false means the person declined. `intent` rides inside the sign-in flow when the page leaves for Google. */
+  connect?(intent?: 'delete' | 'enable'): Promise<boolean>
   /** Forget this device's credentials when sync is turned off or the cloud copy is deleted. */
   disconnect?(): Promise<void>
 }
@@ -46,7 +46,7 @@ export type DriveCloud = {
 type Options = {
   fetch?: Fetch
   /** Runs the browser sign-in; must start inside the click that enables sync. */
-  connect?: () => Promise<boolean>
+  connect?: (intent?: 'delete' | 'enable') => Promise<boolean>
   disconnect?: () => Promise<void>
   /** Where to listen for "the person came back to this tab" and "the network is back". */
   events?: { document?: Events; window?: Events }
