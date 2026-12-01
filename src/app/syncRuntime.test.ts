@@ -1407,6 +1407,8 @@ describe('Google Drive sync runtime', () => {
     api.readState = async () => { throw new Error('Google Drive request failed (500)') }
     await w.controller.syncNow()
     api.readState = read
+    // The old account's choice stays on screen, consistent with where Delete is bound.
+    expect(readSyncStatusSnapshot().choice).toEqual(first)
     const remove = vi.spyOn(api, 'removeAll')
     await w.controller.deleteCloud()
     expect(remove).not.toHaveBeenCalledWith('user-2')
@@ -1417,6 +1419,36 @@ describe('Google Drive sync runtime', () => {
     remove.mockClear()
     await w.controller.deleteCloud()
     expect(remove).toHaveBeenCalledWith('user-2')
+    w.controller.stop()
+  })
+
+  it('keeps Delete on the shown account when a sign-in to another account cannot read its cloud', async () => {
+    const { cloud, api } = memoryCloud()
+    let account = 'user-1'
+    const w = await world(await baseProfile(), api, memoryAssets(), 'popup', { account: async () => account })
+    await w.controller.signIn()
+    vi.mocked(api.connect!).mockImplementationOnce(async () => { account = 'user-2'; delete w.local.data['mnt.sync.base.v2']; return 'user-2' })
+    const read = api.readState
+    api.readState = async () => { throw new Error('Google Drive request failed (500)') }
+    await w.controller.signIn()
+    api.readState = read
+    const remove = vi.spyOn(api, 'removeAll')
+    await w.controller.deleteCloud()
+    expect(remove).not.toHaveBeenCalledWith('user-2')
+    expect(cloud.removed).toBe(0)
+    w.controller.stop()
+  })
+
+  it('clears the choose prompt when another tab resolved the choice and nothing else changed', async () => {
+    const { cloud, api } = memoryCloud()
+    cloud.state = stateFromProfiles([await baseProfile()], [], Date.now())
+    const w = await world(await baseProfile(), api)
+    await w.controller.signIn()
+    expect(readSyncStatusSnapshot().status).toBe('choose')
+    w.local.data['mnt.sync.base.v2'] = stateToBase(cloud.state!, 'user-1')
+    await w.controller.syncNow()
+    expect(readSyncStatusSnapshot().choice).toBeNull()
+    expect(readSyncStatusSnapshot().status).not.toBe('choose')
     w.controller.stop()
   })
 

@@ -136,6 +136,12 @@ export function createSyncController(store: StoreApi<ProfileStore>, api: Api, lo
     shownAccount = account
     set({ choice: statePreview(state), status: 'choose' })
   }
+  /** Take a first-run choice off screen, together with its prompt. */
+  const clearChoice = () => {
+    choiceState = null
+    choiceAccount = undefined
+    set(snapshot.status === 'choose' ? { choice: null, status: null } : { choice: null })
+  }
   let queue = Promise.resolve()
   const now = api.now ?? (() => Date.now())
   const profiles = () => Object.values(store.getState().profiles)
@@ -178,6 +184,8 @@ export function createSyncController(store: StoreApi<ProfileStore>, api: Api, lo
   const markDriveSuccess = async () => {
     // The in-memory state is what the UI reads; storage is a best-effort cross-tab hint and cannot veto it.
     if (snapshot.needsSignIn) set({ needsSignIn: false })
+    // A lingering "sign in again" banner would offer an account picker for a session that works again.
+    if (snapshot.status === 'reauth') set({ status: null })
     try { if (api.session) await api.session.set({ [SIGN_IN_NOTICE]: false }) } catch { /* Session storage is best effort. */ }
   }
   const fail = async (error: unknown, background = false) => {
@@ -299,7 +307,8 @@ export function createSyncController(store: StoreApi<ProfileStore>, api: Api, lo
     choiceState = null
     choiceAccount = undefined
     if (snapshot.choice) set({ choice: null })
-    shownAccount = await api.account?.()
+    // shownAccount moves only once this account's cloud was read (saveBase or showChoice below). If the read
+    // fails, Delete stays bound to what this tab showed before and fails closed into a sign-in prompt.
     const cloud = await api.cloud.readState()
     await markDriveSuccess()
     const agreed = await agreement()
@@ -399,13 +408,11 @@ export function createSyncController(store: StoreApi<ProfileStore>, api: Api, lo
     }
     await readBase()
     if (choiceState) {
-      // A saved base means another tab resolved the first-use choice; do not keep showing it here. With no base,
-      // keep the choice only while it still belongs to the device's account; otherwise read the new account's
-      // cloud below and show its choice instead.
+      // With no base, keep the choice while it still belongs to the device's account. If the account changed,
+      // keep it on screen until the new account's cloud is read below; a failed read leaves this tab consistent.
       if (!base && (await api.account?.()) === choiceAccount) return false
-      choiceState = null
-      choiceAccount = undefined
-      set({ choice: null })
+      // A saved base means another tab resolved the first-use choice; do not keep showing it here.
+      if (base) clearChoice()
     }
     // Adopt what other tabs committed before comparing anything.
     await store.getState().refresh()
@@ -415,6 +422,7 @@ export function createSyncController(store: StoreApi<ProfileStore>, api: Api, lo
     // before comparing so this device never merges into an account it has no agreement with.
     await readBase()
     const agreed = await agreement()
+    if (base && choiceState) clearChoice()
     if (!remote) {
       // A missing cloud after a previous successful sync may be an intentional deletion.
       if (base) { shownAccount = agreed.account; set({ status: 'missing' }); return false }
@@ -424,6 +432,7 @@ export function createSyncController(store: StoreApi<ProfileStore>, api: Api, lo
       await verifyAgreement(agreed)
       await api.cloud.writeState(state)
       await saveBase(state, agreed.account)
+      if (choiceState) clearChoice()
       set({ status: 'synced' })
       return true
     }
@@ -669,9 +678,8 @@ export function createSyncController(store: StoreApi<ProfileStore>, api: Api, lo
         await api.local.remove(BASE)
         base = null
         undoMode = 'merge'
-        choiceState = remote
-        choiceAccount = remote ? expected : undefined
-        set({ choice: remote ? statePreview(remote) : null, status: remote ? 'choose' : 'off' })
+        if (remote) showChoice(remote, expected)
+        else { choiceState = null; choiceAccount = undefined; set({ choice: null, status: 'off' }) }
         return
       }
       // The snapshot is what this device held before a pull from one account; never push it into another.
