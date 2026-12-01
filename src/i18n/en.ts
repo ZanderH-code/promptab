@@ -41,6 +41,7 @@ export const en: Record<BaseMessageKey, string> = {
   'groups.moveTo': 'Move to…',
   'groups.newGroupOption': 'New group…',
   'groups.newGroupName': 'New group name',
+  'groups.newFolder': 'New folder',
   'groups.expand': 'Expand {name}',
   'groups.collapse': 'Collapse {name}',
   'groups.select': 'Select {name}',

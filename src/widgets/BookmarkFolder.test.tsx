@@ -12,7 +12,7 @@ const second = { id: 'second', name: 'A long folder name '.repeat(8), collapsed:
 const makeProps = (groups: Group[]): ShortcutGridProps => ({
   groups, shortcuts: groups.flatMap(group => group.items) as Shortcut[], editing: false, t: (key, params) => translate('en', key, params), language: 'en',
   style: 'tile', source: 'all', showGroupTitles: true, maxColumns: 6, showAdd: false, iconColor: 'per-site', openInNewTab: true, liftOnHover: false,
-  onGroups: vi.fn(), onEdit: vi.fn(), onRemove: vi.fn(), onMove: vi.fn(), onAdd: vi.fn(), onContextMenu: vi.fn(), onGroupContextMenu: vi.fn(), onboarding: false, onOnboardingAction: vi.fn(),
+  onGroups: vi.fn(), onEdit: vi.fn(), onRemove: vi.fn(), onMove: vi.fn(), onAdd: vi.fn(), onContextMenu: vi.fn(), onCloseMenu: vi.fn(), onGroupContextMenu: vi.fn(), onboarding: false, onOnboardingAction: vi.fn(),
 })
 afterEach(cleanup)
 

@@ -32,7 +32,6 @@ test('touch: a held bookmark follows the finger and reorders', async ({ page }) 
   await page.goto('/')
   await expect(page.locator('.mnt-layout')).toBeVisible()
   await installFollowSampler(page)
-  // Start and finish one touch gesture: the grid swaps to the drag layer only after the gesture ends.
   const grid = page.locator('.bookmarks')
   await grid.dispatchEvent('touchstart')
   await grid.dispatchEvent('touchend')
@@ -43,13 +42,13 @@ test('touch: a held bookmark follows the finger and reorders', async ({ page }) 
   const box = (await page.locator(`.bookmarks [data-sortable-id="${fromId}"]`).boundingBox())!
   const from = { x: box.x + box.width / 2, y: box.y + box.height / 2 }
   const targetBox = (await page.locator(`.bookmarks [data-sortable-id="${toId}"]`).boundingBox())!
-  const to = { x: targetBox.x + targetBox.width / 2, y: targetBox.y + targetBox.height / 2 }
+  // The target's left edge: resting on its icon centre would preview a merge into a new folder.
+  const to = { x: targetBox.x + 4, y: targetBox.y + targetBox.height / 2 }
   const cdp = await page.context().newCDPSession(page)
   const point = (x: number, y: number) => [{ x: Math.round(x), y: Math.round(y), id: 1 }]
   await startFollow(page)
   await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: point(from.x, from.y) })
-  // Move as soon as activation is proven; a held finger long enough (550 ms) opens the app menu,
-  // which cancels the drag.
+  // The 450 ms long press lifts the tile and opens the menu; the first move past 10 px closes the menu and drags.
   await waitForDragStart(page)
   for (let step = 1; step <= 12; step += 1) {
     await cdp.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: point(from.x + (to.x - from.x) * step / 12, from.y + (to.y - from.y) * step / 12) })

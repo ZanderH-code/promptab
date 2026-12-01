@@ -1,6 +1,6 @@
 import { expect, test, type Page } from '@playwright/test'
 import {
-  center, dialogItem, expectIntegrity, folderTile, launchExtension, loadDragLayer, openApp, readGroups,
+  aside, center, dialogItem, expectIntegrity, folderTile, launchExtension, loadDragLayer, openApp, readGroups,
   seedGroups, seedSettings, tile, waitForOrders,
   type ExtensionSession, type SeedGroup,
 } from './extension-fixture'
@@ -40,14 +40,13 @@ async function touchDragFollow(context: ExtensionSession['context'], page: Page,
   const point = (x: number, y: number) => [{ x: Math.round(x), y: Math.round(y), id: 1 }]
   await startFollow(page)
   await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: point(from.x, from.y) })
-  // Move as soon as activation is proven; a held finger long enough (550 ms) opens the app menu,
-  // which cancels the drag.
+  // The 450 ms long press lifts the tile and opens the menu; the first move past 10 px closes the menu and drags.
   await waitForDragStart(page)
   for (let step = 1; step <= steps; step += 1) {
     await cdp.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: point(from.x + (to.x - from.x) * step / steps, from.y + (to.y - from.y) * step / steps) })
     await page.waitForTimeout(16)
   }
-  // Release on a real signal: dnd-kit has resolved `over` to the target, not a stale one.
+  // Release on a real signal: the placeholder has taken the target's slot.
   await waitForOver(page, activeId, overId)
   await page.waitForTimeout(100)
   const frames = await stopFollow(page)
@@ -65,7 +64,7 @@ test('1. home reorder across rows stays under the cursor', async () => {
     await setup(session, [{ id: 'desk', name: 'Desktop', items: ids.map(item) }])
     const before = await readGroups(page)
     await loadDragLayer(page, 'a1')
-    const from = await center(tile(page, 'a1')), to = await center(tile(page, 'a9'))
+    const from = await center(tile(page, 'a1')), to = await aside(tile(page, 'a9'))
     expect(Math.abs(to.y - from.y) + Math.abs(to.x - from.x)).toBeGreaterThan(200)
     const frames = await mouseDragFollow(page, from, to)
     assertFollow(frames, 6)
@@ -106,7 +105,7 @@ test('3. drag out of the folder dialog stays under the cursor across the close',
     await loadDragLayer(page, 'a')
     await folderTile(page, 'folder-work').click()
     await expect(page.getByRole('dialog', { name: 'Work' })).toBeVisible()
-    const from = await center(dialogItem(page, 'x1')), to = await center(tile(page, 'a'))
+    const from = await center(dialogItem(page, 'x1')), to = await aside(tile(page, 'a'))
     const frames = await mouseDragFollow(page, from, to, { steps: 34 })
     await expect(page.getByRole('dialog', { name: 'Work' })).toHaveCount(0)
     assertFollow(frames, 6, { gap: true })
@@ -146,7 +145,7 @@ test('5. touch hold-and-drag stays under the finger', async () => {
     await setup(session, [{ id: 'desk', name: 'Desktop', items: ids.map(item) }])
     const before = await readGroups(page)
     await loadDragLayer(page, 'u1')
-    const from = await center(tile(page, 'u1')), to = await center(tile(page, 'u6'))
+    const from = await center(tile(page, 'u1')), to = await aside(tile(page, 'u6'))
     const frames = await touchDragFollow(session.context, page, from, to, { activeId: 'u1', overId: 'u6' })
     assertFollow(frames, 10)
     await waitForOrders(page, [['u2', 'u3', 'u4', 'u5', 'u6', 'u1', 'u7', 'u8', 'u9']])

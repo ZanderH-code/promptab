@@ -211,6 +211,16 @@ export async function center(locator: Locator) {
   return { x: box.x + box.width / 2, y: box.y + box.height / 2 }
 }
 
+/**
+ * A point on a tile's left edge, away from its icon. Resting on a website's icon centre for 300 ms
+ * previews a merge into a new folder; a reorder that waits before releasing aims here instead.
+ */
+export async function aside(locator: Locator) {
+  const box = await locator.boundingBox()
+  if (!box) throw new Error('Element has no bounding box')
+  return { x: box.x + 4, y: box.y + box.height / 2 }
+}
+
 export async function dragMouse(page: Page, from: { x: number; y: number }, to: { x: number; y: number }, options: { steps?: number; release?: boolean } = {}) {
   await page.mouse.move(from.x, from.y)
   await page.mouse.down()

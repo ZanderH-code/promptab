@@ -25,7 +25,7 @@ function props(profile: ProfileV2, editing = false): ComponentProps<typeof Profi
   return {
     profile, language: 'en', shortcuts: profile.bookmarks.groups.flatMap(group => group.items), editing, onboarding: false,
     onOnboardingAction: vi.fn(), t, onError: vi.fn(), onContextMenu: vi.fn(), onGroups: vi.fn(), onGroupContextMenu: vi.fn(),
-    onEdit: vi.fn(), onRemove: vi.fn(), onMove: vi.fn(), onAdd: vi.fn(), onBookmarkContextMenu: vi.fn(), onOpenSettings: vi.fn(),
+    onEdit: vi.fn(), onRemove: vi.fn(), onMove: vi.fn(), onAdd: vi.fn(), onBookmarkContextMenu: vi.fn(), onCloseMenu: vi.fn(), onOpenSettings: vi.fn(),
     onEnterEditMode: vi.fn(), onWidgetChange: vi.fn() as WidgetUpdate,
   }
 }

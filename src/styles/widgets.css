@@ -1314,8 +1314,26 @@
   .mnt-drag-overlay a { pointer-events: none; }
   /* The lift shadow belongs to the icon tile, which carries the style's radius: a shadow on the
      overlay box painted a square slab behind the round icon and the label. */
-  .mnt-drag-overlay[data-lifted] .shortcut-icon, .mnt-drag-ghost .shortcut-icon { box-shadow: var(--mnt-elev-2); }
-  .mnt-drag-ghost { pointer-events: none; }
+  .mnt-drag-overlay[data-lifted] .shortcut-icon { box-shadow: var(--mnt-elev-2); }
+  /* A pressed tile's node stays mounted for the whole gesture (touch events stay bound to it):
+     held, the floating copy covers it; dragging, it leaves the flow (an inline display: none) and the
+     placeholder takes a slot. */
+  .bookmarks[data-display-drag] .shortcut-wrap, .mnt-folder-dialog-item { -webkit-touch-callout: none; -webkit-user-select: none; user-select: none; }
+  [data-sortable-id][data-dragging="held"] { visibility: hidden; }
+  .mnt-drop-placeholder { position: relative; }
+  .mnt-drop-placeholder > * { visibility: hidden; }
+  .mnt-drop-placeholder::after {
+    content: ''; position: absolute; inset: 0; pointer-events: none;
+    border: 1px dashed var(--mnt-text-muted); border-radius: var(--mnt-radius);
+  }
+  /* A folder dialog a drag left stays mounted for the pressed node, out of sight and out of reach. */
+  [data-parked] { visibility: hidden; pointer-events: none; }
+  .mnt-drag-float { position: fixed; left: 0; top: 0; z-index: 2147483000; pointer-events: none; }
+  .mnt-drop-marker { position: fixed; left: 0; top: 0; z-index: 2147483000; width: 4px; border-radius: 2px; background: var(--mnt-accent-text); pointer-events: none; }
+  /* Resting on a website's centre previews the folder the drop would make. */
+  [data-merge-target] .shortcut-icon { outline: 3px solid var(--mnt-accent-text); outline-offset: 3px; transform: scale(1.1); transition: transform 120ms ease; }
+  .bookmarks[data-reduce-motion="true"] [data-merge-target] .shortcut-icon { transform: none; }
+  @media (prefers-reduced-motion: reduce) { [data-merge-target] .shortcut-icon { transform: none; } }
 
   /* Edit mode: keep each tile readable. Actions sit in a slim row under the name instead of a pill that
      wrapped over the icon, and the select control is a small check in the corner, not a toggle switch. */

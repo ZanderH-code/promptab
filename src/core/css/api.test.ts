@@ -58,7 +58,7 @@ describe('CSS API', () => {
       onRemove: vi.fn(),
       onMove: vi.fn(),
       onAdd: vi.fn(),
-      onContextMenu: vi.fn(),
+      onContextMenu: vi.fn(), onCloseMenu: vi.fn(),
       onGroupContextMenu: vi.fn(),
       onboarding: false,
       onOnboardingAction: vi.fn(),
