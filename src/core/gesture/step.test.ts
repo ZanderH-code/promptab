@@ -116,6 +116,13 @@ describe('pointer: dragging', () => {
     expect(result.effects).toContainEqual({ kind: 'closeFolder' })
     expect(result.phase).toBe('dragging')
   })
+
+  it('closes the folder dialog when a drop target over it is reached', () => {
+    const inDialog = { x: 650, y: 132 }
+    const overlapping = { ...dialogLayout, dialog: { ...dialogLayout.dialog!, rect: { left: 0, top: 0, right: 820, bottom: 240 } } }
+    const result = run([...lift('f1', inDialog), move(REMOVE, 20)], initialEditState, overlapping)
+    expect(result.effects).toContainEqual({ kind: 'closeFolder' })
+  })
 })
 
 describe('selection', () => {

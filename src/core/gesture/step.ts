@@ -28,8 +28,10 @@ function carryFor(item: SiteId, selection: ReadonlySet<SiteId>, layout: Layout):
 
 /** Follow the pointer. A target with a dwell waits as `pending` until a `dwell` event finds it due. */
 function track(gesture: Dragging, point: Point, layout: Layout, now: number): [Dragging, Effect[]] {
-  const effects: Effect[] = layout.dialog && !inside(layout.dialog.rect, point) ? [{ kind: 'closeFolder' }] : []
   const target = resolveTarget(layout, point, gesture.carry)
+  // A short screen can put the dialog under the drop targets; reaching one still means leaving the folder.
+  const leaving = layout.dialog && (!inside(layout.dialog.rect, point) || target.kind === 'remove' || target.kind === 'edit')
+  const effects: Effect[] = leaving ? [{ kind: 'closeFolder' }] : []
   const moved = { ...gesture, pointer: point }
   if (sameTarget(target, gesture.target)) return [{ ...moved, pending: null }, effects]
   // The drop targets are hidden from screen readers, so reaching one is announced.

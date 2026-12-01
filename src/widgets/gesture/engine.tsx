@@ -388,14 +388,14 @@ const hotOf = ({ edit: { gesture } }: GestureState) => gesture.phase === 'draggi
  * Remove and Edit along the top of the page, only while a pointer drags. They are hidden from assistive
  * technology and never take focus: the menu offers both, and reaching one is announced.
  */
-function DropTargets({ grid }: { grid: GridId }) {
+function DropTargets({ grid, canEdit }: { grid: GridId; canEdit: boolean }) {
   const hot = useGesture(hotOf)
   const copy = strings[bindingOf(grid)?.language ?? 'en']
   // Every measure reads the targets afresh, so they leave the layout with the bar.
-  useLayoutEffect(() => measure(grid), [grid])
+  useLayoutEffect(() => measure(grid), [grid, canEdit])
   return <div className="mnt-drop-targets" data-grid={grid} aria-hidden="true">
     <div className="mnt-drop-target" data-target="remove" data-hot={hot === 'remove' || undefined}><span><X size={18} aria-hidden="true" />{copy.remove}</span></div>
-    <div className="mnt-drop-target" data-target="edit" data-hot={hot === 'edit' || undefined}><span><Pencil size={16} aria-hidden="true" />{copy.edit}</span></div>
+    {canEdit && <div className="mnt-drop-target" data-target="edit" data-hot={hot === 'edit' || undefined}><span><Pencil size={16} aria-hidden="true" />{copy.edit}</span></div>}
   </div>
 }
 
@@ -429,7 +429,7 @@ export function DragLayer({ grid, reducedMotion, render }: { grid: GridId; reduc
   }, [view])
   if (!view) return null
   return createPortal(<>
-    {view.mode === 'drag' && <DropTargets grid={grid} />}
+    {view.mode === 'drag' && <DropTargets grid={grid} canEdit={view.carry.length === 1} />}
     <div ref={float} className="mnt-drag-float" inert style={{ width: lift.width, height: lift.height }}>
       <div className="shortcut-wrap mnt-drag-overlay" aria-hidden="true" data-lifted={reducedMotion ? undefined : 'true'}
         style={reducedMotion ? undefined : { transform: `scale(${LIFT})`, transformOrigin: `${lift.grab.x}px ${lift.grab.y}px` }}>{render(view.carry[0])}</div>

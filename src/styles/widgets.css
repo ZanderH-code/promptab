@@ -1328,11 +1328,11 @@
   }
   /* A folder dialog a drag left stays mounted for the pressed node, out of sight and out of reach. */
   [data-parked] { visibility: hidden; pointer-events: none; }
-  .mnt-drag-float { position: fixed; left: 0; top: 0; z-index: 2147483000; pointer-events: none; }
-  .mnt-drop-marker { position: fixed; left: 0; top: 0; z-index: 2147483000; width: 4px; border-radius: 2px; background: var(--mnt-accent-text); pointer-events: none; }
+  .mnt-drag-float { position: fixed; left: 0; top: 0; z-index: 2147483003; pointer-events: none; }
+  .mnt-drop-marker { position: fixed; left: 0; top: 0; z-index: 2147483003; width: 4px; border-radius: 2px; background: var(--mnt-accent-text); pointer-events: none; }
   /* Remove and Edit along the top while a pointer drags, under the floating copy. The measured box never
      moves; its pill slides in and grows when hot. The clock and search dim behind it, without a reflow. */
-  .mnt-drop-targets { position: fixed; inset: 0 0 auto; z-index: 2147482999; display: flex; justify-content: center; gap: var(--mnt-space-3); padding: var(--mnt-space-4); pointer-events: none; }
+  .mnt-drop-targets { position: fixed; inset: 0 0 auto; z-index: 2147483002; display: flex; justify-content: center; gap: var(--mnt-space-3); padding: var(--mnt-space-4); padding-top: max(var(--mnt-space-4), env(safe-area-inset-top)); pointer-events: none; }
   .mnt-drop-target > span {
     display: flex; align-items: center; justify-content: center; gap: var(--mnt-space-2); min-width: 132px;
     padding: var(--mnt-space-3) var(--mnt-space-5); border: 1px solid var(--mnt-border-strong); border-radius: var(--mnt-radius);
@@ -1343,7 +1343,7 @@
   .mnt-drop-target[data-target="edit"][data-hot] > span { background: var(--mnt-accent); border-color: var(--mnt-accent); color: var(--mnt-on-accent); }
   body:has(> .mnt-drop-targets) :is([data-widget="clock"], [data-widget="search"]) { opacity: .25; }
   @media (max-width: 600px) {
-    .mnt-drop-targets { padding: var(--mnt-space-3); }
+    .mnt-drop-targets { padding: var(--mnt-space-3); padding-top: max(var(--mnt-space-3), env(safe-area-inset-top)); }
     .mnt-drop-target { flex: 1; max-width: 180px; }
     .mnt-drop-target > span { min-width: 0; }
   }
