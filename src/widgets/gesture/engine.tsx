@@ -421,12 +421,17 @@ function PlacingLayer({ grid }: { grid: GridId }) {
   const root = useRef<HTMLDivElement>(null)
   const cursor = gesture.phase === 'placing' ? gesture.cursor : -1
   useLayoutEffect(() => { root.current?.querySelector<HTMLElement>(`[data-index="${cursor}"]`)?.focus() }, [cursor])
+  useLayoutEffect(() => {
+    document.documentElement.dataset.placing = ''
+    return () => { delete document.documentElement.dataset.placing }
+  }, [])
   const binding = bindingOf(grid)
   if (gesture.phase !== 'placing' || !binding) return null
   const copy = placingStrings[binding.language]
   const list = placeables(layout, gesture.carry)
   const groups = [...new Set(layout.cells.map(cell => cell.group))]
-  const box = (rect: Rect): CSSProperties => ({ left: rect.left, top: rect.top, width: rect.right - rect.left, height: rect.bottom - rect.top })
+  // Outlines sit just outside the tile or header, clear of its text.
+  const box = (rect: Rect): CSSProperties => ({ left: rect.left - 4, top: rect.top - 4, width: rect.right - rect.left + 8, height: rect.bottom - rect.top + 8 })
   const place = (index: number) => () => dispatch({ type: 'place', index })
   const targets = list.map(({ target, anchor }, index) => {
     const common = { key: index, type: 'button' as const, 'data-index': index, 'data-current': index === cursor || undefined, tabIndex: index === cursor ? 0 : -1, onClick: place(index) }
@@ -540,7 +545,8 @@ export function DragLayer({ grid, reducedMotion, render }: { grid: GridId; reduc
     return gestureStore.subscribe(position)
   }, [view])
   if (!view) return null
-  if (menu) return createPortal(<PlacingLayer grid={grid} />, document.body)
+  // Inside the page's main landmark, as the folder dialog is: its buttons are page content.
+  if (menu) return createPortal(<PlacingLayer grid={grid} />, document.querySelector('.mnt-root') ?? document.body)
   return createPortal(<>
     {view.mode === 'drag' && <DropTargets grid={grid} canEdit={view.carry.length === 1} />}
     <div ref={float} className="mnt-drag-float" inert style={{ width: lift.width, height: lift.height }}>

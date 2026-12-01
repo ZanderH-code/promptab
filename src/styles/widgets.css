@@ -1310,6 +1310,9 @@
     content: ''; position: absolute; inset: 0; pointer-events: none;
     border: 1px dashed var(--mnt-text-muted); border-radius: var(--mnt-radius);
   }
+  /* Placing from a menu has no floating copy: the website stays readable, outlined as the one moving. */
+  :root[data-placing] :is(.shortcut-wrap, .mnt-folder-dialog-item)[data-dragging="true"] > * { opacity: 1; }
+  :root[data-placing] :is(.shortcut-wrap, .mnt-folder-dialog-item)[data-dragging="true"]::after { border: 2px dashed var(--mnt-accent-text); }
   .bookmarks[data-display-drag] .shortcut-wrap { cursor: grab; }
   .bookmarks[data-display-drag] .shortcut-wrap[data-dragging="true"] { cursor: grabbing; }
   /* The overlay follows the pointer once a drag has left the folder dialog. */

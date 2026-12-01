@@ -9,30 +9,39 @@ const defaultGroups: SeedGroup[] = [
 ]
 
 async function enterEditMode(page: Page) {
-  await page.locator('.app').click({ button: 'right', position: { x: 10, y: 10 } })
-  await page.getByRole('menuitem', { name: /Manage groups|管理分组/ }).click()
+  await page.locator('.app').click({ position: { x: 10, y: 10 } })
+  await page.keyboard.press('e')
   await expect(page.locator('.drag-handle').first()).toBeEnabled()
 }
 
-async function setup(page: Page, groups: SeedGroup[] = defaultGroups) {
+/** Edit mode unless a group display is given, which the page then shows without entering it. */
+async function setup(page: Page, groups: SeedGroup[] = defaultGroups, display?: 'sections' | 'folders') {
   await seedExistingUser(page)
   await page.goto('/')
   await expect(page.locator('.clock')).toBeVisible()
-  await page.evaluate(groups => {
+  await page.evaluate(({ groups, display }) => {
     const index = JSON.parse(localStorage.getItem('profiles:v2:index')!)
     const key = 'profiles:v2:generation:' + index.generation
     const snapshot = JSON.parse(localStorage.getItem(key)!)
     const profile = snapshot.profiles.profiles[snapshot.profiles.activeProfileId]
     const item = profile.bookmarks.groups[0].items[0]
+    if (display) for (const widget of profile.widgets) if (widget.type === 'bookmarks') widget.props = { ...widget.props, groupDisplay: display }
     profile.bookmarks.groups = groups.map(group => ({
       id: group.id, name: group.name, collapsed: false,
       items: group.items.map(entry => ({ ...item, id: entry.id, name: entry.name, builtinName: undefined, builtinGroup: undefined })),
     }))
     localStorage.setItem(key, JSON.stringify(snapshot))
-  }, groups)
+  }, { groups, display })
   await page.reload()
   await expect(page.getByText(groups[0].name, { exact: true })).toBeVisible()
-  await enterEditMode(page)
+  if (!display) await enterEditMode(page)
+}
+
+/** Opens a group's header menu from the keyboard, as Shift+F10 on the focused header does. */
+async function headerMenu(page: Page, name: string) {
+  await page.locator('[data-drop-group] > .mnt-group-title').filter({ hasText: name }).focus()
+  await page.keyboard.press('Shift+F10')
+  await expect(page.getByRole('menu')).toBeVisible()
 }
 
 test('mouse drags a bookmark to another group', async ({ page }) => {
@@ -157,22 +166,91 @@ test('keyboard moves a bookmark to another group and supports undo', async ({ pa
   await expect(page.getByRole('menu')).toBeVisible()
   await page.keyboard.press('ArrowDown')
   await page.keyboard.press('ArrowDown')
-  const moveItem = page.getByRole('menuitem', { name: /Move to group|移动到分组/ })
+  const moveItem = page.getByRole('menuitem', { name: /Move to|移动到/ })
   await expect(moveItem).toBeFocused()
+  // "Move to…" leaves edit mode and places the website with the arrow keys.
   await page.keyboard.press('Enter')
-  const picker = page.getByRole('combobox', { name: /Move to|移动到/ })
-  await expect(picker).toBeVisible()
-  await picker.focus()
-  await page.keyboard.press('Tab')
-  await page.keyboard.press('Tab')
-  await expect(page.getByRole('button', { name: '移动', exact: true })).toBeFocused()
+  await expect(page.locator('.mnt-placing-banner')).toBeVisible()
+  await expect(page.locator('.drag-handle')).toHaveCount(0)
+  // Out of edit mode, Second shows as a folder: the website goes into it.
+  const target = page.getByRole('button', { name: /^(Move into Second|移到Second)$/ })
+  for (let step = 0; step < 6 && !await target.evaluate(node => node === document.activeElement); step++) await page.keyboard.press('ArrowRight')
+  await expect(target).toBeFocused()
   await page.keyboard.press('Enter')
-  const secondGroup = page.locator('.bookmarks > div').filter({ hasText: 'Second' })
-  await expect(secondGroup.locator('.shortcut').filter({ hasText: 'One' })).toBeVisible()
+  const folder = page.locator('button.mnt-folder[data-folder="b"]')
+  await expect(folder).toHaveAccessibleName(/Open folder Second with 2 websites|打开分组 Second，包含 2 个网站/)
+  await expect(folder).toBeFocused()
   await page.keyboard.press('Control+z')
   await expect(page.locator('.bookmarks > div').filter({ hasText: 'First' }).locator('.shortcut').filter({ hasText: 'One' })).toBeVisible()
   await page.reload()
   await expect(page.locator('.bookmarks > div').filter({ hasText: 'First' }).locator('.shortcut').filter({ hasText: 'One' })).toBeVisible()
+})
+
+test('reorders groups from the header menu, disables the ends and persists', async ({ page }) => {
+  await setup(page, defaultGroups, 'sections')
+  const order = () => page.locator('.bookmarks [data-drop-group]').evaluateAll(nodes => nodes.map(node => node.getAttribute('data-drop-group')))
+  const item = (name: 'Move up' | 'Move down') => page.getByRole('menuitem', { name: name === 'Move up' ? /^(Move up|上移)$/ : /^(Move down|下移)$/ })
+  await headerMenu(page, 'First')
+  await expect(item('Move up')).toBeDisabled()
+  await expect(item('Move down')).toBeEnabled()
+  await page.keyboard.press('Escape')
+  await headerMenu(page, 'Second')
+  await expect(item('Move down')).toBeDisabled()
+  await page.keyboard.press('ArrowDown')
+  await expect(item('Move up')).toBeFocused()
+  await page.keyboard.press('Enter')
+  await expect.poll(order).toEqual(['b', 'a'])
+  await page.keyboard.press('Control+z')
+  await expect.poll(order).toEqual(['a', 'b'])
+  await headerMenu(page, 'Second')
+  await item('Move up').click()
+  await expect.poll(order).toEqual(['b', 'a'])
+  await expect.poll(() => page.evaluate(() => {
+    const index = JSON.parse(localStorage.getItem('profiles:v2:index')!)
+    const snapshot = JSON.parse(localStorage.getItem('profiles:v2:generation:' + index.generation)!)
+    return snapshot.profiles.profiles[snapshot.profiles.activeProfileId].bookmarks.groups.map((group: { id: string }) => group.id)
+  })).toEqual(['b', 'a'])
+  await page.reload()
+  await expect.poll(order).toEqual(['b', 'a'])
+  await headerMenu(page, 'Second')
+  await expect(item('Move up')).toBeDisabled()
+  await item('Move down').click()
+  await expect.poll(order).toEqual(['a', 'b'])
+})
+
+test('sorts a group A–Z from the header menu and supports undo', async ({ page }) => {
+  await setup(page, [
+    { id: 'a', name: 'First', items: [{ id: 'z', name: 'Zebra' }, { id: 'a', name: 'apple' }, { id: 'm', name: 'Banana' }] },
+    { id: 'b', name: 'Second', items: [{ id: 'three', name: 'Three' }] },
+  ], 'sections')
+  const first = page.locator('[data-drop-group="a"]')
+  const ids = () => first.locator('[data-sortable-id]').evaluateAll(nodes => nodes.map(node => node.getAttribute('data-sortable-id')))
+  await expect.poll(ids).toEqual(['z', 'a', 'm'])
+  await headerMenu(page, 'Second')
+  await expect(page.getByRole('menuitem', { name: /^(Sort A–Z|按 A–Z 排序)$/ })).toBeDisabled()
+  await page.keyboard.press('Escape')
+  await headerMenu(page, 'First')
+  await page.getByRole('menuitem', { name: /^(Sort A–Z|按 A–Z 排序)$/ }).click()
+  await expect.poll(ids).toEqual(['a', 'm', 'z'])
+  await page.keyboard.press('Control+z')
+  await expect.poll(ids).toEqual(['z', 'a', 'm'])
+})
+
+test('a folder tile menu manages its group, without a collapse that would show nothing', async ({ page }) => {
+  await setup(page, defaultGroups, 'folders')
+  const folder = page.locator('button.mnt-folder[data-folder="b"]')
+  await folder.click({ button: 'right' })
+  await expect(page.getByRole('menu').getByRole('menuitem')).toHaveText(['重命名', '上移', '下移', '按 A–Z 排序', '全部打开', '删除分组'])
+  await page.getByRole('menuitem', { name: '重命名' }).click()
+  await page.getByRole('textbox', { name: '分组名称' }).fill('Later')
+  await page.getByRole('button', { name: '保存' }).click()
+  await expect(folder).toContainText('Later')
+  await folder.click({ button: 'right' })
+  await page.getByRole('menuitem', { name: '删除分组' }).click()
+  await page.getByRole('dialog').getByRole('button', { name: '删除', exact: true }).click()
+  await expect(folder).toHaveCount(0)
+  await page.keyboard.press('Control+z')
+  await expect(folder).toContainText('Later')
 })
 
 test('collapse persists and batch move and delete can be undone', async ({ page }) => {
@@ -186,8 +264,7 @@ test('collapse persists and batch move and delete can be undone', async ({ page 
   await folder.click()
   await expect(page.getByRole('dialog', { name: 'Second' }).getByText('Three', { exact: true })).toBeVisible()
   await page.getByRole('dialog', { name: 'Second' }).getByRole('button', { name: /Close folder|关闭文件夹/ }).click()
-  await page.locator('.app').click({ button: 'right', position: { x: 10, y: 10 } })
-  await page.getByRole('menuitem', { name: /Manage groups|管理分组/ }).click()
+  await page.keyboard.press('e')
   await expect(page.getByText('Three', { exact: true })).toBeHidden()
   await page.getByRole('button', { name: /Expand Second|展开 Second/ }).click()
   await page.getByRole('checkbox', { name: /Select One|选择 One/ }).check()
