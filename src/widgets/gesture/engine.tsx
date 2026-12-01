@@ -1,11 +1,11 @@
 import { Pencil, X } from 'lucide-react'
-import { useLayoutEffect, useRef, type ReactNode } from 'react'
+import { useLayoutEffect, useRef, type CSSProperties, type ReactNode } from 'react'
 import { createPortal } from 'react-dom'
 import { applyEdit } from '../../core/gesture/applyEdit'
 import { placeables, placeableTargets } from '../../core/gesture/resolveTarget'
 import { DWELL_MS, LONG_PRESS_MS, step } from '../../core/gesture/step'
 import type { Announcement, Gesture, GestureEvent, GridId, Group, GroupId, Key, Layout, Point, PointerInput, Rect, SiteId, Slot, Target } from '../../core/gesture/types'
-import { bindingOf, bindings, gestureStore, LIVE_ID, strings, useGesture, type GestureState, type GridBinding, type PendingEdit, type View } from './store'
+import { bindingOf, bindings, gestureStore, gridIds, LIVE_ID, openFolder, strings, useGesture, type GestureState, type GridBinding, type PendingEdit, type View } from './store'
 
 /**
  * The gesture engine: runs the pure machine, turns pointer and keyboard input into its events, runs its
@@ -197,13 +197,20 @@ function suppressClick() {
   return () => { released = true; timer = window.setTimeout(cleanup, 400) }
 }
 
-/** A moved node loses focus and a dropped one may be new: give focus back to the website that moved. */
+/** The folder tile `item` now sits in, when its group shows as a folder. */
+function folderOf(grid: GridId, item: SiteId) {
+  const binding = bindingOf(grid)
+  const group = binding && shown(binding.groups, gestureStore.getState().pending).find(candidate => candidate.items.some(entry => entry.id === item))
+  return group ? binding.root.current?.querySelector<HTMLElement>(`button.mnt-folder[data-folder="${CSS.escape(group.id)}"]`) : null
+}
+
+/** A moved node loses focus and a dropped one may be new: give focus back to the website that moved, or the folder it went into. */
 function restoreFocus(grid: GridId, item: SiteId) {
   let tries = 0
   const tick = () => {
     const active = document.activeElement
     if (!bindingOf(grid) || (active && active !== document.body && !active.closest('[data-parked], [data-dragging="hidden"]'))) return
-    const link = linkOf(grid, item, true)
+    const link = linkOf(grid, item, true) ?? folderOf(grid, item)
     if (link) link.focus({ preventScroll: true })
     else if (++tries < 30) requestAnimationFrame(tick)
   }
@@ -343,6 +350,110 @@ export function pickUp(grid: GridId, item: SiteId, rect: DOMRect) {
   })
 }
 
+/**
+ * "Move to…" from a menu: the grid showing `item` (the one holding `near`, the menu's origin, if any)
+ * enters placing. A grid that is still mounting (edit mode just ended) is waited for, and an open folder
+ * closes first so every target on the page can be reached.
+ */
+export function placeItem(item: SiteId, near?: Element, tries = 0) {
+  if (phase() !== 'idle') return
+  const holders = gridIds().filter(grid => bindingOf(grid)!.groups.some(group => group.items.some(entry => entry.id === item)))
+  const grid = holders.find(grid => near && scopesOf(grid).some(scope => scope.contains(near))) ?? holders.find(grid => linkOf(grid, item)) ?? holders[0]
+  const retry = () => { if (tries < 30) requestAnimationFrame(() => placeItem(item, near, tries + 1)) }
+  if (!grid) return retry()
+  if (gestureStore.getState().folder?.grid === grid) { openFolder(grid, null); return retry() }
+  measure(grid)
+  dispatch({ type: 'moveTo', grid, item })
+  if (phase() !== 'placing') return
+  let frame = 0
+  const onKey = (event: KeyboardEvent) => {
+    const key = KEYS[event.key]
+    // Tab walks from the current marker to Cancel; a focused marker or Cancel takes Enter and Space itself.
+    if (!key || key === 'Tab' || ((key === 'Enter' || key === 'Space') && event.target instanceof Element && event.target.closest('.mnt-placing'))) return
+    event.preventDefault(); event.stopPropagation()
+    dispatch({ type: 'key', key })
+  }
+  // A tap anywhere but a target cancels, and does nothing else: a website tapped by mistake does not open.
+  const onClick = (event: MouseEvent) => {
+    if (event.target instanceof Element && event.target.closest('.mnt-placing')) return
+    event.preventDefault(); event.stopPropagation()
+    dispatch({ type: 'cancel' })
+  }
+  const onScroll = () => { cancelAnimationFrame(frame); frame = requestAnimationFrame(() => measure(grid)) }
+  const listeners: [EventTarget, string, EventListener, AddEventListenerOptions][] = [
+    [window, 'keydown', onKey as EventListener, { capture: true }],
+    [document, 'click', onClick as EventListener, { capture: true }],
+    [window, 'scroll', onScroll, { capture: true, passive: true }],
+    [window, 'resize', onScroll, {}],
+  ]
+  for (const [target, type, listener, options] of listeners) target.addEventListener(type, listener, options)
+  const unsubscribe = gestureStore.subscribe(({ edit: { gesture } }) => {
+    if (gesture.phase !== 'idle') return
+    unsubscribe()
+    for (const [target, type, listener, options] of listeners) target.removeEventListener(type, listener, options)
+    cancelAnimationFrame(frame)
+    restoreFocus(grid, item)
+  })
+}
+
+const placingStrings = {
+  en: {
+    banner: 'Tap where to place it', cancel: 'Cancel',
+    at: (position: number, group: string | null) => group ? `Place at position ${position} in ${group}` : `Place at position ${position}`,
+    into: (name: string) => `Move into ${name}`,
+    end: (name: string) => `Place at the end of ${name}`,
+  },
+  'zh-CN': {
+    banner: '点按要放置的位置', cancel: '取消',
+    at: (position: number, group: string | null) => group ? `放在${group}的第 ${position} 位` : `放在第 ${position} 位`,
+    into: (name: string) => `移到${name}`,
+    end: (name: string) => `放在${name}的末尾`,
+  },
+}
+
+/**
+ * "Move to…" without a drag: a button at every slot, folder and empty group, and over each shown
+ * group's header (its end), under a banner with Cancel. Focus follows the cursor the arrow keys move.
+ */
+function PlacingLayer({ grid }: { grid: GridId }) {
+  const layout = useGesture(state => state.layout)
+  const gesture = useGesture(state => state.edit.gesture)
+  const root = useRef<HTMLDivElement>(null)
+  const cursor = gesture.phase === 'placing' ? gesture.cursor : -1
+  useLayoutEffect(() => { root.current?.querySelector<HTMLElement>(`[data-index="${cursor}"]`)?.focus() }, [cursor])
+  const binding = bindingOf(grid)
+  if (gesture.phase !== 'placing' || !binding) return null
+  const copy = placingStrings[binding.language]
+  const list = placeables(layout, gesture.carry)
+  const groups = [...new Set(layout.cells.map(cell => cell.group))]
+  const box = (rect: Rect): CSSProperties => ({ left: rect.left, top: rect.top, width: rect.right - rect.left, height: rect.bottom - rect.top })
+  const place = (index: number) => () => dispatch({ type: 'place', index })
+  const targets = list.map(({ target, anchor }, index) => {
+    const common = { key: index, type: 'button' as const, 'data-index': index, 'data-current': index === cursor || undefined, tabIndex: index === cursor ? 0 : -1, onClick: place(index) }
+    if (target.kind === 'into') {
+      const rect = [...layout.folders, ...layout.headers].find(tile => tile.group === target.group)!.rect
+      return <button {...common} className="mnt-place-into" style={box(rect)} aria-label={copy.into(binding.groupName(target.group))} />
+    }
+    if (target.kind !== 'slot') return null
+    const cells = layout.cells.filter(cell => cell.group === target.slot.group && !gesture.carry.includes(cell.site))
+    const position = target.slot.before ? cells.findIndex(cell => cell.site === target.slot.before) : cells.length
+    const cell = cells[Math.min(position, cells.length - 1)] ?? layout.cells.find(candidate => candidate.group === target.slot.group)!
+    const height = (cell.rect.bottom - cell.rect.top) * 0.8
+    return <button {...common} className="mnt-place-slot" style={{ left: anchor.x - 12, top: anchor.y - height / 2, height }}
+      aria-label={copy.at(position + 1, groups.length > 1 ? binding.groupName(target.slot.group) : null)} />
+  })
+  // A shown group's header puts the websites at its end, for a tap that misses the markers.
+  const headers = layout.headers.flatMap(({ group, rect }) => {
+    const end = list.findIndex(({ target }) => target.kind === 'slot' && target.slot.group === group && target.slot.before === null)
+    return end < 0 ? [] : [<button key={`header-${group}`} type="button" tabIndex={-1} className="mnt-place-into" style={box(rect)} aria-label={copy.end(binding.groupName(group))} onClick={place(end)} />]
+  })
+  return <div ref={root} className="mnt-placing">
+    <div className="mnt-placing-banner"><span>{copy.banner}</span><button type="button" onClick={() => dispatch({ type: 'cancel' })}>{copy.cancel}</button></div>
+    {headers}
+    {targets}
+  </div>
+}
+
 type Placed = Map<string, { x: number; y: number }>
 
 /**
@@ -406,6 +517,7 @@ function DropTargets({ grid, canEdit }: { grid: GridId; canEdit: boolean }) {
  */
 export function DragLayer({ grid, reducedMotion, render }: { grid: GridId; reducedMotion: boolean; render: (id: SiteId) => ReactNode }) {
   const view = useGesture(state => state.view?.grid === grid ? state.view : null)
+  const menu = useGesture(({ edit: { gesture } }) => gesture.phase === 'placing' && gesture.via === 'menu')
   const float = useRef<HTMLDivElement>(null), marker = useRef<HTMLDivElement>(null)
   useLayoutEffect(() => {
     if (!view) return
@@ -428,6 +540,7 @@ export function DragLayer({ grid, reducedMotion, render }: { grid: GridId; reduc
     return gestureStore.subscribe(position)
   }, [view])
   if (!view) return null
+  if (menu) return createPortal(<PlacingLayer grid={grid} />, document.body)
   return createPortal(<>
     {view.mode === 'drag' && <DropTargets grid={grid} canEdit={view.carry.length === 1} />}
     <div ref={float} className="mnt-drag-float" inert style={{ width: lift.width, height: lift.height }}>

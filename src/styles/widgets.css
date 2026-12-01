@@ -783,6 +783,9 @@
   .context-menu button:hover,.context-menu button:focus {
     background: var(--mnt-border);
   }
+  .context-menu button:disabled { color: var(--mnt-text-muted); background: none; }
+  .context-menu button[data-danger] { color: var(--mnt-danger); }
+  .context-menu [role="separator"] { height: 1px; margin: 4px 6px; background: var(--mnt-border); }
 
   /* Website editor */
   .shortcut-editor {
@@ -1347,6 +1350,21 @@
     .mnt-drop-target { flex: 1; max-width: 180px; }
     .mnt-drop-target > span { min-width: 0; }
   }
+  /* "Move to…": a 24px-wide button at every slot with a bar drawn in it, outlined folders and headers,
+     and a banner with Cancel. The current target (focused, or under the arrow keys) is solid. */
+  .mnt-placing > * { position: fixed; z-index: 2147483000; }
+  .mnt-placing-banner {
+    top: var(--mnt-space-4); left: 50%; translate: -50% 0; display: flex; align-items: center; gap: var(--mnt-space-3);
+    padding: var(--mnt-space-2) var(--mnt-space-2) var(--mnt-space-2) var(--mnt-space-4); border: 1px solid var(--mnt-border-strong);
+    border-radius: var(--mnt-radius); background: var(--mnt-bg-elevated); color: var(--mnt-text); box-shadow: var(--mnt-elev-1); font-size: var(--mnt-text-sm); white-space: nowrap;
+  }
+  .mnt-placing-banner button { padding: var(--mnt-space-2) var(--mnt-space-3); border: 1px solid var(--mnt-border-strong); border-radius: calc(var(--mnt-radius) - 4px); background: none; color: inherit; font: inherit; cursor: pointer; }
+  .mnt-place-slot { width: 24px; padding: 0; border: 0; background: none; cursor: pointer; }
+  .mnt-place-slot::before { content: ''; position: absolute; inset: 0 9px; border-radius: 3px; background: var(--mnt-accent-text); opacity: .45; }
+  .mnt-place-slot:is(:hover, :focus-visible, [data-current])::before { inset: -4px 8px; opacity: 1; }
+  .mnt-place-slot:focus-visible { outline: none; }
+  .mnt-place-into { padding: 0; border: 2px dashed var(--mnt-accent-text); border-radius: var(--mnt-radius); background: none; cursor: pointer; }
+  .mnt-place-into:is(:hover, :focus-visible, [data-current]) { border-style: solid; background: color-mix(in oklch, var(--mnt-accent-text) 14%, transparent); outline: none; }
   /* Resting on a website's centre previews the folder the drop would make. */
   [data-merge-target] .shortcut-icon { outline: 3px solid var(--mnt-accent-text); outline-offset: 3px; transform: scale(1.1); transition: transform 120ms ease; }
   .bookmarks[data-reduce-motion="true"] [data-merge-target] .shortcut-icon { transform: none; }

@@ -5,20 +5,23 @@ import { backgroundStyle, useThemeTokens, wallpaperStyle } from './useTheme'
 import { defaults, type Settings, type Shortcut } from '../core/model'
 import { finishShortcut } from '../core/shortcut'
 import { systemLanguage, toMessageRef, translate, type MessageKey, type MessageParams } from '../i18n'
-import type { ContextMenuItem } from '../ui/ContextMenu'
 import type { OnboardingAction } from '../widgets/OnboardingCard'
 import { ProfileWidgets } from '../widgets/ProfileWidgets'
 import type { ContextMenuEvent } from '../widgets/ShortcutGridContent'
 import { appLocalArea, appSessionArea } from '../platform/appStorage'
 import { hasWebRedirect, pendingWebIntent } from '../platform/webFlow'
-import { moveBookmarks } from '../core/gesture/moveBookmarks'
+import type { SiteId } from '../core/gesture/types'
+import { loadEngine } from '../widgets/gesture/store'
+import type { GroupDialogState } from '../widgets/GroupDialog'
+import type { MenuActions, MenuState, MenuTarget } from './menus'
 import { Banners, PreviewBanner, SafeModeBanner } from '../features/banners/Banners'
 import { useSafeMode } from './safeMode'
 import { assets, createAppProfileStorage, createAppThemeLibrary, useSettings } from './useSettings'
 import { useAssetFonts } from './useAssetFonts'
 import { useUserCss } from './useUserCss'
 import { useWallpaper } from './useWallpaper'
-const ContextMenu = lazy(() => import('../ui/ContextMenu').then(m => ({ default: m.ContextMenu })))
+const AppMenu = lazy(() => import('./menus').then(m => ({ default: m.AppMenu })))
+const GroupDialog = lazy(() => import('../widgets/GroupDialog').then(m => ({ default: m.GroupDialog })))
 const FormDialog = lazy(() => import('../ui/FormDialog').then(m => ({ default: m.FormDialog })))
 const KeyboardHelp = lazy(() => import('./KeyboardHelp').then(m => ({ default: m.KeyboardHelp })))
 
@@ -28,17 +31,12 @@ const BackupSection = lazy(() => import('../features/settings/BackupSection').th
 const ShortcutEditor = lazy(() => import('../features/shortcut-editor/ShortcutEditor').then(m => ({ default: m.ShortcutEditor })))
 const WallpaperVideo = lazy(() => import('../features/wallpaper/WallpaperVideo').then(m => ({ default: m.WallpaperVideo })))
 
-type MenuTarget = 'background' | 'clock' | 'search' | 'shortcut' | 'group'
-type MenuState = { x: number; y: number; target: MenuTarget; shortcut?: Shortcut; group?: ProfileV2['bookmarks']['groups'][number]; focusTarget?: HTMLElement }
-/** `groupId` is empty when the website goes into a new group named `name`. */
-type MoveState = { shortcut: Shortcut; groupId: string; name: string; invalid?: boolean }
 
 /** Widgets re-render only when their data changes, not whenever a menu, dialog or banner in App does. */
 const Widgets = memo(ProfileWidgets)
 const WIDGET_HANDLERS = ['onOnboardingAction', 'onContextMenu', 'onGroups', 'onGroupContextMenu', 'onOpenAll', 'onRemove', 'onMove', 'onAdd', 'onBookmarkContextMenu', 'onCloseMenu', 'onOpenSettings', 'onEnterEditMode', 'onAccent', 'onWidgetChange'] as const
 type WidgetHandlers = Required<Pick<ComponentProps<typeof ProfileWidgets>, typeof WIDGET_HANDLERS[number]>>
 
-const MENU_MARGIN = 180
 const ICON_RADIUS = { circle: '50%', rounded: '24%', square: '4px' } as const
 const WB_WIDTH_KEY = 'promptab.workbench.width'
 const WB_DEFAULT_WIDTH = 430
@@ -161,7 +159,7 @@ export default function App() {
   /** The onboarding step the person opened, so the card can stay until that step is actually done. */
   const onboardingStep = useRef<OnboardingAction | null>(null)
   const [menu, setMenu] = useState<MenuState | null>(null)
-  const [moving, setMoving] = useState<MoveState | null>(null)
+  const [groupDialog, setGroupDialog] = useState<GroupDialogState | null>(null)
   const closeMenu = useCallback(() => setMenu(null), [])
   const tryGeneration = useRef(0)
   useEffect(() => {
@@ -253,12 +251,10 @@ export default function App() {
   const imageStyle = profile ? wallpaperStyle(profile, wallpaper.url) : null
   const videoBackground = profile?.background.type === 'video' ? profile.background.video : undefined
 
-  const openMenu = (event: ContextMenuEvent, target: MenuTarget, options: { clamp?: boolean; shortcut?: Shortcut; group?: ProfileV2['bookmarks']['groups'][number] } = {}) => {
+  const openMenu = (event: ContextMenuEvent, target: MenuTarget, options: Pick<MenuState, 'shortcut' | 'group' | 'collapsible'> = {}) => {
     event.preventDefault()
     event.stopPropagation()
-    const x = options.clamp ? Math.min(event.clientX, window.innerWidth - MENU_MARGIN) : event.clientX
-    const y = options.clamp ? Math.min(event.clientY, window.innerHeight - MENU_MARGIN) : event.clientY
-    setMenu({ x, y, target, shortcut: options.shortcut, group: options.group, focusTarget: event.focusTarget })
+    setMenu({ x: event.clientX, y: event.clientY, target, ...options, focusTarget: event.focusTarget })
   }
 
   const dismissOnboarding = () => {
@@ -337,23 +333,10 @@ export default function App() {
     patch({ shortcuts: s.shortcuts.filter(item => item.id !== shortcut.id) })
   }
 
-  const openMoveDialog = (shortcut: Shortcut) => {
-    const current = profile?.bookmarks.groups.find(group => group.items.some(item => item.id === shortcut.id))
-    const target = profile?.bookmarks.groups.find(group => group.id !== current?.id)
-    // With a single group there is nowhere to move to yet; offer a new group instead of doing nothing.
-    setMoving({ shortcut, groupId: target?.id ?? '', name: '' })
-  }
-
-  const moveShortcut = () => {
-    if (!moving) return
-    const name = moving.name.trim()
-    if (!moving.groupId && !name) { setMoving({ ...moving, invalid: true }); return }
-    const groupId = moving.groupId || crypto.randomUUID()
-    run((st, id) => st.getState().updateProfile(id, p => {
-      const groups = moving.groupId ? p.bookmarks.groups : [...p.bookmarks.groups, { id: groupId, name, collapsed: false, items: [] }]
-      return { ...p, meta: { ...p.meta, updatedAt: new Date().toISOString() }, bookmarks: { ...p.bookmarks, groups: moveBookmarks(groups, [moving.shortcut.id], groupId) } }
-    }))
-    setMoving(null)
+  /** "Move to…": tap or arrow to where the website goes. Edit mode has no gesture grid, so it ends first. */
+  const placeWebsite = (shortcut: Shortcut, near?: HTMLElement) => {
+    setEditMode(false)
+    void loadEngine().then(engine => engine.placeItem(shortcut.id as SiteId, near), () => {})
   }
 
   function saveShortcut(event: FormEvent<HTMLFormElement>, groupId?: string) {
@@ -368,25 +351,20 @@ export default function App() {
     setEditing(null)
   }
 
-  function menuItems(state: MenuState): ContextMenuItem[] {
-    const { shortcut } = state
-    if (state.target === 'group' && state.group) return [{ label: t('groups.openAll'), onSelect: () => openGroupLinks(state.group!) }]
-    if (state.target === 'shortcut' && shortcut) {
-      return [
-        { label: t('shortcuts.edit'), onSelect: () => setEditing(shortcut) },
-        { label: t('shortcuts.reorder'), onSelect: () => setEditMode(true) },
-        { label: t('shortcuts.moveToGroup'), onSelect: () => openMoveDialog(shortcut) },
-        { label: t('shortcuts.delete'), onSelect: () => removeShortcut(shortcut) },
-      ]
-    }
-    const section = state.target === 'clock' ? 'component-settings' : state.target === 'search' ? 'search-settings' : 'wallpaper-settings'
-    const label = state.target === 'clock' ? 'menu.clockSettings' : state.target === 'search' ? 'menu.searchSettings' : 'menu.desktopSettings'
-    const items: ContextMenuItem[] = [{ label: t(label), onSelect: () => openSettings(section) }]
-    if (state.target === 'background') {
-      items.push({ label: t('shortcuts.add'), onSelect: () => setEditing(newShortcut('#90d5cd')) })
-      items.push({ label: t('groups.manage'), onSelect: () => setEditMode(true) })
-    }
-    return items
+  const menuActions: MenuActions = {
+    groups: profile?.bookmarks.groups ?? [],
+    language: s.language,
+    shortcutName: item => { const live = s.shortcuts.find(candidate => candidate.id === item.id) ?? item; return live.builtinName === 'sample-website' ? t('builtin.sampleWebsite') : live.name },
+    onGroups: update => widgetHandlers.current!.onGroups(update),
+    openSettings,
+    addWebsite: () => { addGroupId.current = undefined; setEditing(newShortcut('#90d5cd')) },
+    addGroup: () => setGroupDialog({ kind: 'name', value: '' }),
+    editWebsite: setEditing,
+    placeWebsite,
+    removeWebsite: removeShortcut,
+    renameGroup: group => setGroupDialog({ kind: 'name', id: group.id, value: group.builtinName === 'quick-links' ? t('builtin.quickLinks') : group.name }),
+    deleteGroup: group => setGroupDialog({ kind: 'delete', id: group.id }),
+    openAll: openGroupLinks,
   }
 
   const previewLabel = store?.getState().preview?.label
@@ -410,12 +388,12 @@ export default function App() {
     },
     onContextMenu: event => openMenu(event, 'clock'),
     onGroups: update => run((st, id) => st.getState().updateProfile(id, p => ({ ...p, meta: { ...p.meta, updatedAt: new Date().toISOString() }, bookmarks: { ...p.bookmarks, groups: update(p.bookmarks.groups) } }), undefined, true)),
-    onGroupContextMenu: (event, group) => openMenu(event, 'group', { clamp: true, group }),
+    onGroupContextMenu: (event, group, options) => openMenu(event, 'group', { group, collapsible: options?.collapsible }),
     onOpenAll: openGroupLinks,
     onRemove: removeShortcut,
-    onMove: openMoveDialog,
+    onMove: shortcut => placeWebsite(shortcut),
     onAdd: groupId => { addGroupId.current = groupId; setEditing(newShortcut('#b0a092')) },
-    onBookmarkContextMenu: (event, shortcut) => openMenu(event, 'shortcut', { clamp: true, shortcut }),
+    onBookmarkContextMenu: (event, shortcut) => openMenu(event, 'shortcut', { shortcut }),
     onCloseMenu: closeMenu,
     onOpenSettings: section => openSettings(section),
     onEnterEditMode: () => setEditMode(true),
@@ -453,7 +431,7 @@ export default function App() {
           data-theme-mode={s.theme}
           style={style}
           onClick={closeMenu}
-          onContextMenu={event => openMenu(event, 'background', { clamp: true })}
+          onContextMenu={event => openMenu(event, 'background')}
         >
           <h1 className="visually-hidden">Promptab</h1>
           {(previewingCanvas || safe) && (
@@ -512,7 +490,7 @@ export default function App() {
           )}
           {editMode && <nav className="edit-toolbar" aria-label={t('edit.toolbar')}>
             <button type="button" onClick={() => setEditing(newShortcut('#b0a092'))}><Plus size={18} aria-hidden="true" />{t('shortcuts.add')}</button>
-            <button type="button" onClick={() => window.dispatchEvent(new CustomEvent('mnt:add-group', { cancelable: true }))}><Plus size={18} aria-hidden="true" />{t('groups.add')}</button>
+            <button type="button" onClick={() => setGroupDialog({ kind: 'name', value: '' })}><Plus size={18} aria-hidden="true" />{t('groups.add')}</button>
             <button type="button" onClick={() => openSettings('widgets')}><Plus size={18} aria-hidden="true" />{t('edit.addWidget')}</button>
             <button type="button" onClick={() => setEditMode(false)}><Check size={18} aria-hidden="true" />{t('groups.done')}</button>
           </nav>}
@@ -529,17 +507,10 @@ export default function App() {
           />}
 
           <Suspense fallback={null}>
-            {menu && <ContextMenu x={menu.x} y={menu.y} items={menuItems(menu)} onClose={closeMenu} returnFocus={menu.focusTarget} />}
+            {menu && <AppMenu state={menu} actions={menuActions} t={t} onClose={closeMenu} />}
+            {groupDialog && <GroupDialog dialog={groupDialog} t={t} onChange={setGroupDialog} onGroups={menuActions.onGroups} />}
             {keyboardHelpOpen && <KeyboardHelp t={t} onClose={() => setKeyboardHelpOpen(false)} />}
           </Suspense>
-          {moving && profile && <Suspense fallback={null}><FormDialog title={t('shortcuts.moveDialog')} cancelLabel={t('common.cancel')} submitLabel={t('shortcuts.moveConfirm')} onCancel={() => setMoving(null)} onSubmit={moveShortcut}>
-            <label className="stack">{t('groups.moveTo')}<select autoFocus={!!moving.groupId} value={moving.groupId} onChange={event => setMoving({ ...moving, groupId: event.target.value, invalid: false })}>
-              {profile.bookmarks.groups.filter(group => !group.items.some(item => item.id === moving.shortcut.id)).map(group => <option key={group.id} value={group.id}>{group.builtinName === 'quick-links' ? t('builtin.quickLinks') : group.name}</option>)}
-              <option value="">{t('groups.newGroupOption')}</option>
-            </select></label>
-            {!moving.groupId && <label className="stack">{t('groups.newGroupName')}<input autoFocus maxLength={60} value={moving.name} aria-invalid={moving.invalid || undefined} onChange={event => setMoving({ ...moving, name: event.target.value, invalid: false })} /></label>}
-            {!moving.groupId && moving.invalid && <small role="alert" className="mnt-form-error">{t('groups.nameRequired')}</small>}
-          </FormDialog></Suspense>}
           {confirmOpenGroup && <Suspense fallback={null}><FormDialog
             title={t('groups.confirmOpenAll', { count: confirmOpenGroup.items.length })}
             cancelLabel={t('common.cancel')}
