@@ -1,5 +1,9 @@
 # Promptab：产品与实施计划 v2
 
+## Release status — 0.29.0
+
+0.29.0 redoes Google Drive sync: one Google account, a single restore-or-back-up choice on first sign-in, then automatic sync of the whole collection with per-device active profiles and undo of the last pull. The hosted web app (including mobile) can now sign in and share the same Drive app folder. Browser built-in sync (`storage.sync`) is removed and its data cleaned up once. One-color icon mode now replaces automatic site images with accent-colored letters. Permissions are unchanged; the privacy policy and listing describe the web sync and the removal of browser sync. 0.28.0 is live in Edge Add-ons and the Chrome Web Store.
+
 ## Release status — 0.28.0
 
 0.28.0 introduces the Quiet Workbench v2.0 overhaul: a side-by-side resizable desktop workbench (`Ctrl/⌘\`) with a persistent header (Undo with count badge, Safe Mode toggle, collapse) and 3 frequency-tiered tabs (**AI Studio**, **Canvas & Widgets**, **Backup & Safety**), live theme sync with the active home palette while guarding the workbench from custom CSS, a clean home screen with a subtle right-edge handle and compact onboarding bar, 3 new layout templates (`left-sidebar`, `bottom-dock`, `editorial-cards`), 3 new presets (`studio`, `swiss`, `ink`), compact horizontal bookmark cards, inline shortcut/profile/theme management without native browser prompts, auto-preview on AI paste, quick AI snapshot switching, and custom OpenAI-compatible BYOK endpoints with opt-in session key memory. Permissions and data use are unchanged. 0.27.0 is live in Edge Add-ons and the Chrome Web Store.

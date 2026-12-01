@@ -4,6 +4,22 @@ All notable changes to Promptab are documented here. This project follows [Keep 
 
 ## [Unreleased]
 
+## [0.29.0]
+
+### Changed
+
+- **Google Drive sync redone**: sign in with one Google account, then choose once to restore from the cloud or back up to it; after that every change syncs automatically. The whole collection syncs (every profile, settings, saved themes, wallpapers, videos, fonts and shortcut images), each device keeps its own active profile, and the last pull can be undone.
+- **Sync in the web app**: the hosted web app (including on phones) signs in to the same Google account and shares the same Drive app folder as the extension.
+- **One-color icon mode** ("One-color icons in the accent color") now replaces automatic site images with accent-colored letter icons, so the grid never mixes full-color images and glyphs.
+
+### Removed
+
+- Browser built-in sync (`storage.sync`). People upgrading with it on are not enrolled in Drive sync; its stored chunks are cleaned up once.
+
+### Security
+
+- Deleting the Drive copy only ever erases the Google account the tab shows: every request is bound to that account, and another tab's account switch or sign-out aborts instead of redirecting the delete.
+
 ## [0.28.0]
 
 ### Added
