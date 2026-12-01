@@ -11,17 +11,32 @@ function fakeDrive() {
   const files: DriveFile[] = []
   let seq = 0
   const cors = { 'access-control-allow-origin': '*', 'access-control-allow-headers': 'authorization, content-type', 'access-control-allow-methods': 'GET, POST, PATCH, DELETE' }
+  const multipart = (body: Buffer, contentType: string) => {
+    const boundary = /boundary="?([^";]+)"?/.exec(contentType)?.[1]
+    if (!boundary) throw new Error('missing boundary')
+    const text = body.toString('latin1')
+    const first = text.indexOf(`--${boundary}\r\n`)
+    const metadataStart = text.indexOf('\r\n\r\n', first) + 4
+    const second = text.indexOf(`\r\n--${boundary}\r\n`, metadataStart)
+    const mediaStart = text.indexOf('\r\n\r\n', second) + 4
+    const end = text.indexOf(`\r\n--${boundary}--`, mediaStart)
+    if (first < 0 || second < 0 || end < 0) throw new Error('invalid multipart body')
+    return {
+      metadata: JSON.parse(text.slice(metadataStart, second)) as { name: string; mimeType: string },
+      media: Buffer.from(text.slice(mediaStart, end), 'latin1'),
+    }
+  }
   const handle = async (route: Route) => {
     const request = route.request()
     const url = new URL(request.url())
     if (request.method() === 'OPTIONS') return route.fulfill({ status: 204, headers: cors })
     if (request.headers().authorization !== 'Bearer web-token') return route.fulfill({ status: 401, headers: cors, body: '' })
     if (url.pathname === '/drive/v3/files' && request.method() === 'GET') {
-      return route.fulfill({ headers: cors, json: { files: files.map(file => ({ id: file.id, name: file.name, mimeType: file.mime, modifiedTime: new Date(file.modified).toISOString() })) } })
+      return route.fulfill({ headers: cors, json: { files: files.map(file => ({ id: file.id, name: file.name, mimeType: file.mime, size: String(file.body.length), modifiedTime: new Date(file.modified).toISOString() })) } })
     }
-    if (url.pathname === '/drive/v3/files' && request.method() === 'POST') {
-      const metadata = JSON.parse(request.postData() ?? '{}') as { name: string; mimeType: string }
-      const file: DriveFile = { id: `file-${++seq}`, name: metadata.name, mime: metadata.mimeType, body: Buffer.alloc(0), modified: ++seq }
+    if (url.pathname === '/upload/drive/v3/files' && request.method() === 'POST') {
+      const { metadata, media } = multipart(request.postDataBuffer() ?? Buffer.alloc(0), request.headers()['content-type'] ?? '')
+      const file: DriveFile = { id: `file-${++seq}`, name: metadata.name, mime: metadata.mimeType, body: media, modified: ++seq }
       files.push(file)
       return route.fulfill({ headers: cors, json: { id: file.id } })
     }

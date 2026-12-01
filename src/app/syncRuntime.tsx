@@ -4,10 +4,12 @@ import type { ProfileStore } from '../store/profile'
 import type { ProfileV2 } from '../core/schema/profile'
 import type { SavedTheme } from '../core/themes/library'
 import {
-  buildLocalState, mergeStates, parseSyncBase, profileFromSynced, referencedAssetIds, sectionsMatchProfile,
-  stateDiffersFromLocal, stateFromProfiles, stateIsEmpty, statePreview, stateToBase, valueHash,
+  backupState, buildLocalState, maxStateTime, mergeStates, parseSyncBase, profileFromSynced, referencedAssetIds,
+  sectionsMatchProfile, stateDiffersFromLocal, stateFromProfiles, stateIsEmpty, statePreview, stateToBase,
+  themesEqual, themesFromState, valueHash,
   type SyncBase, type SyncPreview, type SyncState,
 } from '../core/syncState'
+import { MAX_WALLPAPER_VIDEO_BYTES } from '../core/video'
 import { DriveAuthError, googleDriveCloud, type DriveCloud } from '../core/gdrive'
 import { syncText, type SyncMessage } from '../core/syncMessages'
 import type { Language } from '../i18n'
@@ -19,7 +21,11 @@ import {
 import { extensionStorage } from '../platform/extension'
 import { assets, createAppThemeLibrary } from './useSettings'
 
-type Themes = { read(): Promise<SavedTheme[]>; write(themes: SavedTheme[]): Promise<void> }
+type Themes = {
+  read(): Promise<SavedTheme[]>
+  write(themes: SavedTheme[]): Promise<void>
+  subscribe?(listener: () => void): () => void
+}
 type AssetLibrary = {
   list(): Promise<{ id: string; blob: Blob }[]>
   get(reference: string): Promise<Blob | undefined>
@@ -52,6 +58,7 @@ type Snapshot = {
 
 const ENABLED = 'mnt.sync.enabled'
 const BASE = 'mnt.sync.base.v2'
+const PROVIDER = 'mnt.sync.provider'
 const AUTH_PENDING = 'mnt.gdrive.authPending'
 const SIGN_IN_NOTICE = 'mnt.gdrive.signInNoticed'
 const CLEANUP = 'mnt.sync.cleanup.v2'
@@ -88,6 +95,8 @@ export function createSyncController(store: StoreApi<ProfileStore>, api: Api, lo
   let choiceState: SyncState | null = null
   let undoSnapshot: Undo | null = null
   let undoRevision: number | null = null
+  /** `choice` means the snapshot came from a first-run restore, which must be undone locally only. */
+  let undoMode: 'choice' | 'merge' = 'merge'
   let enabling = false
   let queue = Promise.resolve()
   const now = api.now ?? (() => Date.now())
@@ -120,7 +129,7 @@ export function createSyncController(store: StoreApi<ProfileStore>, api: Api, lo
     if (background && (name === 'TimeoutError' || (name === 'TypeError' && typeof navigator !== 'undefined' && navigator.onLine === false))) return
     set({ status: String(error).toLowerCase().includes('quota') ? 'quota' : 'error' })
   }
-  const run = (task: () => Promise<void>, background = false) => {
+  const run = (task: () => Promise<unknown>, background = false) => {
     queue = queue.then(() => lock(async () => {
       if (stopped) return
       set({ busy: true })
@@ -134,16 +143,22 @@ export function createSyncController(store: StoreApi<ProfileStore>, api: Api, lo
     const ids = referencedAssetIds(state)
     if (!ids.length) return
     const local = new Map((await api.assets.list()).map(record => [record.id, record.blob]))
+    // One listing per sync serves the presence check, the size check and the download candidates.
     const cloud = await api.cloud.listAssets()
+    const addAsset = (blob: Blob) => api.assets.add(blob, blob.type.startsWith('video/') ? MAX_WALLPAPER_VIDEO_BYTES : undefined)
     for (const id of ids) {
-      if (!local.has(id)) {
-        const blob = await api.cloud.downloadAsset(id)
-        if (!blob) continue
-        const reference = await api.assets.add(blob)
-        if (reference !== `mnt-asset:${id}`) throw new Error('Asset ID mismatch')
-        local.set(id, blob)
+      const stored = cloud.get(id)
+      if (!local.has(id) && stored) {
+        const blob = await api.cloud.downloadAsset(id, stored.files)
+        if (blob) {
+          const reference = await addAsset(blob)
+          if (reference !== `mnt-asset:${id}`) throw new Error('Asset ID mismatch')
+          local.set(id, blob)
+        }
       }
-      if (!cloud.has(id)) await api.cloud.uploadAsset(id, local.get(id)!)
+      const blob = local.get(id)
+      // A cloud copy with the wrong size is truncated; uploadAsset replaces it in place.
+      if (blob && blob.size > 0 && stored?.size !== blob.size) await api.cloud.uploadAsset(id, blob, stored?.files.map(file => file.id) ?? [])
     }
   }
 
@@ -175,9 +190,11 @@ export function createSyncController(store: StoreApi<ProfileStore>, api: Api, lo
     const active = store.getState().activeProfileId
     const activeProfileId = Object.hasOwn(state.profiles, active) ? active : next[0].meta.id
     const themes = await api.themes.read()
-    const themesChanged = valueHash(themes) !== valueHash(state.themes.value)
+    const incomingThemes = themesFromState(state)
+    const themesChanged = !themesEqual(themes, incomingThemes)
     undoSnapshot = { profiles: structuredClone(current), activeProfileId: active, themes: structuredClone(themes) }
-    if (themesChanged) await applyCollection({ profiles: next, activeProfileId }, state.themes.value)
+    undoMode = 'merge'
+    if (themesChanged) await applyCollection({ profiles: next, activeProfileId }, incomingThemes)
     else await applyCollection({ profiles: next, activeProfileId })
     undoRevision = store.getState().revision
     set({ canUndo: true })
@@ -189,8 +206,9 @@ export function createSyncController(store: StoreApi<ProfileStore>, api: Api, lo
     const themes = await api.themes.read()
     if (!cloud || stateIsEmpty(cloud)) {
       const state = stateFromProfiles(localProfiles, themes, now())
-      await api.cloud.writeState(state)
+      // Assets first: the state document must never name a file that is not stored yet.
       await syncAssets(state)
+      await api.cloud.writeState(state)
       await saveBase(state)
       set({ enabled: true, choice: null, status: 'synced' })
       return
@@ -213,38 +231,48 @@ export function createSyncController(store: StoreApi<ProfileStore>, api: Api, lo
     await api.local.remove(AUTH_PENDING)
   }
 
-  const reconcile = async () => {
-    if (choiceState) return
-    if ((await api.local.get(ENABLED))[ENABLED] !== true) {
-      if (snapshot.enabled) set({ enabled: false })
-      return
+  /** Merge and possibly write the cloud copy; returns whether this run actually pushed a new state. */
+  const reconcile = async (): Promise<boolean> => {
+    // Another tab may have finished the choice, signed out or deleted the cloud since this one looked.
+    const settings = await api.local.get([ENABLED, BASE])
+    if (settings[ENABLED] !== true) {
+      choiceState = null
+      if (snapshot.enabled || snapshot.choice) set({ enabled: false, choice: null })
+      return false
+    }
+    await readBase()
+    if (choiceState) {
+      // A saved base means another tab resolved the first-use choice; do not keep showing it here.
+      if (!base) return false
+      choiceState = null
+      set({ choice: null })
     }
     // Adopt what other tabs committed before comparing anything.
     await store.getState().refresh()
     const remote = await api.cloud.readState()
-    await readBase()
     if (!remote) {
       // A missing cloud after a previous successful sync may be an intentional deletion.
-      if (base) { set({ status: 'missing' }); return }
+      if (base) { set({ status: 'missing' }); return false }
       const state = stateFromProfiles(profiles(), await api.themes.read(), now())
-      await api.cloud.writeState(state)
       await syncAssets(state)
+      await api.cloud.writeState(state)
       await saveBase(state)
       set({ status: 'synced' })
-      return
+      return true
     }
     if (!base) {
       // Signed in to a different account, or a copy this device never agreed with: never merge blindly.
       choiceState = remote
       set({ choice: statePreview(remote), status: 'choose' })
-      return
+      return false
     }
     const localProfiles = profiles()
     const themes = await api.themes.read()
     const merged = mergeStates(buildLocalState(localProfiles, themes, base, now()), remote)
     const changed = stateDiffersFromLocal(merged, localProfiles, themes)
     const push = stateKey(merged) !== stateKey(remote)
-    if (changed || push) await syncAssets(merged)
+    // Fetch references this device is missing even when no section changed (for example after storage eviction).
+    await syncAssets(merged)
     if (changed) await applyState(merged)
     if (push) await api.cloud.writeState(merged)
     await saveBase(merged)
@@ -254,6 +282,7 @@ export function createSyncController(store: StoreApi<ProfileStore>, api: Api, lo
       set({ needsSignIn: false })
       if (api.session) await api.session.set({ [SIGN_IN_NOTICE]: false })
     }
+    return push
   }
 
   const timer = (() => {
@@ -265,14 +294,19 @@ export function createSyncController(store: StoreApi<ProfileStore>, api: Api, lo
     return { schedule: debounce, cancel: () => clearTimeout(handle) }
   })()
   const unsubscribe = store.subscribe((state, previous) => {
-    if (state.profiles !== previous.profiles || state.activeProfileId !== previous.activeProfileId) timer.schedule()
+    // Which profile this device shows is per-device; only profile data itself belongs in the cloud.
+    if (state.profiles !== previous.profiles) timer.schedule()
   })
+  const unsubscribeThemes = api.themes.subscribe?.(timer.schedule)
   const unwatch = api.cloud.watch?.(timer.schedule)
 
   const start = async () => {
     // One-time cleanup of the removed browser-sync provider, also for people upgrading from 0.28.
     const cleaned = await api.local.get(CLEANUP)
     if (cleaned[CLEANUP] !== true) {
+      const old = await api.local.get([ENABLED, PROVIDER])
+      // 0.28 stored a provider. A browser-sync user (or one without a provider) must not be enrolled in Drive.
+      if (old[ENABLED] === true && old[PROVIDER] !== 'gdrive') await api.local.set({ [ENABLED]: false })
       await api.local.remove(OLD_KEYS)
       const syncArea = extensionStorage()?.sync
       if (syncArea) {
@@ -297,53 +331,80 @@ export function createSyncController(store: StoreApi<ProfileStore>, api: Api, lo
     signIn: async () => {
       if (enabling) return
       enabling = true
-      set({ status: null })
-      const redirect = api.authMode === 'redirect'
-      // Coming back from an expired-token sign-in is a resume: the existing base already names the copy to merge.
-      const resuming = redirect && (await api.local.get(BASE))[BASE] !== undefined
-      if (resuming) await api.local.remove(AUTH_PENDING)
-      await api.local.set({ [ENABLED]: true, ...(redirect && !resuming ? { [AUTH_PENDING]: true } : {}) })
+      let wasEnabled = false
       try {
+        set({ status: null })
+        const redirect = api.authMode === 'redirect'
+        const values = await api.local.get([ENABLED, BASE])
+        wasEnabled = values[ENABLED] === true
+        // Coming back after an expired token is a resume: the existing base already names the copy to merge.
+        const resuming = values[BASE] !== undefined
+        if (redirect) {
+          // The page is about to unload, so the pending state has to be stored before the redirect starts.
+          await api.local.set({ [ENABLED]: true, ...(resuming ? {} : { [AUTH_PENDING]: true }) })
+          if (resuming) await api.local.remove(AUTH_PENDING)
+          const started = await (api.cloud.connect?.() ?? Promise.resolve(true))
+          if (!started && !wasEnabled) {
+            await api.local.remove(AUTH_PENDING)
+            await api.local.set({ [ENABLED]: false })
+            set({ enabled: false, status: 'signInFailed' })
+          }
+          return
+        }
         const connected = await (api.cloud.connect?.() ?? Promise.resolve(true))
         if (!connected) {
           await api.local.remove(AUTH_PENDING)
-          await api.local.set({ [ENABLED]: false })
-          set({ enabled: false, status: 'signInFailed' })
+          // Declining the prompt must not turn off sync that was already working.
+          if (!wasEnabled) await api.local.set({ [ENABLED]: false })
+          set({ enabled: wasEnabled, status: 'signInFailed' })
           return
         }
-        if (redirect) return
+        // Only store "enabled" once Google actually granted access.
+        await api.local.set({ [ENABLED]: true })
         await run(async () => {
-          await beginEnable()
+          if (resuming) await reconcile()
+          else await beginEnable()
           await api.local.remove(AUTH_PENDING)
           if (api.session) await api.session.set({ [SIGN_IN_NOTICE]: false })
           set({ needsSignIn: false })
         })
       } catch (error) {
         await api.local.remove(AUTH_PENDING)
-        await api.local.set({ [ENABLED]: false })
-        set({ enabled: false })
+        if (!wasEnabled) {
+          await api.local.set({ [ENABLED]: false })
+          set({ enabled: false })
+        }
         await fail(error)
       } finally {
-        if (!redirect) enabling = false
+        enabling = false
       }
     },
     restore: () => run(async () => {
       if (!choiceState) return
       const state = choiceState
+      // A queued edit from another tab must be part of the undo snapshot.
+      await store.getState().refresh()
       await syncAssets(state)
       await applyState(state)
       await saveBase(state)
-      choiceState = null
+      // Keep the remote copy so undo can go back to the choice instead of guessing a merge.
+      choiceState = state
+      undoMode = 'choice'
       set({ choice: null, status: 'pulled' })
     }),
     backup: () => run(async () => {
       if (!choiceState) return
-      const state = stateFromProfiles(profiles(), await api.themes.read(), now())
+      await store.getState().refresh()
+      const remote = await api.cloud.readState()
+      const floor = Math.max(now(), (remote ? maxStateTime(remote) : 0) + 1)
+      const state = backupState(profiles(), await api.themes.read(), remote, floor)
       await syncAssets(state)
       await api.cloud.writeState(state)
       await saveBase(state)
       choiceState = null
       undoSnapshot = null
+      undoRevision = null
+      undoMode = 'merge'
       set({ choice: null, canUndo: false, status: 'synced' })
     }),
     undo: () => run(async () => {
@@ -353,25 +414,43 @@ export function createSyncController(store: StoreApi<ProfileStore>, api: Api, lo
         set({ canUndo: false, status: 'undoUnavailable' })
         return
       }
-      const snapshotState = undoSnapshot
-      // The restored values must be newer than the copy this device just pulled, or the next merge brings it back.
-      const agreedAt = base ? Math.max(base.themes.at, ...Object.values(base.profiles).flatMap(sections => Object.values(sections).map(entry => entry.at))) : 0
-      const updatedAt = new Date(Math.max(now(), agreedAt + 1)).toISOString()
-      // Bump the edit time so these values win the next merge and are pushed, not immediately re-pulled.
-      const restored = snapshotState.profiles.map(profile => ({ ...structuredClone(profile), meta: { ...profile.meta, updatedAt } }))
-      const ids = new Set(restored.map(profile => profile.meta.id))
-      const activeProfileId = ids.has(snapshotState.activeProfileId) ? snapshotState.activeProfileId : restored[0].meta.id
-      await applyCollection({ profiles: restored, activeProfileId }, snapshotState.themes)
+      const saved = undoSnapshot
       undoSnapshot = null
       set({ canUndo: false })
-      await reconcile()
-      set({ status: 'undone' })
+      if (undoMode === 'choice') {
+        // The first-run restore never agreed with the cloud: undo is local, keeps the cloud intact and
+        // returns to the restore/backup choice. Pushing tombstones here would delete the other device's data.
+        await applyCollection({ profiles: structuredClone(saved.profiles), activeProfileId: saved.activeProfileId }, structuredClone(saved.themes))
+        await api.local.remove(BASE)
+        base = null
+        undoMode = 'merge'
+        set({ choice: choiceState ? statePreview(choiceState) : null, status: choiceState ? 'choose' : 'off' })
+        return
+      }
+      // Only undo what this device pulled: profiles other devices added since the snapshot stay untouched.
+      const byId = new Map(profiles().map(profile => [profile.meta.id, profile]))
+      const agreedAt = base ? Math.max(0,
+        ...Object.values(base.profiles).flatMap(sections => Object.values(sections).map(entry => entry.at)),
+        ...Object.values(base.deleted),
+        ...Object.values(base.themes.items).map(item => item.at),
+        ...Object.values(base.themes.deleted),
+      ) : 0
+      const updatedAt = new Date(Math.max(now(), agreedAt + 1)).toISOString()
+      for (const profile of saved.profiles) byId.set(profile.meta.id, { ...structuredClone(profile), meta: { ...profile.meta, updatedAt } })
+      const restored = [...byId.values()]
+      const activeProfileId = byId.has(saved.activeProfileId) ? saved.activeProfileId : restored[0].meta.id
+      const themes = new Map((await api.themes.read()).map(theme => [theme.id, theme]))
+      for (const theme of saved.themes) themes.set(theme.id, structuredClone(theme))
+      await applyCollection({ profiles: restored, activeProfileId }, [...themes.values()])
+      // Report success only when the restored values actually reached Drive.
+      const pushed = await reconcile()
+      if (pushed) set({ status: 'undone' })
     }),
     signOut: () => run(async () => {
       await api.local.set({ [ENABLED]: false })
       await api.local.remove([AUTH_PENDING, BASE])
       await api.cloud.disconnect?.()
-      base = null; choiceState = null; undoSnapshot = null; undoRevision = null
+      base = null; choiceState = null; undoSnapshot = null; undoRevision = null; undoMode = 'merge'
       set({ enabled: false, choice: null, canUndo: false, needsSignIn: false, status: 'off' })
     }),
     deleteCloud: () => run(async () => {
@@ -379,12 +458,12 @@ export function createSyncController(store: StoreApi<ProfileStore>, api: Api, lo
       await api.cloud.disconnect?.()
       await api.local.set({ [ENABLED]: false })
       await api.local.remove([AUTH_PENDING, BASE])
-      base = null; choiceState = null; undoSnapshot = null; undoRevision = null
+      base = null; choiceState = null; undoSnapshot = null; undoRevision = null; undoMode = 'merge'
       set({ enabled: false, choice: null, canUndo: false, needsSignIn: false, status: 'deleted' })
     }),
     /** Re-check the cloud now; the UI debounces this after edits. */
     syncNow: () => run(reconcile),
-    stop: () => { stopped = true; timer.cancel(); unsubscribe(); unwatch?.() },
+    stop: () => { stopped = true; timer.cancel(); unsubscribe(); unsubscribeThemes?.(); unwatch?.() },
   }
 }
 

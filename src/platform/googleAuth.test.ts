@@ -117,6 +117,16 @@ describe('web Google sign-in', () => {
     expect(session.data['mnt.gdrive.web.flow']).toMatchObject({ state: url.searchParams.get('state'), nonce: url.searchParams.get('nonce') })
   })
 
+  it('refuses to start without session storage for the redirect state', async () => {
+    vi.stubGlobal('sessionStorage', undefined)
+    try {
+      const navigate = vi.fn()
+      const auth = createWebGoogleAuth({ clientId: 'web-client', local: area(), location: location(), history: history(), navigate })
+      await expect(auth.signIn()).rejects.toThrow('session storage')
+      expect(navigate).not.toHaveBeenCalled()
+    } finally { vi.unstubAllGlobals() }
+  })
+
   it('reads the returned token once, validates state and removes it from the address bar', async () => {
     const loc = location()
     const session = area()

@@ -68,6 +68,8 @@ export default function App() {
   const [syncMounted, setSyncMounted] = useState(false)
   useEffect(() => {
     if (!store) return
+    // Without a configured OAuth client the sync runtime cannot work; do not download its chunk on every tab.
+    if (!import.meta.env.VITE_GOOGLE_DRIVE_CLIENT_ID) return
     let alive = true
     let second = 0
     const first = requestAnimationFrame(() => { second = requestAnimationFrame(() => {

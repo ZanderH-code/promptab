@@ -32,6 +32,9 @@ export function SyncSection({ settings, store }: Props) {
           <button type="button" className="sd-button" disabled={status.busy} onClick={() => void confirmThen('restoreConfirm', 'restore', () => void syncActions.restore())}>{text('restore')}</button>
           <button type="button" className="sd-button" disabled={status.busy} onClick={() => void confirmThen('backupConfirm', 'backup', () => void syncActions.backup())}>{text('backup')}</button>
         </div>
+        <div className="sync-actions">
+          <button type="button" className="sd-button" disabled={status.busy} onClick={() => void syncActions.signOut()}>{text('signOut')}</button>
+        </div>
       </>}
       {!choice && status.enabled && <>
         <p>{text('on')}</p>
@@ -43,6 +46,8 @@ export function SyncSection({ settings, store }: Props) {
       </>}
       {!choice && !status.enabled && status.available && <div className="sync-actions">
         <button type="button" className="sd-button" data-primary disabled={disabled} onClick={() => void syncActions.signIn()}>{text('signIn')}</button>
+        {/* Deleting the Drive copy must stay possible when sync is off or sign-in is broken. */}
+        <button type="button" className="sd-button" disabled={status.busy} onClick={() => void confirmThen('deleteConfirm', 'deleteCloud', () => void syncActions.deleteCloud())}>{text('deleteCloud')}</button>
       </div>}
       {dialog}
     </section>

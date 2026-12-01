@@ -38,6 +38,11 @@ returned fragment, the `state` and ID-token claims are checked, and the fragment
 page cannot renew the token silently without navigating away, so when it expires Promptab shows one sign-in notice per
 browser session and keeps a **Sign in with Google** button in Settings.
 
+Signing in from an iOS home-screen bookmark in standalone display mode (added via Share → Add to Home Screen) is
+**unverified**: Safari may keep the OAuth redirect in a separate browser context instead of returning to the
+standalone page. If that happens, open the site in Safari itself, sign in there, and only then use the home-screen
+shortcut. The same Google account and Drive app folder are shared, so the shortcut sees the synced copy.
+
 ## 3. Repository configuration
 
 The client ID is public. Store it as the GitHub repository **variable** `GOOGLE_DRIVE_CLIENT_ID`.

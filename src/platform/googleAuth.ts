@@ -237,8 +237,10 @@ export function createWebGoogleAuth({ clientId = GOOGLE_CLIENT_ID, now = () => D
     async signIn() {
       if (!clientId) throw new Error('Google Drive sync is not configured in this build')
       if (!location) throw new Error('Google sign-in needs a browser page')
+      // The CSRF state and nonce must survive the redirect; without session storage the callback cannot be verified.
+      if (!sessionArea) throw new Error('Google sign-in needs browser session storage')
       const flow: Flow = { state: crypto.randomUUID(), nonce: crypto.randomUUID() }
-      if (sessionArea) await sessionArea.set({ [WEB_FLOW_KEY]: flow })
+      await sessionArea.set({ [WEB_FLOW_KEY]: flow })
       const url = authUrl(clientId, webRedirectUri(location), flow, true)
       if (navigate) navigate(url)
       else location.assign(url)

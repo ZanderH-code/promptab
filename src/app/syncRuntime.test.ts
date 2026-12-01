@@ -38,14 +38,17 @@ function memoryCloud(connect: () => Promise<boolean> = async () => true) {
     uploads: [] as string[],
     downloads: [] as string[],
     writes: 0,
+    reads: 0,
+    lists: 0,
+    assetAtWrite: [] as string[][],
     removed: 0,
     fail: null as Error | null,
   }
   const api: DriveCloud = {
-    async readState() { if (cloud.fail) throw cloud.fail; return cloud.state ? structuredClone(cloud.state) : null },
-    async writeState(state) { if (cloud.fail) throw cloud.fail; cloud.writes++; cloud.state = structuredClone(state) },
-    async listAssets() { if (cloud.fail) throw cloud.fail; return new Set(cloud.assets.keys()) },
-    async uploadAsset(id, blob) { if (cloud.fail) throw cloud.fail; if (cloud.assets.has(id)) return; cloud.uploads.push(id); cloud.assets.set(id, blob) },
+    async readState() { if (cloud.fail) throw cloud.fail; cloud.reads++; return cloud.state ? structuredClone(cloud.state) : null },
+    async writeState(state) { if (cloud.fail) throw cloud.fail; cloud.writes++; cloud.assetAtWrite.push([...cloud.assets.keys()].sort()); cloud.state = structuredClone(state) },
+    async listAssets() { if (cloud.fail) throw cloud.fail; cloud.lists++; return new Map([...cloud.assets].map(([id, blob]) => [id, { size: blob.size, files: [{ id, size: blob.size }] }])) },
+    async uploadAsset(id, blob) { if (cloud.fail) throw cloud.fail; if (cloud.assets.get(id)?.size === blob.size) return; cloud.uploads.push(id); cloud.assets.set(id, blob) },
     async downloadAsset(id) { if (cloud.fail) throw cloud.fail; cloud.downloads.push(id); return cloud.assets.get(id) },
     async removeAll() { cloud.removed++; cloud.state = null; cloud.assets.clear() },
     connect: vi.fn(connect),
@@ -56,12 +59,16 @@ function memoryCloud(connect: () => Promise<boolean> = async () => true) {
 
 function memoryAssets(initial: Record<string, Blob> = {}) {
   const map = new Map(Object.entries(initial))
+  const limits: (number | undefined)[] = []
   return {
     map,
+    limits,
     api: {
       async list() { return [...map].map(([id, blob]) => ({ id, blob })) },
       async get(reference: string) { return map.get(reference.slice('mnt-asset:'.length)) },
-      async add(blob: Blob) {
+      async add(blob: Blob, limit = 5 * 1024 * 1024) {
+        limits.push(limit)
+        if (blob.size > limit) throw new Error('Asset exceeds size limit')
         const digest = await crypto.subtle.digest('SHA-256', await blobBytes(blob) as BufferSource)
         const id = Array.from(new Uint8Array(digest), byte => byte.toString(16).padStart(2, '0')).join('')
         map.set(id, blob)
@@ -71,6 +78,8 @@ function memoryAssets(initial: Record<string, Blob> = {}) {
   }
 }
 
+const savedTheme = (id: string): SavedTheme => ({ id, name: id, savedAt: '2026-01-01T00:00:00.000Z', pack: {} as SavedTheme['pack'] })
+
 const baseProfile = async (id = 'main', accent = '#112233'): Promise<ProfileV2> => {
   // defaultProfile caches its result, so every device fixture must start from its own copy.
   const profile = structuredClone(await defaultProfile('en'))
@@ -79,7 +88,12 @@ const baseProfile = async (id = 'main', accent = '#112233'): Promise<ProfileV2> 
   return profile
 }
 
-async function world(profile: ProfileV2, cloud: DriveCloud, assets = memoryAssets()) {
+const serialLock = () => {
+  let tail = Promise.resolve()
+  return (task: () => Promise<void>) => { const result = tail.then(task); tail = result.catch(() => {}); return result }
+}
+
+async function world(profile: ProfileV2, cloud: DriveCloud, assets = memoryAssets(), authMode: 'popup' | 'redirect' = 'popup') {
   let saved: { revision: number; profiles: unknown; history: unknown } | null = {
     revision: 1,
     profiles: { activeProfileId: profile.meta.id, profiles: { [profile.meta.id]: profile } },
@@ -97,11 +111,18 @@ async function world(profile: ProfileV2, cloud: DriveCloud, assets = memoryAsset
   await store.getState().initialize()
   const local = area()
   const session = area()
-  const themes = { value: [] as SavedTheme[], api: { read: async () => structuredClone(themes.value), write: async (value: SavedTheme[]) => { themes.value = structuredClone(value) } } }
-  let tail = Promise.resolve()
-  const lock = (task: () => Promise<void>) => { const result = tail.then(task); tail = result.catch(() => {}); return result }
-  const controller = createSyncController(store, { local, cloud, session, themes: themes.api, assets: assets.api, authMode: 'popup' }, lock)
-  return { store, local, session, themes, controller, assets }
+  const themeListeners = new Set<() => void>()
+  const themes = {
+    value: [] as SavedTheme[],
+    api: {
+      read: async () => structuredClone(themes.value),
+      write: async (value: SavedTheme[]) => { themes.value = structuredClone(value); for (const listener of themeListeners) listener() },
+      subscribe: (listener: () => void) => { themeListeners.add(listener); return () => { themeListeners.delete(listener) } },
+    },
+  }
+  const lock = serialLock()
+  const controller = createSyncController(store, { local, cloud, session, themes: themes.api, assets: assets.api, authMode }, lock)
+  return { store, local, session, themes, controller, assets, lock }
 }
 
 const edit = (profile: ProfileV2, change: (profile: ProfileV2) => void, at: number): ProfileV2 => {
@@ -363,6 +384,305 @@ describe('Google Drive sync runtime', () => {
     expect(w.local.data['mnt.sync.base']).toBeUndefined()
     expect(w.local.data['mnt.sync.base.gdrive']).toBeUndefined()
     expect(w.local.data['mnt.sync.cleanup.v2']).toBe(true)
+    w.controller.stop()
+  })
+
+  it('does not enroll a 0.28 browser-sync user in Drive', async () => {
+    const { cloud, api } = memoryCloud()
+    const w = await world(await baseProfile(), api)
+    w.local.data['mnt.sync.enabled'] = true
+    // No provider means the oldest browser-sync release; either way it must not start a Drive backup.
+    await w.controller.syncNow()
+    expect(w.local.data['mnt.sync.enabled']).toBe(false)
+    expect(cloud.writes).toBe(0)
+    w.controller.stop()
+  })
+
+  it('backs up by replacing the cloud, tombstoning profiles this device never had', async () => {
+    const { cloud, api } = memoryCloud()
+    const first = await world(await baseProfile('main', '#aaaaaa'), api)
+    await first.controller.signIn()
+    await first.store.getState().createProfile(await baseProfile('work', '#cccccc'))
+    await first.controller.syncNow()
+    expect(cloud.state?.profiles.work).toBeDefined()
+
+    const second = await world(await baseProfile('main', '#bbbbbb'), api)
+    await second.controller.signIn()
+    expect(readSyncStatusSnapshot().status).toBe('choose')
+    await second.controller.backup()
+    // The backup is a replacement, not a merge: the other device's profile becomes a tombstone.
+    expect(cloud.state?.profiles.work).toBeUndefined()
+    expect(cloud.state?.deleted.work).toBeGreaterThan(0)
+    expect((cloud.state?.profiles.main.sections.theme.value as { color: { accent: string } }).color.accent).toBe('#bbbbbb')
+    const backup = JSON.stringify(cloud.state)
+
+    await first.controller.syncNow()
+    expect(accentOf(first.store)).toBe('#bbbbbb')
+    expect(first.store.getState().profiles.work).toBeUndefined()
+    // Nothing to push after adopting the backup; the cloud must equal what the backup wrote.
+    expect(JSON.stringify(cloud.state)).toBe(backup)
+    first.controller.stop()
+    second.controller.stop()
+  })
+
+  it('undoes a first-run restore locally, keeps the cloud and returns to the choice', async () => {
+    const remote = await baseProfile('main', '#123456')
+    const extra = await baseProfile('work', '#654321')
+    const { cloud, api } = memoryCloud()
+    cloud.state = stateFromProfiles([remote, extra], [], Date.parse('2026-02-01T00:00:00.000Z'))
+    const w = await world(await baseProfile('main', '#112233'), api)
+    await w.controller.signIn()
+    await w.controller.restore()
+    expect(accentOf(w.store)).toBe('#123456')
+
+    await w.controller.undo()
+    expect(accentOf(w.store)).toBe('#112233')
+    expect(w.local.data['mnt.sync.base.v2']).toBeUndefined()
+    expect(readSyncStatusSnapshot().choice).toMatchObject({ profiles: 2 })
+    // No tombstones or sections were pushed: the other device's copy is untouched.
+    expect(cloud.writes).toBe(0)
+    expect(Object.keys(cloud.state!.profiles).sort()).toEqual(['main', 'work'])
+    expect(cloud.state!.deleted).toEqual({})
+    w.controller.stop()
+  })
+
+  it('undo never deletes a profile another device added after the pull', async () => {
+    const { cloud, api } = memoryCloud()
+    const first = await world(await baseProfile(), api)
+    const second = await world(await baseProfile(), api)
+    await first.controller.signIn()
+    await second.controller.signIn()
+    await second.controller.restore()
+
+    await first.store.getState().createProfile(await baseProfile('extra'))
+    await first.controller.syncNow()
+    await second.controller.syncNow()
+    expect(second.store.getState().profiles.extra).toBeDefined()
+
+    await second.controller.undo()
+    expect(cloud.state?.profiles.extra).toBeDefined()
+    expect(second.store.getState().profiles.extra).toBeDefined()
+    first.controller.stop()
+    second.controller.stop()
+  })
+
+  it('pushes an edit imported with yesterday\'s timestamp instead of dropping it', async () => {
+    const { cloud, api } = memoryCloud()
+    const first = await world(await baseProfile(), api)
+    const second = await world(await baseProfile(), api)
+    await first.controller.signIn()
+    await second.controller.signIn()
+    await second.controller.restore()
+    await second.store.getState().importBackupCollection({ profiles: [{
+      ...structuredClone(second.store.getState().profiles.main),
+      theme: { ...second.store.getState().profiles.main.theme, color: { ...second.store.getState().profiles.main.theme.color, accent: '#abcdef' } },
+      // A backup file keeps the old edit time.
+      meta: { ...second.store.getState().profiles.main.meta, updatedAt: '2025-01-01T00:00:00.000Z' },
+    }], activeProfileId: 'main' }, undefined, second.store.getState().revision)
+    await second.controller.syncNow()
+    expect((cloud.state?.profiles.main.sections.theme.value as { color: { accent: string } }).color.accent).toBe('#abcdef')
+    first.controller.stop()
+    second.controller.stop()
+  })
+
+  it('restores an archived profile after its deletion already synced', async () => {
+    const { cloud, api } = memoryCloud()
+    const first = await world(await baseProfile(), api)
+    await first.controller.signIn()
+    await first.store.getState().createProfile(await baseProfile('work', '#998877'))
+    await first.controller.syncNow()
+
+    const second = await world(await baseProfile(), api)
+    await second.controller.signIn()
+    await second.controller.restore()
+    expect(second.store.getState().profiles.work).toBeDefined()
+
+    await first.store.getState().deleteProfile('work')
+    await first.controller.syncNow()
+    await second.controller.syncNow()
+    expect(second.store.getState().profiles.work).toBeUndefined()
+
+    await second.store.getState().restoreArchivedProfile('work')
+    await second.controller.syncNow()
+    expect(cloud.state?.profiles.work).toBeDefined()
+    expect(cloud.state?.deleted.work).toBeUndefined()
+    first.controller.stop()
+    second.controller.stop()
+  })
+
+  it('resumes a popup re-sign-in through reconcile instead of the first-run choice', async () => {
+    const { cloud, api } = memoryCloud()
+    const w = await world(await baseProfile(), api)
+    await w.controller.signIn()
+    await w.controller.syncNow()
+    const reads = cloud.reads
+    await w.controller.signIn()
+    expect(readSyncStatusSnapshot().choice).toBeNull()
+    expect(readSyncStatusSnapshot().status).not.toBe('choose')
+    expect(cloud.reads).toBeGreaterThan(reads)
+    w.controller.stop()
+  })
+
+  it('does not turn off working sync when a re-sign-in is cancelled or fails', async () => {
+    const { api } = memoryCloud()
+    const w = await world(await baseProfile(), api)
+    await w.controller.signIn()
+    vi.mocked(api.connect!).mockResolvedValueOnce(false)
+    await w.controller.signIn()
+    expect(w.local.data['mnt.sync.enabled']).toBe(true)
+    expect(readSyncStatusSnapshot()).toMatchObject({ enabled: true, status: 'signInFailed' })
+
+    vi.mocked(api.connect!).mockRejectedValueOnce(new Error('network'))
+    await w.controller.signIn()
+    expect(w.local.data['mnt.sync.enabled']).toBe(true)
+    expect(readSyncStatusSnapshot().enabled).toBe(true)
+    w.controller.stop()
+  })
+
+  it('stores enabled only after the popup sign-in succeeds', async () => {
+    const { api } = memoryCloud()
+    const w = await world(await baseProfile(), api)
+    let enabledDuringConnect: unknown = 'unset'
+    vi.mocked(api.connect!).mockImplementationOnce(async () => {
+      enabledDuringConnect = w.local.data['mnt.sync.enabled']
+      return true
+    })
+    await w.controller.signIn()
+    expect(enabledDuringConnect).toBeUndefined()
+    expect(w.local.data['mnt.sync.enabled']).toBe(true)
+    w.controller.stop()
+  })
+
+  it('resets the sign-in guard after a failed redirect so a retry can run', async () => {
+    const { api } = memoryCloud()
+    const w = await world(await baseProfile(), api, memoryAssets(), 'redirect')
+    vi.mocked(api.connect!).mockRejectedValueOnce(new Error('popup blocked'))
+    await w.controller.signIn()
+    vi.mocked(api.connect!).mockResolvedValueOnce(true)
+    await w.controller.signIn()
+    expect(api.connect).toHaveBeenCalledTimes(2)
+    w.controller.stop()
+  })
+
+  it('uploads referenced assets before writing the state document', async () => {
+    const blob = new Blob([new Uint8Array([1, 2, 3, 4])], { type: 'image/png' })
+    const assets = memoryAssets()
+    const reference = await assets.api.add(blob)
+    const id = reference.slice('mnt-asset:'.length)
+    const profile = await baseProfile()
+    profile.background = { type: 'image', dim: 35, image: { asset: reference, blur: 0, grayscale: 0, scale: 1, vignette: 0, position: 'center' } }
+    const { cloud, api } = memoryCloud()
+    await (await world(profile, api, assets)).controller.signIn()
+    expect(cloud.assetAtWrite).toHaveLength(1)
+    expect(cloud.assetAtWrite[0]).toContain(id)
+  })
+
+  it('fetches a referenced asset again when local storage lost it, even with no data changes', async () => {
+    const blob = new Blob([new Uint8Array([5, 6, 7])], { type: 'image/png' })
+    const firstAssets = memoryAssets()
+    const reference = await firstAssets.api.add(blob)
+    const id = reference.slice('mnt-asset:'.length)
+    const profile = await baseProfile()
+    profile.background = { type: 'image', dim: 35, image: { asset: reference, blur: 0, grayscale: 0, scale: 1, vignette: 0, position: 'center' } }
+    const { cloud, api } = memoryCloud()
+    const first = await world(profile, api, firstAssets)
+    await first.controller.signIn()
+
+    const second = await world(await baseProfile(), api)
+    await second.controller.signIn()
+    await second.controller.restore()
+    expect(second.assets.map.has(id)).toBe(true)
+    second.assets.map.clear()
+    await second.controller.syncNow()
+    expect(cloud.downloads.filter(item => item === id)).toHaveLength(2)
+    expect(second.assets.map.has(id)).toBe(true)
+    first.controller.stop()
+    second.controller.stop()
+  })
+
+  it('allows the wallpaper video limit when downloading a video asset', async () => {
+    const blob = new Blob([new Uint8Array([8, 8, 8])], { type: 'video/mp4' })
+    const firstAssets = memoryAssets()
+    const reference = await firstAssets.api.add(blob, 30 * 1024 * 1024)
+    const profile = await baseProfile()
+    profile.background = { type: 'image', dim: 35, image: { asset: reference, blur: 0, grayscale: 0, scale: 1, vignette: 0, position: 'center' } }
+    const { api } = memoryCloud()
+    const first = await world(profile, api, firstAssets)
+    await first.controller.signIn()
+
+    const second = await world(await baseProfile(), api)
+    await second.controller.signIn()
+    await second.controller.restore()
+    // Assets.add defaults to the 5 MB image limit; videos must be passed the 30 MB wallpaper limit.
+    expect(second.assets.limits.every(limit => limit === 30 * 1024 * 1024)).toBe(true)
+    first.controller.stop()
+    second.controller.stop()
+  })
+
+  it('schedules a sync after a saved theme changes', async () => {
+    const { cloud, api } = memoryCloud()
+    const w = await world(await baseProfile(), api)
+    await w.controller.signIn()
+    vi.useFakeTimers()
+    try {
+      await w.themes.api.write([savedTheme('theme-a')])
+      await vi.advanceTimersByTimeAsync(2_100)
+    } finally { vi.useRealTimers() }
+    expect(cloud.state?.themes.items['theme-a']).toBeDefined()
+    w.controller.stop()
+  })
+
+  it('lists cloud files once per sync even with several referenced assets', async () => {
+    const assets = memoryAssets()
+    const one = await assets.api.add(new Blob([new Uint8Array([1])], { type: 'image/png' }))
+    const two = await assets.api.add(new Blob([new Uint8Array([2])], { type: 'image/png' }))
+    const profile = await baseProfile()
+    profile.background = { type: 'image', dim: 35, image: { asset: one, blur: 0, grayscale: 0, scale: 1, vignette: 0, position: 'center' } }
+    profile.bookmarks.groups[0].items.push({ id: 'a', name: 'A', url: 'https://a.example', color: '#000000', icon: 'a', image: two })
+    const { cloud, api } = memoryCloud()
+    const w = await world(profile, api, assets)
+    await w.controller.signIn()
+    cloud.lists = 0
+    await w.controller.syncNow()
+    expect(cloud.lists).toBe(1)
+    w.controller.stop()
+  })
+
+  it('does not sync just because this device switched its active profile', async () => {
+    const { cloud, api } = memoryCloud()
+    const w = await world(await baseProfile(), api)
+    await w.controller.signIn()
+    await w.store.getState().createProfile(await baseProfile('work'))
+    await w.controller.syncNow()
+    cloud.reads = 0
+    vi.useFakeTimers()
+    try {
+      await w.store.getState().switchProfile('work')
+      await vi.advanceTimersByTimeAsync(2_100)
+    } finally { vi.useRealTimers() }
+    expect(cloud.reads).toBe(0)
+    w.controller.stop()
+  })
+
+  it('clears a stale first-run choice after another tab resolved it', async () => {
+    const remote = await baseProfile('main', '#123456')
+    const { cloud, api } = memoryCloud()
+    cloud.state = stateFromProfiles([remote], [], Date.parse('2026-02-01T00:00:00.000Z'))
+    const w = await world(await baseProfile('main', '#112233'), api)
+    await w.controller.signIn()
+    expect(readSyncStatusSnapshot().status).toBe('choose')
+
+    // Another tab shares the same local storage and resolves the choice by restoring.
+    const other = createSyncController(w.store, { local: w.local, cloud: api, session: w.session, themes: w.themes.api, assets: w.assets.api, authMode: 'popup' }, serialLock())
+    await other.signIn()
+    await other.restore()
+    expect(w.local.data['mnt.sync.base.v2']).toBeDefined()
+
+    await w.controller.syncNow()
+    expect(readSyncStatusSnapshot().choice).toBeNull()
+    expect(readSyncStatusSnapshot().status).not.toBe('choose')
+    expect(accentOf(w.store)).toBe('#123456')
+    other.stop()
     w.controller.stop()
   })
 })

@@ -7,19 +7,21 @@ import { parseSavedThemes, type SavedTheme } from './themes/library'
  * content-addressed files (see gdrive.ts), so this document stays small.
  */
 export const SYNC_STATE_KIND = 'mnt.sync-state'
-export const SYNC_STATE_VERSION = 2
+export const SYNC_STATE_VERSION = 3
 const SECTION_KEYS = ['meta', 'prefs', 'theme', 'background', 'layout', 'widgets', 'bookmarks', 'search', 'custom'] as const
 export type SyncSection = typeof SECTION_KEYS[number]
 
 export type SectionEntry = { at: number; value: unknown }
 export type SyncedProfile = { sections: Record<SyncSection, SectionEntry> }
+export type ThemeEntry = { at: number; value: SavedTheme }
+export type SyncedThemes = { items: Record<string, ThemeEntry>; deleted: Record<string, number> }
 export type SyncState = {
   kind: typeof SYNC_STATE_KIND
   version: typeof SYNC_STATE_VERSION
   updatedAt: string
   profiles: Record<string, SyncedProfile>
   deleted: Record<string, number>
-  themes: { at: number; value: SavedTheme[] }
+  themes: SyncedThemes
 }
 
 /** What this device last agreed with the cloud, kept as hashes so the local copy stays small. */
@@ -27,19 +29,22 @@ export type SyncBase = {
   version: typeof SYNC_STATE_VERSION
   profiles: Record<string, Record<SyncSection, { at: number; hash: string }>>
   deleted: Record<string, number>
-  themes: { at: number; hash: string }
+  themes: { items: Record<string, { at: number; hash: string }>; deleted: Record<string, number> }
 }
 
 export type SyncPreview = { updatedAt: string; profiles: number; themes: number }
 
 const isRecord = (value: unknown): value is Record<string, unknown> => !!value && typeof value === 'object' && !Array.isArray(value)
 const isTime = (value: unknown): value is number => typeof value === 'number' && Number.isFinite(value) && value >= 0
+const emptyRecord = <T>(): Record<string, T> => Object.create(null) as Record<string, T>
 
 /** Key-order-independent JSON, so equal values always hash and compare the same. */
 export function stableStringify(value: unknown): string {
-  if (value === null || typeof value !== 'object') return JSON.stringify(value) ?? 'undefined'
+  if (value === undefined) return 'null'
+  if (value === null || typeof value !== 'object') return JSON.stringify(value) ?? 'null'
   if (Array.isArray(value)) return `[${value.map(stableStringify).join(',')}]`
-  return `{${Object.keys(value as Record<string, unknown>).sort().map(key => `${JSON.stringify(key)}:${stableStringify((value as Record<string, unknown>)[key])}`).join(',')}}`
+  // JSON.stringify omits object keys whose value is undefined; do the same so hashes match the wire form.
+  return `{${Object.keys(value as Record<string, unknown>).filter(key => (value as Record<string, unknown>)[key] !== undefined).sort().map(key => `${JSON.stringify(key)}:${stableStringify((value as Record<string, unknown>)[key])}`).join(',')}}`
 }
 
 /** A non-cryptographic 64-bit FNV-style hash; only used to notice local edits against the base. */
@@ -76,11 +81,37 @@ export function maxProfileTime(profile: SyncedProfile): number {
   return Math.max(0, ...sectionTimes(profile))
 }
 
-function sectionAt(state: SyncState): number {
+export function maxStateTime(state: SyncState): number {
   return Math.max(0,
-    state.themes.at,
     ...Object.values(state.profiles).map(maxProfileTime),
-    ...Object.values(state.deleted))
+    ...Object.values(state.deleted),
+    ...Object.values(state.themes.items).map(item => item.at),
+    ...Object.values(state.themes.deleted))
+}
+
+/** Saved themes in a stable order, independent of the order devices happened to add them. */
+export function themesFromState(state: SyncState): SavedTheme[] {
+  return Object.values(state.themes.items).map(item => item.value).sort((left, right) => left.savedAt.localeCompare(right.savedAt) || left.id.localeCompare(right.id))
+}
+
+/** Compare theme libraries by content so a device does not rewrite an equal library in another order. */
+export function themesEqual(left: SavedTheme[], right: SavedTheme[]): boolean {
+  if (left.length !== right.length) return false
+  const byId = new Map(right.map(theme => [theme.id, theme]))
+  return left.every(theme => {
+    const other = byId.get(theme.id)
+    return !!other && valueHash(theme) === valueHash(other)
+  })
+}
+
+function themesState(themes: SavedTheme[], at: (theme: SavedTheme, index: number) => number): SyncedThemes {
+  const items = emptyRecord<ThemeEntry>()
+  themes.forEach((theme, index) => { items[theme.id] = { at: at(theme, index), value: structuredClone(theme) } })
+  return { items, deleted: emptyRecord() }
+}
+
+function sectionAt(state: SyncState): number {
+  return maxStateTime(state)
 }
 
 /** Build a complete state from local data; every section starts at the profile's own edit time. */
@@ -89,9 +120,9 @@ export function stateFromProfiles(profiles: ProfileV2[], themes: SavedTheme[], n
     kind: SYNC_STATE_KIND,
     version: SYNC_STATE_VERSION,
     updatedAt: new Date(now).toISOString(),
-    profiles: {},
-    deleted: {},
-    themes: { at: now, value: structuredClone(themes) },
+    profiles: emptyRecord(),
+    deleted: emptyRecord(),
+    themes: themesState(themes, () => now),
   }
   for (const profile of profiles) {
     const at = profileTime(profile)
@@ -104,38 +135,82 @@ export function stateFromProfiles(profiles: ProfileV2[], themes: SavedTheme[], n
 }
 
 /**
+ * A full replacement copy for "Back up to cloud": every local value is stamped at `floor`, which is newer
+ * than anything in the remote state, and remote profiles/themes missing locally become tombstones at the
+ * same floor. A device that merges this copy therefore adopts it instead of resurrecting its old data.
+ */
+export function backupState(profiles: ProfileV2[], themes: SavedTheme[], remote: SyncState | null, floor: number): SyncState {
+  const state: SyncState = {
+    kind: SYNC_STATE_KIND,
+    version: SYNC_STATE_VERSION,
+    updatedAt: new Date(floor).toISOString(),
+    profiles: emptyRecord(),
+    deleted: emptyRecord(),
+    themes: themesState(themes, () => floor),
+  }
+  const localIds = new Set(profiles.map(profile => profile.meta.id))
+  for (const profile of profiles) {
+    state.profiles[profile.meta.id] = {
+      sections: Object.fromEntries(SECTION_KEYS.map(section => [section, { at: floor, value: structuredClone(sectionValue(profile, section)) }])) as Record<SyncSection, SectionEntry>,
+    }
+  }
+  for (const id of Object.keys(remote?.profiles ?? {})) if (!localIds.has(id)) state.deleted[id] = floor
+  for (const [id, at] of Object.entries(remote?.deleted ?? {})) if (!state.deleted[id] || state.deleted[id] < at) state.deleted[id] = at
+  const themeIds = new Set(themes.map(theme => theme.id))
+  for (const id of Object.keys(remote?.themes.items ?? {})) if (!themeIds.has(id)) state.themes.deleted[id] = floor
+  for (const [id, at] of Object.entries(remote?.themes.deleted ?? {})) if (!state.themes.deleted[id] || state.themes.deleted[id] < at) state.themes.deleted[id] = at
+  return state
+}
+
+/**
  * The local state as it differs from what this device last agreed with the cloud: sections whose value
- * changed take the profile's edit time, unchanged ones keep the agreed time, and profiles removed since
- * the last agreement become tombstones.
+ * changed take a timestamp newer than both the edit and the agreement, unchanged ones keep the agreed time,
+ * and profiles or themes removed since the last agreement become tombstones.
  */
 export function buildLocalState(profiles: ProfileV2[], themes: SavedTheme[], base: SyncBase | null, now: number): SyncState {
   const ids = new Set(profiles.map(profile => profile.meta.id))
-  const deleted: Record<string, number> = {}
+  const deleted: Record<string, number> = emptyRecord()
   for (const [id, at] of Object.entries(base?.deleted ?? {})) if (!ids.has(id) && isTime(at)) deleted[id] = at
-  for (const id of Object.keys(base?.profiles ?? {})) if (!ids.has(id)) deleted[id] = Math.max(deleted[id] ?? 0, now)
+  for (const [id, agreed] of Object.entries(base?.profiles ?? {})) {
+    if (ids.has(id)) continue
+    const agreedAt = Math.max(0, ...Object.values(agreed).map(entry => entry.at))
+    deleted[id] = Math.max(deleted[id] ?? 0, now, agreedAt + 1)
+  }
   const state: SyncState = {
     kind: SYNC_STATE_KIND,
     version: SYNC_STATE_VERSION,
     updatedAt: new Date(now).toISOString(),
-    profiles: {},
+    profiles: emptyRecord(),
     deleted,
-    themes: { at: now, value: structuredClone(themes) },
+    themes: { items: emptyRecord(), deleted: emptyRecord() },
   }
   for (const profile of profiles) {
     const id = profile.meta.id
     const agreed = base?.profiles[id]
-    const at = profileTime(profile)
+    const edit = profileTime(profile)
+    const resurrected = base?.deleted[id]
     state.profiles[id] = {
       sections: Object.fromEntries(SECTION_KEYS.map(section => {
         const value = structuredClone(sectionValue(profile, section))
         const known = agreed?.[section]
         const unchanged = known && known.hash === valueHash(value)
-        return [section, { at: unchanged ? known.at : at, value }]
+        const at = unchanged ? known.at : Math.max(edit, now, (known?.at ?? 0) + 1, (resurrected ?? 0) + 1)
+        return [section, { at, value }]
       })) as Record<SyncSection, SectionEntry>,
     }
   }
-  const agreedThemes = base?.themes
-  state.themes.at = agreedThemes && agreedThemes.hash === valueHash(state.themes.value) ? agreedThemes.at : now
+  const themeIds = new Set(themes.map(theme => theme.id))
+  for (const theme of themes) {
+    const known = base?.themes.items[theme.id]
+    const unchanged = known && known.hash === valueHash(theme)
+    const at = unchanged ? known.at : Math.max(now, (known?.at ?? 0) + 1, (base?.themes.deleted[theme.id] ?? 0) + 1)
+    state.themes.items[theme.id] = { at, value: structuredClone(theme) }
+  }
+  for (const [id, at] of Object.entries(base?.themes.deleted ?? {})) if (!themeIds.has(id)) state.themes.deleted[id] = at
+  for (const [id, known] of Object.entries(base?.themes.items ?? {})) {
+    if (themeIds.has(id)) continue
+    state.themes.deleted[id] = Math.max(state.themes.deleted[id] ?? 0, now, known.at + 1)
+  }
   state.updatedAt = new Date(sectionAt(state)).toISOString()
   return state
 }
@@ -147,14 +222,17 @@ export function stateToBase(state: SyncState): SyncBase {
       Object.fromEntries(SECTION_KEYS.map(section => [section, { at: profile.sections[section].at, hash: valueHash(profile.sections[section].value) }])) as Record<SyncSection, { at: number; hash: string }>,
     ])),
     deleted: { ...state.deleted },
-    themes: { at: state.themes.at, hash: valueHash(state.themes.value) },
+    themes: {
+      items: Object.fromEntries(Object.entries(state.themes.items).map(([id, item]) => [id, { at: item.at, hash: valueHash(item.value) }])),
+      deleted: { ...state.themes.deleted },
+    },
   }
 }
 
 export function parseSyncBase(value: unknown): SyncBase | null {
   if (!isRecord(value) || value.version !== SYNC_STATE_VERSION || !isRecord(value.profiles) || !isRecord(value.deleted) || !isRecord(value.themes)) return null
-  if (!isTime(value.themes.at) || typeof value.themes.hash !== 'string') return null
-  const base: SyncBase = { version: SYNC_STATE_VERSION, profiles: {}, deleted: {}, themes: { at: value.themes.at, hash: value.themes.hash } }
+  if (!isRecord(value.themes.items) || !isRecord(value.themes.deleted)) return null
+  const base: SyncBase = { version: SYNC_STATE_VERSION, profiles: emptyRecord(), deleted: emptyRecord(), themes: { items: emptyRecord(), deleted: emptyRecord() } }
   for (const [id, profile] of Object.entries(value.profiles)) {
     if (!isRecord(profile)) return null
     const sections = {} as Record<SyncSection, { at: number; hash: string }>
@@ -166,7 +244,13 @@ export function parseSyncBase(value: unknown): SyncBase | null {
     base.profiles[id] = sections
   }
   for (const at of Object.values(value.deleted)) if (!isTime(at)) return null
-  base.deleted = Object.fromEntries(Object.entries(value.deleted) as [string, number][])
+  base.deleted = { ...(value.deleted as Record<string, number>) }
+  for (const [id, item] of Object.entries(value.themes.items)) {
+    if (!isRecord(item) || !isTime(item.at) || typeof item.hash !== 'string') return null
+    base.themes.items[id] = { at: item.at, hash: item.hash }
+  }
+  for (const at of Object.values(value.themes.deleted)) if (!isTime(at)) return null
+  base.themes.deleted = { ...(value.themes.deleted as Record<string, number>) }
   return base
 }
 
@@ -174,8 +258,8 @@ export function parseSyncBase(value: unknown): SyncBase | null {
 export function parseSyncState(raw: unknown): SyncState {
   if (!isRecord(raw) || raw.kind !== SYNC_STATE_KIND || raw.version !== SYNC_STATE_VERSION) throw new Error('Invalid sync state')
   if (typeof raw.updatedAt !== 'string' || !Number.isFinite(Date.parse(raw.updatedAt)) || !isRecord(raw.profiles) || !isRecord(raw.deleted) || !isRecord(raw.themes)) throw new Error('Invalid sync state')
-  if (!isTime(raw.themes.at)) throw new Error('Invalid sync state')
-  const profiles: Record<string, SyncedProfile> = {}
+  if (!isRecord(raw.themes.items) || !isRecord(raw.themes.deleted)) throw new Error('Invalid sync state')
+  const profiles: Record<string, SyncedProfile> = emptyRecord()
   for (const [id, profile] of Object.entries(raw.profiles)) {
     if (!isRecord(profile) || !isRecord(profile.sections)) throw new Error('Invalid sync state')
     const sections = {} as Record<SyncSection, SectionEntry>
@@ -187,10 +271,25 @@ export function parseSyncState(raw: unknown): SyncState {
     if (!isRecord(sections.meta.value) || sections.meta.value.id !== id) throw new Error('Invalid sync state')
     profiles[id] = { sections }
   }
-  const deleted: Record<string, number> = {}
+  const deleted: Record<string, number> = emptyRecord()
   for (const [id, at] of Object.entries(raw.deleted)) {
     if (!isTime(at)) throw new Error('Invalid sync state')
     deleted[id] = at
+  }
+  const themeValues: unknown[] = []
+  const themeTimes: number[] = []
+  for (const item of Object.values(raw.themes.items)) {
+    if (!isRecord(item) || !isTime(item.at) || !Object.hasOwn(item, 'value')) throw new Error('Invalid sync state')
+    themeValues.push(item.value)
+    themeTimes.push(item.at)
+  }
+  const parsedThemes = parseSavedThemes(themeValues)
+  const items: Record<string, ThemeEntry> = emptyRecord()
+  parsedThemes.forEach((theme, index) => { items[theme.id] = { at: themeTimes[index], value: theme } })
+  const themesDeleted: Record<string, number> = emptyRecord()
+  for (const [id, at] of Object.entries(raw.themes.deleted)) {
+    if (!isTime(at)) throw new Error('Invalid sync state')
+    themesDeleted[id] = at
   }
   return {
     kind: SYNC_STATE_KIND,
@@ -198,11 +297,22 @@ export function parseSyncState(raw: unknown): SyncState {
     updatedAt: raw.updatedAt,
     profiles,
     deleted,
-    themes: { at: raw.themes.at, value: parseSavedThemes(raw.themes.value) },
+    themes: { items, deleted: themesDeleted },
   }
 }
 
 function mergeProfile(local: SyncedProfile, cloud: SyncedProfile): SyncedProfile {
+  const merged = mergeSections(local, cloud)
+  try { profileFromSections(merged.sections); return merged } catch { /* Fall through to a coupled pair. */ }
+  // layout.areas and widget.area must agree. If independent edits broke that, keep the newer pair whole.
+  const newer = Math.max(...sectionTimes(local)) >= Math.max(...sectionTimes(cloud)) ? local : cloud
+  const paired: SyncedProfile = {
+    sections: { ...merged.sections, layout: newer.sections.layout, widgets: newer.sections.widgets },
+  }
+  try { profileFromSections(paired.sections); return paired } catch { return newer }
+}
+
+function mergeSections(local: SyncedProfile, cloud: SyncedProfile): SyncedProfile {
   return {
     sections: Object.fromEntries(SECTION_KEYS.map(section => {
       const left = local.sections[section]
@@ -219,13 +329,14 @@ function mergeProfile(local: SyncedProfile, cloud: SyncedProfile): SyncedProfile
  * Deletions are tombstones: a deletion newer than the profile's newest section removes it everywhere.
  */
 export function mergeStates(local: SyncState, cloud: SyncState): SyncState {
-  const deleted: Record<string, number> = { ...cloud.deleted }
+  const deleted: Record<string, number> = emptyRecord()
+  for (const [id, at] of Object.entries(cloud.deleted)) deleted[id] = at
   for (const [id, at] of Object.entries(local.deleted)) deleted[id] = Math.max(deleted[id] ?? 0, at)
-  const profiles: Record<string, SyncedProfile> = {}
+  const profiles: Record<string, SyncedProfile> = emptyRecord()
   for (const id of new Set([...Object.keys(local.profiles), ...Object.keys(cloud.profiles)])) {
-    const own = local.profiles[id]
-    const remote = cloud.profiles[id]
-    const tombstone = deleted[id]
+    const own = Object.hasOwn(local.profiles, id) ? local.profiles[id] : undefined
+    const remote = Object.hasOwn(cloud.profiles, id) ? cloud.profiles[id] : undefined
+    const tombstone = Object.hasOwn(deleted, id) ? deleted[id] : undefined
     if (own && remote) {
       const profile = mergeProfile(own, remote)
       if (tombstone === undefined || tombstone < maxProfileTime(profile)) {
@@ -240,17 +351,42 @@ export function mergeStates(local: SyncState, cloud: SyncState): SyncState {
       delete deleted[id]
     }
   }
-  const themes = local.themes.at >= cloud.themes.at ? local.themes : cloud.themes
+  // Never hand the app an empty collection: keep the most recently touched profile and its tombstone out.
+  if (!Object.keys(profiles).length) {
+    const candidates = [...Object.entries(local.profiles), ...Object.entries(cloud.profiles)]
+    const [id, profile] = candidates.reduce((best, item) => maxProfileTime(item[1]) > maxProfileTime(best[1]) ? item : best)
+    profiles[id] = profile
+    delete deleted[id]
+  }
+  const themes = mergeThemes(local.themes, cloud.themes)
   const merged: SyncState = {
     kind: SYNC_STATE_KIND,
     version: SYNC_STATE_VERSION,
     updatedAt: new Date(0).toISOString(),
     profiles,
     deleted,
-    themes: { at: themes.at, value: structuredClone(themes.value) },
+    themes,
   }
   merged.updatedAt = new Date(sectionAt(merged)).toISOString()
   return merged
+}
+
+function mergeThemes(local: SyncedThemes, cloud: SyncedThemes): SyncedThemes {
+  const deleted: Record<string, number> = emptyRecord()
+  for (const [id, at] of Object.entries(cloud.deleted)) deleted[id] = at
+  for (const [id, at] of Object.entries(local.deleted)) deleted[id] = Math.max(deleted[id] ?? 0, at)
+  const items: Record<string, ThemeEntry> = emptyRecord()
+  for (const id of new Set([...Object.keys(local.items), ...Object.keys(cloud.items)])) {
+    const own = Object.hasOwn(local.items, id) ? local.items[id] : undefined
+    const remote = Object.hasOwn(cloud.items, id) ? cloud.items[id] : undefined
+    const entry = own && remote ? (remote.at > own.at ? remote : own) : (own ?? remote!)
+    const tombstone = Object.hasOwn(deleted, id) ? deleted[id] : undefined
+    if (tombstone === undefined || tombstone < entry.at) {
+      items[id] = entry
+      delete deleted[id]
+    }
+  }
+  return { items, deleted }
 }
 
 export function profileFromSections(sections: Record<SyncSection, SectionEntry>): ProfileV2 {
@@ -280,7 +416,7 @@ export function sectionsMatchProfile(profile: SyncedProfile, local: ProfileV2): 
 
 /** Compare the merged state with the local copy without writing unchanged profiles back. */
 export function stateDiffersFromLocal(state: SyncState, profiles: ProfileV2[], themes: SavedTheme[]): boolean {
-  if (valueHash(themes) !== valueHash(state.themes.value)) return true
+  if (!themesEqual(themes, themesFromState(state))) return true
   if (Object.keys(state.profiles).length !== profiles.length) return true
   const byId = new Map(profiles.map(profile => [profile.meta.id, profile]))
   return Object.entries(state.profiles).some(([id, profile]) => {
@@ -293,12 +429,12 @@ export function statePreview(state: SyncState): SyncPreview {
   return {
     updatedAt: state.updatedAt,
     profiles: Object.keys(state.profiles).length,
-    themes: state.themes.value.length,
+    themes: Object.keys(state.themes.items).length,
   }
 }
 
 export function stateIsEmpty(state: SyncState): boolean {
-  return Object.keys(state.profiles).length === 0 && state.themes.value.length === 0
+  return Object.keys(state.profiles).length === 0 && Object.keys(state.themes.items).length === 0
 }
 
 /** Every `mnt-asset:<sha256>` reference in synced profiles and saved themes. */
@@ -312,6 +448,6 @@ export function referencedAssetIds(state: SyncState): string[] {
     }
   }
   for (const profile of Object.values(state.profiles)) for (const section of SECTION_KEYS) visit(profile.sections[section].value)
-  visit(state.themes.value)
+  for (const item of Object.values(state.themes.items)) visit(item.value)
   return [...ids]
 }

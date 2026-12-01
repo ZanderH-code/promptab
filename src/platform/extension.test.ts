@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it } from 'vitest'
-import { extensionApi, isExtensionEnvironment, isFirefoxExtension } from './extension'
+import { extensionApi, extensionStorage, isExtensionEnvironment, isFirefoxExtension } from './extension'
 
 const restore = () => {
   delete (globalThis as typeof globalThis & { browser?: unknown }).browser
@@ -46,5 +46,17 @@ describe('extension API selection', () => {
     expect(extensionApi()).toBeUndefined()
     expect(isExtensionEnvironment()).toBe(false)
     expect(isFirefoxExtension()).toBe(false)
+  })
+
+  it('exposes the memory-only session area through the literal storage APIs', () => {
+    const local = { get: async () => ({}), set: async () => {}, remove: async () => {} }
+    const sync = { get: async () => ({}), set: async () => {}, remove: async () => {} }
+    const session = { get: async () => ({}), set: async () => {}, remove: async () => {} }
+    Object.defineProperty(globalThis, 'chrome', { configurable: true, value: { storage: { local, sync, session, onChanged: {} } } })
+    expect(extensionStorage()).toMatchObject({ local, sync, session })
+
+    const firefoxSession = { get: async () => ({}), set: async () => {}, remove: async () => {} }
+    Object.defineProperty(globalThis, 'browser', { configurable: true, value: { storage: { local, sync, session: firefoxSession, onChanged: {} } } })
+    expect(extensionStorage()?.session).toBe(firefoxSession)
   })
 })

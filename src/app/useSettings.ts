@@ -33,6 +33,15 @@ export function createAppThemeLibrary() {
     save: async (profile: ProfileV2, name: string) => (await library()).save(profile, name),
     rename: async (id: string, name: string) => (await library()).rename(id, name),
     remove: async (id: string) => (await library()).remove(id),
+    // Theme edits are data too: tell the sync runtime so a saved or renamed theme reaches Drive.
+    subscribe: (listener: () => void) => {
+      let off: (() => void) | undefined
+      let closed = false
+      void import('../core/themes/library').then(({ onThemeLibraryChange }) => {
+        if (!closed) off = onThemeLibraryChange(listener)
+      })
+      return () => { closed = true; off?.() }
+    },
   }
 }
 

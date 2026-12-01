@@ -11,7 +11,13 @@ function webArea(storage: Storage): AsyncArea {
   return {
     async get(keys) {
       const names = keys === null ? Object.keys(storage) : Array.isArray(keys) ? keys : [keys]
-      return Object.fromEntries(names.filter(key => storage.getItem(key) !== null).map(key => [key, JSON.parse(storage.getItem(key)!)]))
+      const values: Record<string, unknown> = {}
+      for (const key of names) {
+        const raw = storage.getItem(key)
+        if (raw === null) continue
+        try { values[key] = JSON.parse(raw) } catch { /* A foreign or half-written key is not ours to crash on. */ }
+      }
+      return values
     },
     async set(items) { for (const [key, value] of Object.entries(items)) storage.setItem(key, JSON.stringify(value)) },
     async remove(keys) { for (const key of Array.isArray(keys) ? keys : [keys]) storage.removeItem(key) },

@@ -26,6 +26,21 @@ function fakeDrive() {
   const files = new Map<string, FakeFile>()
   let seq = 0
   const calls: string[] = []
+  /** Split a multipart/related upload without decoding the binary part. */
+  const multipart = (bytes: Uint8Array, contentType: string) => {
+    const boundary = /boundary="?([^";]+)"?/.exec(contentType)?.[1]
+    if (!boundary) throw new Error('missing boundary')
+    const latin = Array.from(bytes, byte => String.fromCharCode(byte)).join('')
+    const first = latin.indexOf(`--${boundary}\r\n`)
+    const metadataStart = latin.indexOf('\r\n\r\n', first) + 4
+    const second = latin.indexOf(`\r\n--${boundary}\r\n`, metadataStart)
+    const mediaStart = latin.indexOf('\r\n\r\n', second) + 4
+    const end = latin.indexOf(`\r\n--${boundary}--`, mediaStart)
+    if (first < 0 || second < 0 || end < 0) throw new Error('invalid multipart body')
+    const metadata = JSON.parse(latin.slice(metadataStart, second)) as { name: string; mimeType: string }
+    const media = bytes.slice(mediaStart, end)
+    return { metadata, media }
+  }
   const fetch = vi.fn(async (url: string, init: RequestInit) => {
     const method = init.method ?? 'GET'
     const { pathname, searchParams } = new URL(url)
@@ -33,12 +48,14 @@ function fakeDrive() {
     if ((init.headers as Record<string, string>).Authorization !== 'Bearer good') return new Response('', { status: 401 })
     if (pathname === '/drive/v3/files' && method === 'GET') {
       expect(searchParams.get('spaces')).toBe('appDataFolder')
-      return Response.json({ files: [...files.values()].map(file => ({ id: file.id, name: file.name, mimeType: file.mime, modifiedTime: new Date(file.modified).toISOString(), createdTime: new Date(file.created).toISOString() })) })
+      return Response.json({ files: [...files.values()].map(file => ({ id: file.id, name: file.name, mimeType: file.mime, size: String(typeof file.body === 'string' ? new TextEncoder().encode(file.body).length : file.body.byteLength), modifiedTime: new Date(file.modified).toISOString(), createdTime: new Date(file.created).toISOString() })) })
     }
-    if (pathname === '/drive/v3/files' && method === 'POST') {
-      const metadata = JSON.parse(String(init.body)) as { name: string; mimeType: string }
+    if (pathname === '/upload/drive/v3/files' && method === 'POST') {
+      expect(searchParams.get('uploadType')).toBe('multipart')
+      const { metadata, media } = multipart(await bodyBytes(init.body), String((init.headers as Record<string, string>)['Content-Type']))
       const id = `f${++seq}`
-      files.set(id, { id, name: metadata.name, mime: metadata.mimeType, body: '', created: seq, modified: seq })
+      // One request, so the file never exists in an empty state.
+      files.set(id, { id, name: metadata.name, mime: metadata.mimeType, body: media, created: seq, modified: seq })
       return Response.json({ id })
     }
     const id = decodeURIComponent(pathname.split('/').pop()!)!
@@ -50,7 +67,8 @@ function fakeDrive() {
       return Response.json({ id })
     }
     if (method === 'DELETE') { files.delete(id); return new Response(null, { status: 204 }) }
-    return new Response(file.body as BodyInit, { headers: { 'Content-Type': file.mime } })
+    const size = typeof file.body === 'string' ? new TextEncoder().encode(file.body).length : file.body.byteLength
+    return new Response(file.body as BodyInit, { headers: { 'Content-Type': file.mime, 'Content-Length': String(size) } })
   })
   return {
     files, calls, fetch,
@@ -78,7 +96,10 @@ describe('Google Drive cloud', () => {
     expect(drive.files.size).toBe(1)
     expect((await cloud.readState())?.profiles.main.sections.theme.value).toMatchObject({ mode: 'light' })
     expect(drive.calls.filter(call => call.startsWith('POST'))).toHaveLength(1)
-    expect(drive.calls.filter(call => call.startsWith('PATCH'))).toHaveLength(2)
+    expect(drive.calls.filter(call => call.startsWith('PATCH'))).toHaveLength(1)
+    // The create is one multipart upload, so a file never appears without its content.
+    expect(drive.calls).toContain('POST /upload/drive/v3/files')
+    expect(drive.calls.some(call => call === 'POST /drive/v3/files')).toBe(false)
     // Hardened requests: no cookies, no cache, no redirects, always a timeout.
     expect(drive.fetch.mock.calls[0][1]).toMatchObject({ credentials: 'omit', cache: 'no-store', redirect: 'error' })
     expect(drive.fetch.mock.calls[0][1].signal).toBeInstanceOf(AbortSignal)
@@ -106,7 +127,7 @@ describe('Google Drive cloud', () => {
     await cloud.uploadAsset(id, new Blob([body], { type: 'image/png' }))
     await cloud.uploadAsset(id, new Blob([body], { type: 'image/png' }))
     expect(drive.files.size).toBe(1)
-    expect(await cloud.listAssets()).toEqual(new Set([id]))
+    expect((await cloud.listAssets()).get(id)).toMatchObject({ size: 5 })
     const downloaded = await cloud.downloadAsset(id)
     expect(downloaded?.type).toBe('image/png')
     expect(new Uint8Array(await downloaded!.arrayBuffer())).toEqual(body)
@@ -114,11 +135,67 @@ describe('Google Drive cloud', () => {
     await expect(cloud.downloadAsset('nope')).rejects.toThrow('Invalid asset id')
   })
 
-  it('refuses a downloaded asset whose bytes do not match its id', async () => {
+  it('accepts a listed copy so a sync upload or download does not list the folder again', async () => {
+    const drive = fakeDrive()
+    const body = new Uint8Array([4, 5, 6])
+    const id = Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256', body)), byte => byte.toString(16).padStart(2, '0')).join('')
+    const cloud = googleDriveCloud(auth(), { fetch: drive.fetch })
+    await cloud.uploadAsset(id, new Blob([body], { type: 'image/png' }), [])
+    const listed = (await cloud.listAssets()).get(id)!
+    const before = drive.calls.filter(call => call === 'GET /drive/v3/files').length
+    const downloaded = await cloud.downloadAsset(id, listed.files)
+    expect(new Uint8Array(await downloaded!.arrayBuffer())).toEqual(body)
+    expect(drive.calls.filter(call => call === 'GET /drive/v3/files')).toHaveLength(before)
+  })
+
+  it('treats a corrupt asset copy as missing, removes it and returns undefined', async () => {
     const drive = fakeDrive()
     const id = 'c'.repeat(64)
-    drive.add(`promptab-asset-${id}`, new Uint8Array([9, 9]), 'image/png')
-    await expect(googleDriveCloud(auth(), { fetch: drive.fetch }).downloadAsset(id)).rejects.toThrow('does not match')
+    const corrupt = drive.add(`promptab-asset-${id}`, new Uint8Array([9, 9]), 'image/png')
+    expect(await googleDriveCloud(auth(), { fetch: drive.fetch }).downloadAsset(id)).toBeUndefined()
+    expect(drive.files.has(corrupt)).toBe(false)
+  })
+
+  it('skips a zero-byte copy when a valid copy of the same asset exists', async () => {
+    const drive = fakeDrive()
+    const body = new Uint8Array([1, 2, 3])
+    const id = Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256', body)), byte => byte.toString(16).padStart(2, '0')).join('')
+    const valid = drive.add(`promptab-asset-${id}`, body, 'image/png')
+    const empty = drive.add(`promptab-asset-${id}`, new Uint8Array(), 'image/png')
+    drive.files.get(empty)!.modified = 99
+    const cloud = googleDriveCloud(auth(), { fetch: drive.fetch })
+    expect((await cloud.listAssets()).get(id)).toMatchObject({ size: 3 })
+    const downloaded = await cloud.downloadAsset(id)
+    expect(new Uint8Array(await downloaded!.arrayBuffer())).toEqual(body)
+    expect(drive.files.has(valid)).toBe(true)
+  })
+
+  it('replaces a size-mismatched asset copy instead of trusting its name', async () => {
+    const drive = fakeDrive()
+    const body = new Uint8Array([1, 2, 3, 4])
+    const id = Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256', body)), byte => byte.toString(16).padStart(2, '0')).join('')
+    const truncated = drive.add(`promptab-asset-${id}`, new Uint8Array([1]), 'image/png')
+    const cloud = googleDriveCloud(auth(), { fetch: drive.fetch })
+    await cloud.uploadAsset(id, new Blob([body], { type: 'image/png' }))
+    expect(drive.files.has(truncated)).toBe(false)
+    expect((await cloud.listAssets()).get(id)).toMatchObject({ size: 4, files: [expect.objectContaining({ size: 4 })] })
+  })
+
+  it('reads a valid state copy when the newest file is empty or corrupt', async () => {
+    const drive = fakeDrive()
+    const valid = drive.add('promptab-state.json', JSON.stringify(await state()))
+    drive.files.get(valid)!.modified = 1
+    const empty = drive.add('promptab-state.json', '')
+    drive.files.get(empty)!.modified = 2
+    const corrupt = drive.add('promptab-state.json', '{"kind":')
+    drive.files.get(corrupt)!.modified = 3
+    expect((await googleDriveCloud(auth(), { fetch: drive.fetch }).readState())?.profiles.main).toBeDefined()
+  })
+
+  it('treats a state file with no content as an empty cloud', async () => {
+    const drive = fakeDrive()
+    drive.add('promptab-state.json', '')
+    expect(await googleDriveCloud(auth(), { fetch: drive.fetch }).readState()).toBeNull()
   })
 
   it('deletes the state, assets and the old browser-sync file, but nothing else', async () => {
