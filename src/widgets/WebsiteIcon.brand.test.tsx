@@ -130,3 +130,18 @@ it('ignores a stale result when the slug flips back before it resolves', async (
   await new Promise(resolve => setTimeout(resolve, 0))
   expect(pathOf()).toBe(brand.path)
 })
+
+it('mono mode keeps brand marks but replaces automatic site images with the letter', () => {
+  seedBrand('https://www.youtube.com')
+  const now = Date.now()
+  const cache = JSON.parse(localStorage.getItem(ICON_CACHE_KEY)!)
+  localStorage.setItem(ICON_CACHE_KEY, JSON.stringify({ ...cache, 'https://example.com': { url: 'https://example.com/icon.png', savedAt: now, expiresAt: now + ttl } }))
+  const branded = render(<WebsiteIcon mono shortcut={{ ...shortcut, iconMode: 'auto', iconColorMode: 'accent' } as never} />)
+  expect(branded.container.querySelector('svg path')?.getAttribute('d')).toBe(brand.path)
+  const site = render(<WebsiteIcon mono shortcut={{ ...shortcut, name: 'Example', url: 'https://example.com', icon: 'Ex', iconMode: 'auto' } as never} />)
+  expect(site.container.querySelector('img')).toBeNull()
+  expect(site.container.textContent).toBe('Ex')
+  // Outside mono mode the same cached image is still shown.
+  const plain = render(<WebsiteIcon shortcut={{ ...shortcut, name: 'Example', url: 'https://example.com', icon: 'Ex', iconMode: 'auto' } as never} />)
+  expect(plain.container.querySelector('img')?.getAttribute('src')).toBe('https://example.com/icon.png')
+})
