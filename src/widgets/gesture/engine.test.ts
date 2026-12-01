@@ -1,9 +1,9 @@
 // @vitest-environment jsdom
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import type { GestureEvent, Group, Point } from '../../core/gesture/types'
+import type { GestureEvent, Group, Point, SiteId } from '../../core/gesture/types'
 import { GRID, iconCentre, layout, leftOf, rightOf, site } from '../../core/gesture/testLayout'
 import type { Shortcut } from '../../core/model'
-import { dispatch } from './engine'
+import { dispatch, flip, press as pressTile, shown } from './engine'
 import { gestureStore, registerGrid, type GridBinding } from './store'
 
 const item = (id: string) => ({ id, name: id.toUpperCase(), url: `https://example.com/${id}`, icon: id, color: '#123456' } as Shortcut)
@@ -18,13 +18,15 @@ beforeEach(() => {
     onGroups: vi.fn(update => { groups = update(groups) }), onContextMenu: vi.fn(), onCloseMenu: vi.fn(), onEdit: vi.fn(),
   }
   registerGrid(GRID, { current: binding })
-  gestureStore.setState({ edit: { gesture: { phase: 'idle' }, selection: new Set() }, layout, view: null, pending: null })
+  gestureStore.setState({ edit: { gesture: { phase: 'idle' }, selection: new Set() }, layout, view: null, pending: [], folder: null, parked: null })
   clock = 0
   vi.spyOn(performance, 'now').mockImplementation(() => clock)
   // jsdom has no CSS namespace; the menu effect escapes the website id to find its link.
   vi.stubGlobal('CSS', { escape: (value: string) => value })
+  // Nor PointerEvent; the engine tells pointer ends from touch ends with it.
+  vi.stubGlobal('PointerEvent', class extends MouseEvent { pointerId: number; constructor(type: string, init: PointerEventInit = {}) { super(type, init); this.pointerId = init.pointerId ?? 0 } })
 })
-afterEach(() => { vi.restoreAllMocks(); vi.unstubAllGlobals() })
+afterEach(() => { dispatch({ type: 'cancel' }); document.body.replaceChildren(); vi.restoreAllMocks(); vi.unstubAllGlobals() })
 
 const run = (...events: [GestureEvent, number][]) => { for (const [event, at] of events) { clock = at; dispatch(event) } }
 const press = (input: 'mouse' | 'touch', point: Point = iconCentre(0, 0)): [GestureEvent, number] => [{ type: 'press', grid: GRID, item: site('a'), input, point }, 0]
@@ -36,7 +38,7 @@ describe('gesture engine effects', () => {
     run(press('mouse'), move(leftOf(1, 0)), move(rightOf(2, 0), 15), release(rightOf(2, 0)))
     expect(binding.onGroups).toHaveBeenCalledTimes(1)
     expect(groups[0].items.map(entry => entry.id)).toEqual(['b', 'c', 'a', 'd', 'e'])
-    expect(gestureStore.getState().pending).toEqual(groups)
+    expect(shown(binding.groups, gestureStore.getState().pending)).toEqual(groups)
   })
 
   it('leaves no undo step for a drop back in place', () => {
@@ -61,3 +63,4 @@ describe('gesture engine effects', () => {
     expect(gestureStore.getState().view).toMatchObject({ mode: 'drag' })
   })
 })
+

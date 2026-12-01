@@ -1,6 +1,6 @@
 import { useSyncExternalStore } from 'react'
 import { createStore } from 'zustand/vanilla'
-import type { Carry, EditState, GridId, Group, GroupId, Layout, SiteId, Slot } from '../../core/gesture/types'
+import type { Carry, Edit, EditState, GridId, Group, GroupId, Layout, SiteId, Slot } from '../../core/gesture/types'
 import type { Shortcut } from '../../core/model'
 import type { ContextMenuEvent } from '../ShortcutGridContent'
 
@@ -33,21 +33,27 @@ export type View = {
   readonly slot: Slot | null; readonly merge: SiteId | null; readonly into: GroupId | null
 }
 
+/** A folder dialog of one grid: two grids on a page can show the same group. */
+export type FolderRef = { readonly grid: GridId; readonly group: GroupId }
+
+/** A committed edit, shown over the saved groups until the groups that hold it come back. */
+export type PendingEdit = { readonly edit: Edit; readonly saved: boolean }
+
 export type GestureState = {
   edit: EditState
   layout: Layout
   view: View | null
   /** The open folder dialog. A drag that leaves it parks it, hidden but mounted, until the gesture ends. */
-  folder: { grid: GridId; group: GroupId } | null
-  parked: GroupId | null
-  /** The groups after a committed edit, shown until the saved groups come back. */
-  pending: Group[] | null
+  folder: FolderRef | null
+  parked: FolderRef | null
+  /** Oldest first. The groups shown are these applied to the saved groups. */
+  pending: readonly PendingEdit[]
 }
 
 export const gestureStore = createStore<GestureState>(() => ({
   edit: { gesture: { phase: 'idle' }, selection: new Set() },
   layout: { cells: [], folders: [], headers: [], targets: [], dialog: null },
-  view: null, folder: null, parked: null, pending: null,
+  view: null, folder: null, parked: null, pending: [],
 }))
 
 export function useGesture<T>(select: (state: GestureState) => T): T {
@@ -55,19 +61,29 @@ export function useGesture<T>(select: (state: GestureState) => T): T {
 }
 
 const grids = new Map<GridId, { current: GridBinding }>()
+/** A grid that unmounts or stops taking gestures ends the one it owns and closes its folder. */
 export function registerGrid(grid: GridId, binding: { current: GridBinding }) {
   grids.set(grid, binding)
-  return () => { grids.delete(grid) }
+  return () => {
+    engine?.release(grid)
+    grids.delete(grid)
+  }
 }
 export const bindingOf = (grid: GridId | undefined) => grid ? grids.get(grid)?.current : undefined
 export const bindings = () => [...grids.values()].map(binding => binding.current)
 
 export const openFolder = (grid: GridId, group: GroupId | null) => gestureStore.setState({ folder: group ? { grid, group } : null })
-export const clearPending = () => { if (gestureStore.getState().pending) gestureStore.setState({ pending: null }) }
+export const clearPending = () => { if (gestureStore.getState().pending.length) gestureStore.setState({ pending: [] }) }
+/** The saved groups changed: edits they now hold stop being drawn over them. */
+export const settlePending = () => {
+  const { pending } = gestureStore.getState()
+  if (pending.some(entry => entry.saved)) gestureStore.setState({ pending: pending.filter(entry => !entry.saved) })
+}
 
 type Engine = typeof import('./engine')
 let engine: Engine | undefined, loading: Promise<Engine> | undefined
-export const loadEngine = () => loading ??= import('./engine').then(module => (engine = module))
+/** A chunk that fails to load is fetched again on the next contact. */
+export const loadEngine = () => loading ??= import('./engine').then(module => (engine = module), error => { loading = undefined; throw error })
 /** The engine if it has loaded; a gesture only exists once it has. */
 export const loadedEngine = () => engine
 

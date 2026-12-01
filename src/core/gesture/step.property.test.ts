@@ -25,7 +25,7 @@ const eventArb: fc.Arbitrary<GestureEvent> = fc.oneof(
   often(fc.constant({ type: 'longPress' as const })),
   often(fc.constant({ type: 'dwell' as const })),
   fc.constant({ type: 'cancel' as const }),
-  fc.record({ type: fc.constant('contextMenu' as const), item: siteArb, at: pointArb }),
+  fc.record({ type: fc.constant('contextMenu' as const), grid: fc.constant(GRID), item: siteArb, at: pointArb }),
   fc.record({ type: fc.constant('moveTo' as const), grid: fc.constant(GRID), item: siteArb }),
   fc.record({ type: fc.constant('place' as const), index: fc.integer({ min: -1, max: 8 }) }),
   fc.record({ type: fc.constant('key' as const), key: fc.constantFrom(...KEYS), focus: fc.option(fc.record({ grid: fc.constant(GRID), item: siteArb }), { nil: undefined }) }),

@@ -1,11 +1,11 @@
 import { ArrowRight, GripVertical, Pencil, Plus, X } from 'lucide-react'
 import { lazy, Suspense, useEffect, useLayoutEffect, useRef, type CSSProperties } from 'react'
-import type { SiteId } from '../core/gesture/types'
+import type { GridId, SiteId } from '../core/gesture/types'
 import type { ProfileV2 } from '../core/schema/profile'
 import type { Shortcut } from '../core/model'
 import type { Translate } from '../i18n'
 import { useReducedMotion } from '../ui/useReducedMotion'
-import { clearPending, gestureStore, loadEngine, loadedEngine, useGesture, type GridBinding } from './gesture/store'
+import { clearPending, gestureStore, loadEngine, loadedEngine, settlePending, useGesture, type GridBinding } from './gesture/store'
 import { useTileGesture } from './gesture/useTileGesture'
 import { GroupMenuTrigger, OpenAllButton, ShortcutLink, headingParts, type ContextMenuEvent } from './ShortcutGridContent'
 import { BookmarkFolder } from './lazyWidgets'
@@ -33,13 +33,13 @@ export function ShortcutGrid(props: ShortcutGridProps) {
 }
 
 /** A Chrome long press on touch opens its own menu, which would end the gesture: the machine owns that menu. */
-function contextMenu(event: ContextMenuEvent, item: Shortcut) {
+function contextMenu(grid: GridId, event: ContextMenuEvent, item: Shortcut) {
   event.preventDefault()
   event.stopPropagation()
   const gesture = gestureStore.getState().edit.gesture
   if ((gesture.phase === 'pressed' || gesture.phase === 'held') && gesture.input !== 'mouse') return
   const at = { x: event.clientX, y: event.clientY }
-  void loadEngine().then(engine => engine.dispatch({ type: 'contextMenu', item: item.id as SiteId, at }))
+  void loadEngine().then(engine => engine.dispatch({ type: 'contextMenu', grid, item: item.id as SiteId, at }), () => {})
 }
 
 /**
@@ -61,11 +61,12 @@ function DisplayGrid({ groups, shortcuts, editing, onboarding, onOnboardingActio
   const { grid, bind, warm } = useTileGesture(binding, !editing)
   const view = useGesture(state => state.view?.grid === grid ? state.view : null)
   const engine = loadedEngine()
-  // A committed edit shows at once; the saved groups replace it when they arrive.
+  // A committed edit shows at once, over whatever the saved groups become, until they hold it. An edit
+  // whose save never lands stops being shown after a while.
   const pending = useGesture(state => state.pending)
-  useEffect(clearPending, [groups])
-  useEffect(() => { if (!pending) return; const timer = setTimeout(clearPending, 3000); return () => clearTimeout(timer) }, [pending])
-  const shown = pending && !editing ? pending : groups
+  useEffect(() => { settlePending(); loadedEngine()?.sync() }, [groups])
+  useEffect(() => { if (!pending.length) return; const timer = setTimeout(clearPending, 3000); return () => clearTimeout(timer) }, [pending])
+  const shown = pending.length && engine && !editing ? engine.shown(groups, pending) : groups
   const visibleGroups = source === 'all' ? shown : shown.filter(group => group.id === source)
   const folderMode = !editing && source === 'all' && visibleGroups.length >= 2 && groupDisplay !== 'sections'
   const hasItems = visibleGroups.some(group => group.items.length > 0)
@@ -73,7 +74,7 @@ function DisplayGrid({ groups, shortcuts, editing, onboarding, onOnboardingActio
   // Slide tiles to where a reflow put them; the engine also re-measures the targets for the gesture.
   const placed = useRef(new Map<string, { x: number; y: number }>())
   useLayoutEffect(() => {
-    if (engine && (view || pending || placed.current.size)) placed.current = engine.flip(grid, placed.current, reducedMotion, !!(view || pending))
+    if (engine && (view || pending.length || placed.current.size)) placed.current = engine.flip(grid, placed.current, reducedMotion, !!(view || pending.length))
   })
 
   const tile = (item: Shortcut, className: string) => {
@@ -84,7 +85,7 @@ function DisplayGrid({ groups, shortcuts, editing, onboarding, onOnboardingActio
       data-dragging={mode && { held: 'held', drag: 'hidden', placing: 'true' }[mode]}
       data-merge-target={view?.merge === item.id || undefined} {...bind(item.id)}>
       {editing && <input type="checkbox" aria-label={t('groups.select', { name })} checked={false} disabled />}
-      <ShortcutLink item={item} iconColor={iconColor} openInNewTab={openInNewTab} liftOnHover={liftOnHover} t={t} onContextMenu={editing ? onContextMenu : contextMenu} gesture={!editing} />
+      <ShortcutLink item={item} iconColor={iconColor} openInNewTab={openInNewTab} liftOnHover={liftOnHover} t={t} onContextMenu={editing ? onContextMenu : (event, item) => contextMenu(grid, event, item)} gesture={!editing} />
       {editing && <div className="shortcut-actions"><button aria-label={t('shortcuts.editNamed', { name })} onClick={() => onEdit(item)}><span className="visually-hidden">{t('common.edit')}</span><Pencil size={16} aria-hidden="true" /></button><button aria-label={t('shortcuts.moveToGroupNamed', { name })} onClick={() => onMove(item)}><span className="visually-hidden">{t('shortcuts.moveToGroup')}</span><ArrowRight size={16} aria-hidden="true" /></button><button aria-label={t('shortcuts.deleteNamed', { name })} onClick={() => onRemove(item)}><span className="visually-hidden">{t('shortcuts.delete')}</span><X size={16} aria-hidden="true" /></button></div>}
       {editing && <button className="drag-handle" disabled aria-label={t('shortcuts.drag')}><GripVertical size={20} strokeWidth={1.5} aria-hidden="true" /></button>}
     </div>

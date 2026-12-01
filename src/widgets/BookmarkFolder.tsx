@@ -30,7 +30,7 @@ type Props = {
 export function BookmarkFolder({ grid, group, name, shortcuts, style, iconColor, reduceMotion, reduceTransparency, t, onContextMenu, renderItems }: Props) {
   const open = useGesture(state => state.folder?.grid === grid && state.folder.group === group.id)
   // A drag that left the dialog closed it; the dialog stays mounted, hidden, until the finger lifts.
-  const parked = useGesture(state => state.parked === group.id && !open)
+  const parked = useGesture(state => state.parked?.grid === grid && state.parked.group === group.id && !open)
   const dropTarget = useGesture(state => state.view?.grid === grid && state.view.into === group.id)
   const setOpen = (value: boolean) => openFolder(grid, value ? group.id as GroupId : null)
   useLayoutEffect(() => { if (parked) loadedEngine()?.measure(grid) }, [parked, grid])
@@ -106,6 +106,7 @@ export function BookmarkFolder({ grid, group, name, shortcuts, style, iconColor,
         ref={dialog}
         className="mnt-folder-dialog"
         data-folder={group.id}
+        data-grid={grid}
         data-parked={parked || undefined}
         data-reduce-transparency={reducedTransparency || undefined}
         data-reduce-motion={reducedMotion || undefined}

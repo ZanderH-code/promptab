@@ -3,8 +3,8 @@ import { createPortal } from 'react-dom'
 import { applyEdit } from '../../core/gesture/applyEdit'
 import { placeables, placeableTargets } from '../../core/gesture/resolveTarget'
 import { DWELL_MS, LONG_PRESS_MS, step } from '../../core/gesture/step'
-import type { Announcement, Gesture, GestureEvent, GridId, GroupId, Key, Layout, Point, PointerInput, Rect, SiteId, Slot, Target } from '../../core/gesture/types'
-import { bindingOf, bindings, gestureStore, LIVE_ID, strings, useGesture, type GestureState, type GridBinding, type View } from './store'
+import type { Announcement, Gesture, GestureEvent, GridId, Group, GroupId, Key, Layout, Point, PointerInput, Rect, SiteId, Slot, Target } from '../../core/gesture/types'
+import { bindingOf, bindings, gestureStore, LIVE_ID, strings, useGesture, type GestureState, type GridBinding, type PendingEdit, type View } from './store'
 
 /**
  * The gesture engine: runs the pure machine, turns pointer and keyboard input into its events, runs its
@@ -61,36 +61,53 @@ function viewOf(gesture: Gesture, layout: Layout, previous: View | null): View |
   return same ? previous : next
 }
 
-const linkOf = (id: string) => document.querySelector<HTMLElement>(`[data-sortable-id="${CSS.escape(id)}"] a`) ?? undefined
+/** The grid's open folder dialog; a parked one is only kept mounted for the touch that left it. */
+const dialogOf = (grid: GridId | undefined) => grid ? document.querySelector<HTMLElement>(`.mnt-folder-dialog[data-grid="${CSS.escape(grid)}"]:not([data-parked])`) : null
+/** The grid's own tiles: two grids on a page can show the same websites. */
+const scopesOf = (grid: GridId | undefined) => [bindingOf(grid)?.root.current, dialogOf(grid)].filter(scope => !!scope)
+const linkOf = (grid: GridId | undefined, id: string, settledOnly = false) => {
+  for (const scope of scopesOf(grid)) {
+    const link = scope.querySelector<HTMLElement>(`[data-sortable-id="${CSS.escape(id)}"]${settledOnly ? ':not([data-dragging])' : ''} a`)
+    if (link) return link
+  }
+}
 const gridOf = (gesture: Gesture) => gesture.phase === 'idle' ? undefined : gesture.grid
+
+/** What a grid draws: its saved groups with the edits not yet saved applied in order. */
+export const shown = (groups: Group[], pending: readonly PendingEdit[]) => pending.reduce((current, { edit }) => applyEdit(current, edit), groups)
 
 /** Steps the machine, then runs its effects through the grid that owns the gesture. */
 export function dispatch(event: GestureEvent, now = performance.now()) {
   const before = gestureStore.getState()
   const [edit, effects] = step(before.edit, event, before.layout, now)
   const grid = gridOf(before.edit.gesture) ?? gridOf(edit.gesture) ?? ('grid' in event ? event.grid : event.type === 'key' ? event.focus?.grid : undefined)
-  // A right-click or Shift+F10 with no gesture names only the website; find the grid that shows it.
-  const binding = bindingOf(grid) ?? (event.type === 'contextMenu' ? bindings().find(candidate => candidate.shortcut(event.item)) : undefined)
+  const binding = bindingOf(grid)
   const patch: Partial<GestureState> = { edit, view: viewOf(edit.gesture, before.layout, before.view) }
   if (edit.gesture.phase === 'idle') patch.parked = null
   for (const effect of effects) {
     const shortcut = 'item' in effect ? binding?.shortcut(effect.item) : undefined
     switch (effect.kind) {
       case 'commit': {
-        // An edit that changes nothing (a drop back in place) leaves no empty undo step.
-        const next = binding && applyEdit(binding.groups, effect.edit)
-        if (!binding || next === binding.groups) break
-        patch.pending = next!
-        binding.onGroups(groups => applyEdit(groups, effect.edit))
+        if (!binding) break
+        // The edit was made on what the grid shows, which may hold edits still saving. One that changes
+        // nothing there (a drop back in place) leaves no empty undo step.
+        const base = shown(binding.groups, before.pending)
+        if (applyEdit(base, effect.edit) === base) break
+        const entry: PendingEdit = { edit: effect.edit, saved: false }
+        patch.pending = [...before.pending, entry]
+        binding.onGroups(groups => {
+          gestureStore.setState(state => ({ pending: state.pending.map(pending => pending === entry ? { ...entry, saved: true } : pending) }))
+          return applyEdit(groups, effect.edit)
+        })
         break
       }
       case 'menu':
-        if (shortcut) binding!.onContextMenu({ clientX: effect.at.x, clientY: effect.at.y, focusTarget: linkOf(effect.item), preventDefault() {}, stopPropagation() {} }, shortcut)
+        if (shortcut) binding!.onContextMenu({ clientX: effect.at.x, clientY: effect.at.y, focusTarget: linkOf(grid, effect.item), preventDefault() {}, stopPropagation() {} }, shortcut)
         break
       case 'closeMenu': binding?.onCloseMenu(); break
       case 'closeFolder': {
         const open = before.folder
-        if (open) { patch.folder = null; if (edit.gesture.phase !== 'idle') patch.parked = open.group }
+        if (open) { patch.folder = null; if (edit.gesture.phase !== 'idle') patch.parked = open }
         break
       }
       case 'editor': if (shortcut) binding!.onEdit(shortcut); break
@@ -105,6 +122,21 @@ export function dispatch(event: GestureEvent, now = performance.now()) {
     }
   }
   gestureStore.setState(patch)
+}
+
+/** A grid that unmounts or stops taking gestures: end the gesture it owns and close its folder. */
+export function release(grid: GridId) {
+  if (gridOf(gestureStore.getState().edit.gesture) === grid) dispatch({ type: 'cancel' })
+  const { folder, parked } = gestureStore.getState()
+  if (folder?.grid === grid || parked?.grid === grid) gestureStore.setState({ folder: folder?.grid === grid ? null : folder, parked: parked?.grid === grid ? null : parked })
+}
+
+/** The saved groups changed (a delete, an undo, another tab): a website that is gone stops being carried or selected. */
+export function sync() {
+  const { edit: { gesture, selection } } = gestureStore.getState()
+  if (gesture.phase === 'idle' && !selection.size) return
+  const present = new Set(bindings().flatMap(binding => binding.groups.flatMap(group => group.items.map(item => item.id as SiteId))))
+  dispatch({ type: 'sync', present })
 }
 
 /** A node's rect where its layout puts it, without the translate a reflow animation has on it. */
@@ -123,7 +155,7 @@ export function measure(grid: GridId | undefined) {
   const root = bindingOf(grid)?.root.current
   if (!root) return
   const carry = gestureStore.getState().view?.carry ?? []
-  const dialog = document.querySelector<HTMLElement>('.mnt-folder-dialog:not([data-parked])')
+  const dialog = dialogOf(grid)
   const cells: Layout['cells'][number][] = []
   for (const scope of dialog ? [root, dialog] : [root]) {
     for (const node of scope.querySelectorAll<HTMLElement>('[data-sortable-id], .mnt-drop-placeholder')) {
@@ -159,13 +191,13 @@ function suppressClick() {
 }
 
 /** A moved node loses focus and a dropped one may be new: give focus back to the website that moved. */
-function restoreFocus(item: SiteId) {
+function restoreFocus(grid: GridId, item: SiteId) {
   let tries = 0
   const tick = () => {
     const active = document.activeElement
-    if (active && active !== document.body && !active.closest('[data-parked], [data-dragging="hidden"]')) return
-    const link = document.querySelector<HTMLElement>(`[data-sortable-id="${CSS.escape(item)}"]:not([data-dragging]) a`)
-    if (link && !link.closest('[data-parked]')) link.focus({ preventScroll: true })
+    if (!bindingOf(grid) || (active && active !== document.body && !active.closest('[data-parked], [data-dragging="hidden"]'))) return
+    const link = linkOf(grid, item, true)
+    if (link) link.focus({ preventScroll: true })
     else if (++tries < 30) requestAnimationFrame(tick)
   }
   requestAnimationFrame(tick)
@@ -256,7 +288,7 @@ export function press(grid: GridId, item: SiteId, input: PointerInput, pointerId
     unsubscribe()
     for (const [type, listener, options] of listeners) window.removeEventListener(type, listener, options)
     window.clearTimeout(longTimer); window.clearTimeout(dwellTimer); cancelAnimationFrame(frame)
-    if (lifted) { suppressClick(); restoreFocus(item) }
+    if (lifted) { suppressClick(); restoreFocus(grid, item) }
   })
 }
 
@@ -281,7 +313,7 @@ export function pickUp(grid: GridId, item: SiteId, rect: DOMRect) {
     unsubscribe()
     window.removeEventListener('keydown', onKey, true)
     window.removeEventListener('pointerdown', onPointer, true)
-    restoreFocus(item)
+    restoreFocus(grid, item)
   })
 }
 
@@ -294,7 +326,7 @@ type Placed = Map<string, { x: number; y: number }>
 export function flip(grid: GridId, placed: Placed, reducedMotion: boolean, tracking: boolean): Placed {
   const root = bindingOf(grid)?.root.current
   if (!root) return placed
-  const dialog = document.querySelector<HTMLElement>('.mnt-folder-dialog:not([data-parked])')
+  const dialog = dialogOf(grid)
   const selector = '[data-sortable-id], .mnt-drop-placeholder'
   const nodes = [...root.querySelectorAll<HTMLElement>(selector), ...(dialog?.querySelectorAll<HTMLElement>(selector) ?? [])]
   const frame = root.getBoundingClientRect()

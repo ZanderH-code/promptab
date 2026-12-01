@@ -43,8 +43,8 @@ describe('pointer: press, long press and slop', () => {
     ['held past 10px closes the menu and lifts', [press('touch'), [{ type: 'longPress' }, LONG_PRESS_MS], move(by(11), 500)], 'dragging', ['menu', 'haptic', 'closeMenu', 'announce']],
     ['lifting a held finger leaves the menu open', [press('touch'), [{ type: 'longPress' }, LONG_PRESS_MS], release(A, 600)], 'idle', ['menu', 'haptic']],
     ['a press and release is a plain click', [press(), release(A)], 'idle', []],
-    ['a right click opens the menu', [press(), [{ type: 'contextMenu', item: site('a'), at: A }, 1]], 'idle', ['menu']],
-    ['a context menu from idle opens the menu', [[{ type: 'contextMenu', item: site('a'), at: A }, 0]], 'idle', ['menu']],
+    ['a right click opens the menu', [press(), [{ type: 'contextMenu', grid: GRID, item: site('a'), at: A }, 1]], 'idle', ['menu']],
+    ['a context menu from idle opens the menu', [[{ type: 'contextMenu', grid: GRID, item: site('a'), at: A }, 0]], 'idle', ['menu']],
   ]
   it.each(cases)('%s', (_name, events, phase, kinds) => {
     const result = run(events)

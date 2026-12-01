@@ -18,7 +18,7 @@ function untilReleased() {
 export function useTileGesture(binding: { current: GridBinding }, enabled: boolean) {
   const grid = useId() as GridId
   const language = binding.current.language
-  useEffect(() => registerGrid(grid, binding), [grid, binding])
+  useEffect(() => enabled ? registerGrid(grid, binding) : undefined, [grid, binding, enabled])
   useEffect(() => { if (enabled) ensureAnnouncer(language) }, [enabled, language])
   const bind = (item: string) => enabled ? {
     onPointerDown: (event: ReactPointerEvent<HTMLElement>) => {
@@ -27,16 +27,16 @@ export function useTileGesture(binding: { current: GridBinding }, enabled: boole
       const input = (event.pointerType || 'mouse') as PointerInput, pointerId = event.pointerId, at = performance.now()
       const watch = untilReleased()
       void loadEngine().then(engine => {
-        watch.stop()
         if (!watch.state.released) engine.press(grid, item as SiteId, input, pointerId, point, rect, at)
-      })
+      }, () => {}).finally(watch.stop)
     },
     onKeyDown: (event: ReactKeyboardEvent<HTMLElement>) => {
       // Space picks the website up; Enter stays the link's own.
       if (event.key !== ' ' || event.defaultPrevented || !(event.target instanceof HTMLAnchorElement)) return
       event.preventDefault()
-      const rect = event.currentTarget.getBoundingClientRect()
-      void loadEngine().then(engine => engine.pickUp(grid, item as SiteId, rect))
+      const link = event.target, rect = event.currentTarget.getBoundingClientRect()
+      // Focus that moved on while the engine loaded took the keyboard with it.
+      void loadEngine().then(engine => { if (document.activeElement === link) engine.pickUp(grid, item as SiteId, rect) }, () => {})
     },
   } : {}
   const warm = enabled ? () => { void loadEngine() } : undefined
