@@ -45,9 +45,11 @@ describe('menuItems', () => {
     expect(summary(at({ target: 'group', group: groups[2] }))).toEqual(['Rename', 'Move up', 'Move down disabled', 'Sort A–Z disabled', 'Expand', 'Open all disabled', 'Delete group danger'])
   })
 
-  it('leaves out collapse where it shows nothing, as on a folder tile', () => {
+  it('in folder display, leaves out collapse and keeps folders reordering among themselves', () => {
     const { at } = setup()
-    expect(summary(at({ target: 'group', group: groups[1], collapsible: false }))).toEqual(['Rename', 'Move up', 'Move down', 'Sort A–Z disabled', 'Open all', 'Delete group danger'])
+    expect(summary(at({ target: 'group', group: groups[0], folders: true }))).toEqual(['Rename', 'Move up disabled', 'Move down disabled', 'Sort A–Z', 'Open all', 'Delete group danger'])
+    expect(summary(at({ target: 'group', group: groups[1], folders: true }))).toEqual(['Rename', 'Move up disabled', 'Move down', 'Sort A–Z disabled', 'Open all', 'Delete group danger'])
+    expect(summary(at({ target: 'group', group: groups[2], folders: true }))).toEqual(['Rename', 'Move up', 'Move down disabled', 'Sort A–Z disabled', 'Open all disabled', 'Delete group danger'])
   })
 
   it('edits the groups through onGroups, so each change can be undone', () => {

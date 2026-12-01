@@ -20,8 +20,8 @@ export type ShortcutGridProps = {
   onEdit: (shortcut: Shortcut) => void; onRemove: (shortcut: Shortcut) => void; onMove: (shortcut: Shortcut) => void; onAdd: (groupId?: string) => void
   onContextMenu: (event: ContextMenuEvent, shortcut: Shortcut) => void
   onCloseMenu: () => void
-  /** `collapsible` is false where collapsing a group would show nothing: folder tiles and folder display's first group. */
-  onGroupContextMenu: (event: ContextMenuEvent, group: Group, options?: { collapsible: boolean }) => void
+  /** `folders` is true in folder display: the first group is the page's grid and the rest are folder tiles. */
+  onGroupContextMenu: (event: ContextMenuEvent, group: Group, options?: { folders: boolean }) => void
   onboarding: boolean; onOnboardingAction: (action: OnboardingAction) => void
   /** Folders (default) keep extra groups behind a folder tile; sections show every group under its heading. */
   groupDisplay?: 'folders' | 'sections'; openAll?: boolean; onOpenAll?: (group: Group) => void
@@ -71,7 +71,7 @@ function DisplayGrid({ groups, shortcuts, editing, onboarding, onOnboardingActio
   const visibleGroups = source === 'all' ? shown : shown.filter(group => group.id === source)
   const folderMode = !editing && source === 'all' && visibleGroups.length >= 2 && groupDisplay !== 'sections'
   const hasItems = visibleGroups.some(group => group.items.length > 0)
-  const groupMenu = (event: ContextMenuEvent, group: Group) => onGroupContextMenu(event, group, { collapsible: !folderMode })
+  const groupMenu = (event: ContextMenuEvent, group: Group) => onGroupContextMenu(event, group, { folders: folderMode })
 
   // Slide tiles to where a reflow put them; the engine also re-measures the targets for the gesture.
   const placed = useRef(new Map<string, { x: number; y: number }>())

@@ -251,7 +251,7 @@ export default function App() {
   const imageStyle = profile ? wallpaperStyle(profile, wallpaper.url) : null
   const videoBackground = profile?.background.type === 'video' ? profile.background.video : undefined
 
-  const openMenu = (event: ContextMenuEvent, target: MenuTarget, options: Pick<MenuState, 'shortcut' | 'group' | 'collapsible'> = {}) => {
+  const openMenu = (event: ContextMenuEvent, target: MenuTarget, options: Pick<MenuState, 'shortcut' | 'group' | 'folders'> = {}) => {
     event.preventDefault()
     event.stopPropagation()
     setMenu({ x: event.clientX, y: event.clientY, target, ...options, focusTarget: event.focusTarget })
@@ -388,7 +388,7 @@ export default function App() {
     },
     onContextMenu: event => openMenu(event, 'clock'),
     onGroups: update => run((st, id) => st.getState().updateProfile(id, p => ({ ...p, meta: { ...p.meta, updatedAt: new Date().toISOString() }, bookmarks: { ...p.bookmarks, groups: update(p.bookmarks.groups) } }), undefined, true)),
-    onGroupContextMenu: (event, group, options) => openMenu(event, 'group', { group, collapsible: options?.collapsible }),
+    onGroupContextMenu: (event, group, options) => openMenu(event, 'group', { group, folders: options?.folders }),
     onOpenAll: openGroupLinks,
     onRemove: removeShortcut,
     onMove: shortcut => placeWebsite(shortcut),

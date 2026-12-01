@@ -1,6 +1,10 @@
 import { expect, test, type Locator, type Page } from '@playwright/test'
 import { center, launchExtension, openApp, readGroups, seedGroups, seedSettings, tile, type ExtensionSession, type SeedGroup, type StoredGroup } from './extension-fixture'
 
+declare const chrome: {
+  storage: { local: { get(keys: null): Promise<Record<string, unknown>>; set(items: Record<string, unknown>): Promise<void> } }
+}
+
 test.describe.configure({ timeout: 90_000 })
 
 type Device = { name: string; viewport: { width: number; height: number }; touch: boolean }
