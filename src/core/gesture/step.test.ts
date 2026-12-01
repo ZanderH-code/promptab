@@ -63,13 +63,13 @@ describe('pointer: dragging', () => {
     const early = run([[{ type: 'dwell' }, 100 + DWELL_MS.slot - 1]], start.state)
     expect(early.state.gesture).toMatchObject({ target: { kind: 'none' } })
     const due = run([[{ type: 'dwell' }, 100 + DWELL_MS.slot]], start.state)
-    expect(due.state.gesture).toMatchObject({ target: { kind: 'slot', slot: { group: DESK, before: 'c' } }, pending: null })
+    expect(due.state.gesture).toMatchObject({ target: { kind: 'slot', slot: { group: DESK, before: 'd' } }, pending: null })
   })
 
   it('commits a release on a pending slot, since the pointer is already there', () => {
     const { commits, phase } = run([...lift(), release(leftOf(2, 0), 20)])
     expect(phase).toBe('idle')
-    expect(commits).toEqual([{ kind: 'move', ids: ['a'], to: { group: DESK, before: 'c' } }])
+    expect(commits).toEqual([{ kind: 'move', ids: ['a'], to: { group: DESK, before: 'd' } }])
   })
 
   it('merges after a 300ms rest on an icon centre', () => {
@@ -78,9 +78,9 @@ describe('pointer: dragging', () => {
     expect(commits).toEqual([{ kind: 'merge', ids: ['a'], onto: 'b', folder: NEW }])
   })
 
-  it('drops on the slot shown when released before the merge dwell', () => {
-    const { commits } = run([...lift(), move(leftOf(2, 0), 100), [{ type: 'dwell' }, 300], move(iconCentre(2, 0), 310), release(iconCentre(2, 0), 320)])
-    expect(commits).toEqual([{ kind: 'move', ids: ['a'], to: { group: DESK, before: 'c' } }])
+  it('drops beside the website when released before the merge dwell', () => {
+    const { commits } = run([...lift(), move(iconCentre(3, 0), 100), release(iconCentre(3, 0), 120)])
+    expect(commits).toEqual([{ kind: 'move', ids: ['a'], to: { group: DESK, before: 'e' } }])
   })
 
   const drops: [string, Point, Effect[]][] = [

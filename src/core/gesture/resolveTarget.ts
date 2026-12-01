@@ -18,10 +18,18 @@ export function sameTarget(a: Target, b: Target): boolean {
   }
 }
 
-/** The slot on the pointer's side of `cell`: its left half is before it, its right half after it. Carried websites are never a `before`. */
+/**
+ * The slot `cell` gives up. In the group the carried websites sit in, the hovered website takes their
+ * place and moves toward the gap, as on a phone home screen: after it when they come from before it,
+ * before it otherwise. In another group the pointer's side decides: the left half and the centre are
+ * before it, the right half after it. Carried websites are never a `before`.
+ */
 function slotBeside(cells: readonly Cell[], cell: Cell, point: Point, carry: readonly SiteId[]): Target {
   const group = cells.filter(candidate => candidate.group === cell.group)
-  const from = group.indexOf(cell) + (point.x < centre(cell.rect).x ? 0 : 1)
+  const index = group.indexOf(cell)
+  const carried = group.findIndex(candidate => carry.includes(candidate.site))
+  const after = carried < 0 ? point.x > centre(cell.rect).x : carried < index
+  const from = index + (after ? 1 : 0)
   const before = group.slice(from).find(candidate => !carry.includes(candidate.site))
   return { kind: 'slot', slot: { group: cell.group, before: before?.site ?? null } }
 }
@@ -43,8 +51,9 @@ function bounds(rects: readonly Rect[]): Rect {
  * Pure geometry. Drop targets on top win, then the open folder dialog (only its websites count, the
  * nearest one wins), then folder tiles and group headers, then a website's centre (merge) or side
  * (slot). A gap inside a group's grid picks the nearest website; anywhere else is `none`, a cancel.
+ * With `merge` off a website's centre is a slot like the rest of it.
  */
-export function resolveTarget(layout: Layout, point: Point, carry: readonly SiteId[]): Target {
+export function resolveTarget(layout: Layout, point: Point, carry: readonly SiteId[], merge = true): Target {
   const dropTarget = layout.targets.find(target => inside(target.rect, point) && (target.kind === 'remove' || carry.length === 1))
   if (dropTarget) return { kind: dropTarget.kind }
   if (layout.dialog) {
@@ -61,7 +70,7 @@ export function resolveTarget(layout: Layout, point: Point, carry: readonly Site
   const hit = layout.cells.find(cell => inside(cell.rect, point))
   if (hit) {
     const icon = hit.icon
-    if (!carry.includes(hit.site) && distance(point, centre(icon)) < (icon.right - icon.left) * MERGE_RADIUS) return { kind: 'merge', onto: hit.site }
+    if (merge && !carry.includes(hit.site) && distance(point, centre(icon)) < (icon.right - icon.left) * MERGE_RADIUS) return { kind: 'merge', onto: hit.site }
     return slotBeside(layout.cells, hit, point, carry)
   }
   for (const group of new Set(layout.cells.map(cell => cell.group))) {

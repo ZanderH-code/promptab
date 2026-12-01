@@ -189,8 +189,10 @@ function transition(state: EditState, event: GestureEvent, layout: Layout, now: 
         }
         case 'release': {
           const [last, effects] = track(gesture, event.point, layout, now)
-          // A pending slot is where the pointer is, its dwell only steadies the reflow. A merge needs its full dwell.
-          const target = last.pending?.target.kind === 'slot' ? last.pending.target : last.target
+          // A pending slot is where the pointer is, its dwell only steadies the reflow. A merge needs its
+          // full dwell: released early, the websites go beside the one under the pointer.
+          const pending = last.pending?.target.kind
+          const target = pending === 'slot' ? last.pending!.target : pending === 'merge' ? resolveTarget(layout, event.point, gesture.carry, false) : last.target
           const [after, more] = drop(state, gesture.carry, target, event.folder)
           return [after, [...effects, ...more]]
         }

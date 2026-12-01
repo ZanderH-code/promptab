@@ -15,19 +15,24 @@ describe('resolveTarget', () => {
     ['a group header', HEADER, carry('a'), { kind: 'into', group: SECT }],
     ['the centre of another icon merges', iconCentre(1, 0), carry('a'), { kind: 'merge', onto: site('b') }],
     ['the centre of a carried icon is its own slot', iconCentre(0, 0), carry('a'), slot('b')],
-    ['the left half of a website is before it', leftOf(2, 0), carry('a'), slot('c')],
-    ['the right half of a website is before the next one', rightOf(2, 0), carry('a'), slot('d')],
+    ['in its own group a website after the carried one moves back: drop after it', leftOf(2, 0), carry('a'), slot('d')],
+    ['in its own group a website before the carried one moves on: drop before it', rightOf(1, 0), carry('c'), slot('b')],
     ['the end of a row continues on the next row', rightOf(3, 0), carry('a'), slot('e')],
-    ['the right half of the last website is the end', rightOf(0, 1), carry('a'), slot(null)],
-    ['a carried website is never the one to insert before', rightOf(0, 0), carry('b'), slot('c')],
-    ['a gap inside the grid picks the nearest website', { x: 140, y: 230 }, carry('a'), slot('b')],
+    ['after the last website is the end', rightOf(0, 1), carry('a'), slot(null)],
+    ['a carried website is never the one to insert before', leftOf(2, 0), carry('a', 'd'), slot('e')],
+    ['from another group the left half is before a website', leftOf(2, 0), carry('x'), slot('c')],
+    ['from another group the centre is before a website', { x: 250, y: 200 }, carry('x'), slot('c')],
+    ['from another group the right half is after a website', rightOf(2, 0), carry('x'), slot('d')],
+    ['a gap inside the grid picks the nearest website', { x: 140, y: 230 }, carry('a'), slot('c')],
     ['the empty page cancels', PAGE, carry('a'), { kind: 'none' }],
   ]
   it.each(cases)('%s', (_name, point, ids, expected) => expect(resolveTarget(layout, point, ids)).toEqual(expected))
+  it('with merge off an icon centre is a slot', () => expect(resolveTarget(layout, iconCentre(1, 0), carry('x'), false)).toEqual(slot('b')))
 
   describe('with the folder dialog open', () => {
     it('only its websites count, and never merge', () => {
-      expect(resolveTarget(dialogLayout, { x: 650, y: 132 }, carry('f2'))).toEqual(slot(null, FOLD))
+      expect(resolveTarget(dialogLayout, { x: 750, y: 132 }, carry('f1'))).toEqual(slot(null, FOLD))
+      expect(resolveTarget(dialogLayout, { x: 650, y: 132 }, carry('f2'))).toEqual(slot('f1', FOLD))
       expect(resolveTarget(dialogLayout, { x: 605, y: 200 }, carry('f2'))).toEqual(slot('f1', FOLD))
     })
     it('the nearest website wins in a gap', () => {
