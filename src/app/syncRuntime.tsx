@@ -124,12 +124,18 @@ export function createSyncController(store: StoreApi<ProfileStore>, api: Api, lo
   let pulledInLastRun = false
   let enabling = false
   /**
-   * The one Google account this tab currently shows: updated every time it reads the device's account (startup,
-   * every sync, every agreement check), cleared with everything else on sign-out or delete. Delete binds to it
-   * alone, so no stale base or choice copy can name a different account than the one on screen.
+   * The one Google account this tab shows. It moves only when this tab commits to an account: startup, its own
+   * sign-in, a saved agreement, or a choice it puts on screen. Reading the device account (which another tab may
+   * have switched) never moves it, so Delete, which binds to it alone, erases only what this tab displays.
    */
   let shownAccount: string | undefined
-  const readAccount = async () => (shownAccount = await api.account?.())
+  /** Put a first-run choice from `account`'s cloud on screen; the choice, its account and Delete move together. */
+  const showChoice = (state: SyncState, account: string | undefined) => {
+    choiceState = state
+    choiceAccount = account
+    shownAccount = account
+    set({ choice: statePreview(state), status: 'choose' })
+  }
   let queue = Promise.resolve()
   const now = api.now ?? (() => Date.now())
   const profiles = () => Object.values(store.getState().profiles)
@@ -155,6 +161,7 @@ export function createSyncController(store: StoreApi<ProfileStore>, api: Api, lo
   const saveBase = async (state: SyncState, account: string | undefined) => {
     base = stateToBase(state, account)
     await api.local.set({ [BASE]: base })
+    shownAccount = account
   }
   const needSignIn = async () => {
     set({ needsSignIn: true })
@@ -280,16 +287,19 @@ export function createSyncController(store: StoreApi<ProfileStore>, api: Api, lo
   /** The base and account this device agreed with, re-read so a mid-operation switch can abort the write. */
   const agreement = async () => ({
     base: parseSyncBase((await api.local.get(BASE))[BASE]),
-    account: await readAccount(),
+    account: await api.account?.(),
   })
   const verifyAgreement = async (expected: { base: SyncBase | null; account?: string }) => {
     if (valueHash(await agreement()) !== valueHash(expected)) throw new AgreementChanged()
   }
 
   const beginEnable = async () => {
-    // No base is stored (first sign-in or a switch to another account): drop this tab's copy of the old one.
+    // No base is stored (this tab's own first sign-in or switch to another account): drop the old account's state.
     base = null
-    await readAccount()
+    choiceState = null
+    choiceAccount = undefined
+    if (snapshot.choice) set({ choice: null })
+    shownAccount = await api.account?.()
     const cloud = await api.cloud.readState()
     await markDriveSuccess()
     const agreed = await agreement()
@@ -306,9 +316,8 @@ export function createSyncController(store: StoreApi<ProfileStore>, api: Api, lo
       set({ enabled: true, choice: null, status: 'synced' })
       return
     }
-    choiceState = cloud
-    choiceAccount = agreed.account
-    set({ enabled: true, choice: statePreview(cloud), status: 'choose' })
+    set({ enabled: true })
+    showChoice(cloud, agreed.account)
   }
 
   /** Finish the enable that a web sign-in redirected away from; its intent lives in that OAuth flow only. */
@@ -389,10 +398,11 @@ export function createSyncController(store: StoreApi<ProfileStore>, api: Api, lo
       return false
     }
     await readBase()
-    await readAccount()
     if (choiceState) {
-      // A saved base means another tab resolved the first-use choice; do not keep showing it here.
-      if (!base) return false
+      // A saved base means another tab resolved the first-use choice; do not keep showing it here. With no base,
+      // keep the choice only while it still belongs to the device's account; otherwise read the new account's
+      // cloud below and show its choice instead.
+      if (!base && (await api.account?.()) === choiceAccount) return false
       choiceState = null
       choiceAccount = undefined
       set({ choice: null })
@@ -407,7 +417,7 @@ export function createSyncController(store: StoreApi<ProfileStore>, api: Api, lo
     const agreed = await agreement()
     if (!remote) {
       // A missing cloud after a previous successful sync may be an intentional deletion.
-      if (base) { set({ status: 'missing' }); return false }
+      if (base) { shownAccount = agreed.account; set({ status: 'missing' }); return false }
       const state = stateFromProfiles(profiles(), await api.themes.read(), now())
       await verifyAgreement(agreed)
       await syncAssets(state)
@@ -419,9 +429,7 @@ export function createSyncController(store: StoreApi<ProfileStore>, api: Api, lo
     }
     if (!base) {
       // Signed in to a different account, or a copy this device never agreed with: never merge blindly.
-      choiceState = remote
-      choiceAccount = agreed.account
-      set({ choice: statePreview(remote), status: 'choose' })
+      showChoice(remote, agreed.account)
       return false
     }
     const localProfiles = profiles()
@@ -500,7 +508,7 @@ export function createSyncController(store: StoreApi<ProfileStore>, api: Api, lo
     // Only a flow that this tab is returning from may trigger enable or delete, never a cached token.
     const intent = await api.intent?.()
     // Read after the redirect is consumed: a refused pick leaves the account this device was using.
-    await readAccount()
+    shownAccount = await api.account?.()
     set({ available: true, ready: true, enabled: enabled || intent !== undefined })
     // A click-time sign-in already owns the cloud read and the choice; do not race it from startup.
     if (enabling) return
@@ -569,9 +577,9 @@ export function createSyncController(store: StoreApi<ProfileStore>, api: Api, lo
         set(settings[ENABLED] === true ? { choice: null, status: null } : { enabled: false, choice: null, status: 'off' })
         return
       }
-      const agreed = await agreement()
       // A choice read under one Google account is never resolved under another.
       await assertAccount(choiceAccount)
+      const agreed = await agreement()
       const state = choiceState
       // A queued edit from another tab must be part of the undo snapshot.
       await store.getState().refresh()
@@ -600,8 +608,8 @@ export function createSyncController(store: StoreApi<ProfileStore>, api: Api, lo
         set(settings[ENABLED] === true ? { choice: null, status: null } : { enabled: false, choice: null, status: 'off' })
         return
       }
-      const agreed = await agreement()
       await assertAccount(choiceAccount)
+      const agreed = await agreement()
       await store.getState().refresh()
       const remote = await api.cloud.readState()
       await markDriveSuccess()

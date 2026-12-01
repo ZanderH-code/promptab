@@ -1374,6 +1374,52 @@ describe('Google Drive sync runtime', () => {
     w.controller.stop()
   })
 
+  it('never rebinds Delete to an account another tab switched to while this tab still shows the old one', async () => {
+    const { cloud, api } = memoryCloud()
+    let account = 'user-1'
+    const w = await world(await baseProfile(), api, memoryAssets(), 'popup', { account: async () => account })
+    await w.controller.signIn()
+    // Another tab switches the device to user-2; this tab's background sync then fails to reach Drive.
+    account = 'user-2'
+    delete w.local.data['mnt.sync.base.v2']
+    const read = api.readState
+    api.readState = async () => { throw Object.assign(new Error('timeout'), { name: 'TimeoutError' }) }
+    await w.controller.syncNow()
+    api.readState = read
+    const remove = vi.spyOn(api, 'removeAll')
+    await w.controller.deleteCloud()
+    expect(remove).not.toHaveBeenCalledWith('user-2')
+    expect(cloud.removed).toBe(0)
+    w.controller.stop()
+  })
+
+  it('replaces a choice screen with the new account\'s choice before Delete can target that account', async () => {
+    const { cloud, api } = memoryCloud()
+    cloud.state = stateFromProfiles([await baseProfile('main', '#123456')], [], Date.now())
+    let account = 'user-1'
+    const w = await world(await baseProfile(), api, memoryAssets(), 'popup', { account: async () => account })
+    await w.controller.signIn()
+    const first = readSyncStatusSnapshot().choice
+    expect(first).not.toBeNull()
+    account = 'user-2'
+    // Until the new account's cloud is read, Delete stays bound to user-1, which the screen still shows.
+    const read = api.readState
+    api.readState = async () => { throw new Error('Google Drive request failed (500)') }
+    await w.controller.syncNow()
+    api.readState = read
+    const remove = vi.spyOn(api, 'removeAll')
+    await w.controller.deleteCloud()
+    expect(remove).not.toHaveBeenCalledWith('user-2')
+    // Once read, user-2's choice is on screen and Delete follows it.
+    syncActions.dismiss()
+    await w.controller.syncNow()
+    expect(readSyncStatusSnapshot().choice).not.toBeNull()
+    remove.mockClear()
+    await w.controller.deleteCloud()
+    expect(remove).toHaveBeenCalledWith('user-2')
+    w.controller.stop()
+  })
+
   it('keeps one sign-in prompt in flight while a signed-out Delete starts', async () => {
     const { cloud, api } = memoryCloud()
     const w = await world(await baseProfile(), api)
