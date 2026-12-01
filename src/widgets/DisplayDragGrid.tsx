@@ -9,7 +9,7 @@ import type { Translate } from '../i18n'
 import type { Group, ShortcutGridProps } from './ShortcutGrid'
 import { GroupMenuTrigger, OpenAllButton, ShortcutLink, headingParts } from './ShortcutGridContent'
 import { OnboardingCard } from './OnboardingCard'
-import { moveBookmarks } from './bookmarkGroups'
+import { moveBookmarks } from '../core/gesture/moveBookmarks'
 import { useReducedMotion } from '../ui/useReducedMotion'
 
 import { BookmarkFolder } from './lazyWidgets'
