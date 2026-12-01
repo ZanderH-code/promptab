@@ -11,6 +11,8 @@ const MAX_ASSET_BYTES = MAX_WALLPAPER_VIDEO_BYTES
 const TIMEOUT_MS = 15_000
 const MIN_TRANSFER_TIMEOUT_MS = 60_000
 const WATCH_COOLDOWN_MS = 30_000
+/** How often a visible page re-checks Drive, so an open tab picks up another device's edits without a reload. */
+const WATCH_POLL_MS = 30_000
 const LIST_FIELDS = 'files(id,name,mimeType,modifiedTime,createdTime,size),nextPageToken'
 
 /**
@@ -60,6 +62,8 @@ type Options = {
   /** Where to listen for "the person came back to this tab" and "the network is back". */
   events?: { document?: Events; window?: Events }
   now?: () => number
+  /** Injectable for tests; defaults to the global timers. */
+  timers?: { setInterval(fn: () => void, ms: number): unknown; clearInterval(handle: unknown): void }
 }
 
 type DriveFile = { id: string; name?: string; mimeType?: string; modifiedTime?: string; createdTime?: string; size?: string }
@@ -152,11 +156,17 @@ export function googleDriveCloud(auth: DriveAuth, options: Options = {}): DriveC
     return id
   }
 
+  /** The last state downloaded, keyed by the Drive file version it came from. */
+  let lastRead: { key: string; state: SyncState } | null = null
+  const versionOf = (file: DriveFile) => `${file.id}\n${file.modifiedTime ?? ''}\n${file.size ?? ''}`
+
   const cloud: DriveCloud = {
     async readState(): Promise<SyncState | null> {
       const copies = (await listFiles()).filter(file => file.name === DRIVE_STATE_NAME)
       let sawContent = false
       for (const copy of copies) {
+        // A visible page polls Drive; an unchanged newest copy is answered from the last download.
+        if (copy.modifiedTime && lastRead?.key === versionOf(copy)) return structuredClone(lastRead.state)
         const response = await call(`${fileUrl(copy.id)}?alt=media`, {}, true, transferTimeout(sizeOf(copy)))
         if (response.status === 404) continue
         if (Number(response.headers.get('Content-Length')) > MAX_STATE_BYTES) throw new Error('Sync quota exceeded')
@@ -167,7 +177,9 @@ export function googleDriveCloud(auth: DriveAuth, options: Options = {}): DriveC
         try {
           const state = parseSyncState(JSON.parse(text))
           // A state with neither profiles nor themes carries no data; treat it like an empty cloud.
-          return stateIsEmpty(state) ? null : state
+          if (stateIsEmpty(state)) return null
+          lastRead = copy.modifiedTime ? { key: versionOf(copy), state: structuredClone(state) } : null
+          return state
         } catch { /* An interrupted upload can leave a partial copy; try the next one. */ }
       }
       // An empty cloud is null, but a non-empty copy that cannot be read must fail loudly: reporting null
@@ -176,6 +188,7 @@ export function googleDriveCloud(auth: DriveAuth, options: Options = {}): DriveC
       return null
     },
     async writeState(state: SyncState) {
+      lastRead = null
       const body = JSON.stringify(state)
       const bytes = encoder.encode(body).length
       if (bytes > MAX_STATE_BYTES) throw new Error('Sync quota exceeded')
@@ -242,6 +255,7 @@ export function googleDriveCloud(auth: DriveAuth, options: Options = {}): DriveC
       return undefined
     },
     async removeAll(account: string) {
+      lastRead = null
       const files = await listFiles(account)
       for (const file of files) {
         if (file.name === DRIVE_STATE_NAME || file.name?.startsWith('promptab-')) await call(fileUrl(file.id), { method: 'DELETE' }, true, TIMEOUT_MS, account)
@@ -253,7 +267,8 @@ export function googleDriveCloud(auth: DriveAuth, options: Options = {}): DriveC
   const { document: doc, window: win } = options.events ?? {}
   if (doc || win) {
     cloud.watch = onChange => {
-      // Drive cannot push changes, so check when the person returns to the tab or the network comes back.
+      // Drive cannot push changes, so check when the person returns to the tab or window, when the network
+      // comes back, and periodically while the page stays visible, so an open page follows other devices.
       let last = now()
       const check = () => {
         if (doc && (doc as Events & { visibilityState?: string }).visibilityState === 'hidden') return
@@ -261,9 +276,17 @@ export function googleDriveCloud(auth: DriveAuth, options: Options = {}): DriveC
         last = now()
         onChange()
       }
+      const timers = options.timers ?? { setInterval: (fn: () => void, ms: number) => setInterval(fn, ms), clearInterval: (handle: unknown) => clearInterval(handle as ReturnType<typeof setInterval>) }
+      const poll = timers.setInterval(check, WATCH_POLL_MS)
       doc?.addEventListener('visibilitychange', check)
       win?.addEventListener('online', check)
-      return () => { doc?.removeEventListener('visibilitychange', check); win?.removeEventListener('online', check) }
+      win?.addEventListener('focus', check)
+      return () => {
+        timers.clearInterval(poll)
+        doc?.removeEventListener('visibilitychange', check)
+        win?.removeEventListener('online', check)
+        win?.removeEventListener('focus', check)
+      }
     }
   }
   return cloud

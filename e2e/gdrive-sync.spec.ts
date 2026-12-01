@@ -159,3 +159,32 @@ test('Google Drive sync backs up, restores on another browser, and deletes the c
   await first.close()
   await second.close()
 })
+
+test('an open, visible page picks up another device\'s edit without a reload', async ({ browser }) => {
+  const drive = fakeDrive()
+  const context = await browser.newContext()
+  await context.route('https://www.googleapis.com/**', drive.handle)
+  const page = await context.newPage()
+  await page.clock.install()
+  await installExtensionMock(page)
+  await openSync(page)
+  await page.getByRole('button', { name: 'Sign in with Google' }).click()
+  await expect(page.getByRole('status').filter({ hasText: 'Synced with Google Drive.' })).toBeVisible()
+  await page.keyboard.press('Escape')
+
+  // Another device saves a new accent while this page stays open and visible.
+  const uploaded = JSON.parse(drive.state()!.body.toString())
+  const [profileId] = Object.keys(uploaded.profiles) as string[]
+  const at = Math.max(...Object.values(uploaded.profiles[profileId].sections).map(section => (section as { at: number }).at)) + 60_000
+  uploaded.profiles[profileId].sections.theme.value.color.accent = '#123456'
+  uploaded.profiles[profileId].sections.theme.at = at
+  uploaded.updatedAt = new Date(at).toISOString()
+  drive.state()!.body = Buffer.from(JSON.stringify(uploaded))
+  drive.state()!.modified = Date.now()
+
+  // No click, focus change or reload: the periodic check and its debounce pull the change in.
+  await page.clock.runFor(35_000)
+  await expect.poll(() => accent(page)).toBe('#123456')
+  await expect(page.getByRole('status').filter({ hasText: 'Changes from Google Drive were applied. You can undo this.' })).toBeVisible()
+  await context.close()
+})
