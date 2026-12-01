@@ -13,6 +13,8 @@ export type ExtensionApi = {
   storage?: {
     local?: ExtensionStorageArea
     sync?: ExtensionStorageArea
+    /** Memory-only, cleared when the browser closes. */
+    session?: ExtensionStorageArea
     onChanged?: {
       addListener(listener: (changes: Record<string, unknown>, area: string) => void): void
       removeListener(listener: (changes: Record<string, unknown>, area: string) => void): void
@@ -32,8 +34,9 @@ declare const chrome: ExtensionApi | undefined
  * indirect lookup minified to `e.chrome` and the Chrome Web Store rejected `storage` as "requested but not used".
  */
 export function extensionStorage(): ExtensionApi['storage'] {
-  if (typeof browser !== 'undefined' && browser?.storage) return { local: browser.storage.local, sync: browser.storage.sync, onChanged: browser.storage.onChanged }
-  if (typeof chrome !== 'undefined' && chrome?.storage) return { local: chrome.storage.local, sync: chrome.storage.sync, onChanged: chrome.storage.onChanged }
+  // Spell out each storage surface literally: Chrome Web Store review checks for the exact API names.
+  if (typeof browser !== 'undefined' && browser?.storage) return { local: browser.storage.local, sync: browser.storage.sync, session: browser.storage.session, onChanged: browser.storage.onChanged }
+  if (typeof chrome !== 'undefined' && chrome?.storage) return { local: chrome.storage.local, sync: chrome.storage.sync, session: chrome.storage.session, onChanged: chrome.storage.onChanged }
   return undefined
 }
 

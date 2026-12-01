@@ -1,7 +1,7 @@
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import { defaults } from '../model'
 import { migrateV1 } from '../migrate/v1'
-import { createThemeLibrary, MAX_SAVED_THEMES } from './library'
+import { createThemeLibrary, MAX_SAVED_THEMES, onThemeLibraryChange } from './library'
 
 function memoryBackend() {
   const values = new Map<string, string>()
@@ -25,6 +25,19 @@ describe('theme library', () => {
     expect((await library.read())[0]).toMatchObject({ name: 'Cool Desk', pack: { meta: { name: 'Cool Desk' } } })
     await library.remove(saved.id)
     expect(await library.read()).toEqual([])
+  })
+
+  it('notifies listeners after every write so sync can pick a saved theme up', async () => {
+    const library = createThemeLibrary(memoryBackend(), { id: () => 'saved-1', now: () => '2026-01-01T00:00:00Z' })
+    const listener = vi.fn()
+    const stop = onThemeLibraryChange(listener)
+    const saved = await library.save(await profile(), 'Warm Study')
+    await library.rename(saved.id, 'Cool Desk')
+    await library.remove(saved.id)
+    expect(listener).toHaveBeenCalledTimes(3)
+    stop()
+    await library.write([])
+    expect(listener).toHaveBeenCalledTimes(3)
   })
 
   it('enforces the library limit of fifty themes', async () => {

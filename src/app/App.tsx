@@ -9,7 +9,8 @@ import type { ContextMenuItem } from '../ui/ContextMenu'
 import type { OnboardingAction } from '../widgets/OnboardingCard'
 import { ProfileWidgets } from '../widgets/ProfileWidgets'
 import type { ContextMenuEvent } from '../widgets/ShortcutGridContent'
-import { extensionStorage } from '../platform/extension'
+import { appLocalArea, appSessionArea } from '../platform/appStorage'
+import { hasWebRedirect, pendingWebIntent } from '../platform/webFlow'
 import { moveBookmarks } from '../widgets/bookmarkGroups'
 import { Banners, PreviewBanner, SafeModeBanner } from '../features/banners/Banners'
 import { useSafeMode } from './safeMode'
@@ -68,11 +69,18 @@ export default function App() {
   const [syncMounted, setSyncMounted] = useState(false)
   useEffect(() => {
     if (!store) return
+    // Without a configured OAuth client the sync runtime cannot work; do not download its chunk on every tab.
+    if (!import.meta.env.VITE_GOOGLE_DRIVE_CLIENT_ID) return
     let alive = true
     let second = 0
     const first = requestAnimationFrame(() => { second = requestAnimationFrame(() => {
-      const storage = extensionStorage()?.local
-      void storage?.get('mnt.sync.enabled').then(value => { if (alive && value['mnt.sync.enabled'] === true) setSyncMounted(true) })
+      // The web app stores these in localStorage; the extension uses storage.local.
+      const storage = appLocalArea()
+      // A web sign-in that redirected back carries its one-time intent in this tab's OAuth flow, not in a shared flag.
+      void Promise.all([storage?.get('mnt.sync.enabled'), pendingWebIntent(appSessionArea(), window.location)]).then(([value, intent]) => {
+        // Any returned sign-in mounts the runtime so the token leaves the address bar, even if sync was turned off meanwhile.
+        if (alive && (value?.['mnt.sync.enabled'] === true || intent !== undefined || hasWebRedirect(window.location))) setSyncMounted(true)
+      })
     }) })
     return () => { alive = false; cancelAnimationFrame(first); cancelAnimationFrame(second) }
   }, [store])

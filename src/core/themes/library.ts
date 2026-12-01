@@ -7,6 +7,13 @@ export { MAX_SAVED_THEMES }
 export const THEME_LIBRARY_KEY = 'themes:library:v1'
 export type SavedTheme = { id: string; name: string; savedAt: string; pack: AiPack }
 
+const listeners = new Set<() => void>()
+/** Notify sync (and any other listener) after a theme was saved, renamed, removed or replaced. */
+export function onThemeLibraryChange(listener: () => void): () => void {
+  listeners.add(listener)
+  return () => { listeners.delete(listener) }
+}
+
 export function parseSavedThemes(value: unknown): SavedTheme[] {
   if (!Array.isArray(value) || value.length > MAX_SAVED_THEMES) throw new Error('Invalid theme library')
   const ids = new Set<string>()
@@ -31,6 +38,7 @@ export function createThemeLibrary(backend: Pick<AsyncKeyValueBackend, 'get' | '
   }
   async function write(themes: SavedTheme[]): Promise<void> {
     await backend.set(THEME_LIBRARY_KEY, JSON.stringify(parseSavedThemes(themes)))
+    listeners.forEach(listener => listener())
   }
   return {
     read,
