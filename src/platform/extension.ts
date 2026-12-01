@@ -13,6 +13,8 @@ export type ExtensionApi = {
   storage?: {
     local?: ExtensionStorageArea
     sync?: ExtensionStorageArea
+    /** Memory-only, cleared when the browser closes. */
+    session?: ExtensionStorageArea
     onChanged?: {
       addListener(listener: (changes: Record<string, unknown>, area: string) => void): void
       removeListener(listener: (changes: Record<string, unknown>, area: string) => void): void

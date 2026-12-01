@@ -9,7 +9,7 @@ import type { ContextMenuItem } from '../ui/ContextMenu'
 import type { OnboardingAction } from '../widgets/OnboardingCard'
 import { ProfileWidgets } from '../widgets/ProfileWidgets'
 import type { ContextMenuEvent } from '../widgets/ShortcutGridContent'
-import { extensionStorage } from '../platform/extension'
+import { appLocalArea } from '../platform/appStorage'
 import { moveBookmarks } from '../widgets/bookmarkGroups'
 import { Banners, PreviewBanner, SafeModeBanner } from '../features/banners/Banners'
 import { useSafeMode } from './safeMode'
@@ -71,8 +71,11 @@ export default function App() {
     let alive = true
     let second = 0
     const first = requestAnimationFrame(() => { second = requestAnimationFrame(() => {
-      const storage = extensionStorage()?.local
-      void storage?.get('mnt.sync.enabled').then(value => { if (alive && value['mnt.sync.enabled'] === true) setSyncMounted(true) })
+      // The web app stores these in localStorage; the extension uses storage.local.
+      const storage = appLocalArea()
+      void storage?.get(['mnt.sync.enabled', 'mnt.gdrive.authPending']).then(value => {
+        if (alive && (value['mnt.sync.enabled'] === true || value['mnt.gdrive.authPending'] === true)) setSyncMounted(true)
+      })
     }) })
     return () => { alive = false; cancelAnimationFrame(first); cancelAnimationFrame(second) }
   }, [store])

@@ -1,5 +1,6 @@
 import { DRIVE_ORIGIN, DRIVE_SCOPE, DriveAuthError, type DriveAuth } from '../core/gdrive'
 import { extensionApi, isFirefoxExtension } from './extension'
+import { appLocalArea, appSessionArea } from './appStorage'
 
 type FlowDetails = { url: string; interactive: boolean; abortOnLoadForNonInteractive?: boolean; timeoutMsForNonInteractive?: number }
 type Identity = { launchWebAuthFlow(details: FlowDetails): Promise<string | undefined>; getRedirectURL(path?: string): string }
@@ -70,7 +71,7 @@ type Lock = <T>(task: () => Promise<T>) => Promise<T>
 // Several new tabs can find the token expired at once; one renews it and the rest reuse the result.
 const tokenLock: Lock = task => typeof navigator !== 'undefined' && navigator.locks ? navigator.locks.request('mnt.gdrive.token', task) as ReturnType<typeof task> : task()
 
-export type GoogleAuth = DriveAuth & { signIn(): Promise<void>; signOut(): Promise<void> }
+export type GoogleAuth = DriveAuth & { signIn(): Promise<void>; signOut(): Promise<void>; /** `redirect` means signing in leaves the page; the reload finishes the job. */ mode: 'popup' | 'redirect' }
 
 type AuthOptions = {
   clientId?: string; now?: () => number; lock?: Lock; firefox?: boolean
@@ -121,6 +122,7 @@ export function createGoogleAuth(identity: Identity, session: SessionArea | unde
     async signIn() { await launch(true) },
     // Turning Drive sync off forgets the account too; turning it on again always shows Google's account picker.
     async signOut() { await save(null); await local?.remove(ACCOUNT_KEY) },
+    mode: 'popup' as const,
   }
 }
 
@@ -138,4 +140,113 @@ export function connectGoogleDrive(auth: Pick<GoogleAuth, 'signIn'>): Promise<bo
     try { await auth.signIn() } catch (error) { if (error instanceof DriveAuthError) return false; throw error }
     return true
   })
+}
+
+const WEB_FLOW_KEY = 'mnt.gdrive.web.flow'
+const WEB_TOKEN_KEY = TOKEN_KEY
+
+type WebLocation = {
+  origin: string
+  pathname: string
+  search: string
+  hash: string
+  assign(url: string): void
+}
+type WebHistory = { replaceState(data: unknown, title: string, url: string): void }
+export type WebAuthOptions = {
+  clientId?: string
+  now?: () => number
+  local?: SessionArea
+  session?: SessionArea
+  location?: WebLocation
+  history?: WebHistory
+  /** Defaults to a full-page redirect; injectable for tests. */
+  navigate?: (url: string) => void
+  onAccountChange?: () => Promise<void>
+}
+
+/**
+ * Where Google sends the web app back. Register exactly this value as an Authorized redirect URI for the
+ * OAuth client (no query string): `https://zanderh-code.github.io/promptab/app/` in production.
+ */
+export function webRedirectUri(location: Pick<WebLocation, 'origin' | 'pathname'>): string {
+  return `${location.origin}${location.pathname}`
+}
+
+/**
+ * Web sign-in with the OAuth 2.0 implicit grant: a full-page redirect to Google (which works on mobile Safari
+ * and Chrome) and a one-time read of the token from the returned fragment. There is no client secret. A page
+ * cannot renew the token silently without leaving the page, so an expired token asks the person to sign in again.
+ */
+export function createWebGoogleAuth({ clientId = GOOGLE_CLIENT_ID, now = () => Date.now(), local, session, location: injectedLocation, history: injectedHistory, navigate, onAccountChange }: WebAuthOptions = {}): GoogleAuth {
+  const localArea = local ?? appLocalArea() as SessionArea | undefined
+  const sessionArea = session ?? appSessionArea() as SessionArea | undefined
+  const location = injectedLocation ?? (typeof window === 'undefined' ? undefined : window.location as WebLocation)
+  const history = injectedHistory ?? (typeof window === 'undefined' ? undefined : window.history)
+  let memory: Cached | null = null
+  let consumed = false
+  const readCached = async (): Promise<Cached | null> => {
+    const raw = sessionArea ? (await sessionArea.get(WEB_TOKEN_KEY))[WEB_TOKEN_KEY] as Partial<Cached> | undefined : memory
+    return raw && typeof raw.token === 'string' && typeof raw.expiresAt === 'number' ? { token: raw.token, expiresAt: raw.expiresAt } : null
+  }
+  const save = async (value: Cached | null) => {
+    memory = value
+    if (!sessionArea) return
+    if (value) await sessionArea.set({ [WEB_TOKEN_KEY]: value })
+    else await sessionArea.remove(WEB_TOKEN_KEY)
+  }
+  const fresh = (value: Cached | null) => value && value.expiresAt - 60_000 > now() ? value.token : null
+  const cleanUrl = () => {
+    if (!location) return
+    if (history) history.replaceState(null, '', location.pathname)
+    else location.hash = ''
+  }
+  /** Read the token Google put in the fragment once, validate it, and remove it from the address bar. */
+  const consumeRedirect = async () => {
+    if (consumed || !location) return
+    const fragment = location.hash.startsWith('#') ? location.hash.slice(1) : ''
+    if (!fragment) return
+    const params = new URLSearchParams(fragment)
+    if (!params.has('access_token') && !params.has('error')) return
+    consumed = true
+    const stored = sessionArea ? (await sessionArea.get(WEB_FLOW_KEY))[WEB_FLOW_KEY] as Flow | undefined : undefined
+    cleanUrl()
+    if (!stored || typeof stored.state !== 'string' || typeof stored.nonce !== 'string' || params.get('state') !== stored.state) throw new DriveAuthError()
+    if (sessionArea) await sessionArea.remove(WEB_FLOW_KEY)
+    if (params.get('error')) throw new DriveAuthError()
+    const token = params.get('access_token')
+    const expiresIn = Number(params.get('expires_in'))
+    if (!clientId || !token || !Number.isFinite(expiresIn) || expiresIn <= 0) throw new DriveAuthError()
+    if (!(params.get('scope') ?? '').split(' ').includes(DRIVE_SCOPE)) throw new DriveScopeError()
+    const account = accountOf(params.get('id_token'), clientId, stored.nonce)
+    const previous = localArea ? (await localArea.get(ACCOUNT_KEY))[ACCOUNT_KEY] : undefined
+    // A different account has a different Drive folder: the last agreed state no longer applies.
+    if (typeof previous === 'string' && previous !== account) await onAccountChange?.()
+    if (localArea) await localArea.set({ [ACCOUNT_KEY]: account })
+    await save({ token, expiresAt: now() + expiresIn * 1000 })
+  }
+  return {
+    mode: 'redirect' as const,
+    async token() {
+      await consumeRedirect()
+      const current = fresh(await readCached())
+      if (current) return current
+      throw new DriveAuthError()
+    },
+    async invalidate(token) { await consumeRedirect().catch(() => undefined); if ((await readCached())?.token === token) await save(null) },
+    async signIn() {
+      if (!clientId) throw new Error('Google Drive sync is not configured in this build')
+      if (!location) throw new Error('Google sign-in needs a browser page')
+      const flow: Flow = { state: crypto.randomUUID(), nonce: crypto.randomUUID() }
+      if (sessionArea) await sessionArea.set({ [WEB_FLOW_KEY]: flow })
+      const url = authUrl(clientId, webRedirectUri(location), flow, true)
+      if (navigate) navigate(url)
+      else location.assign(url)
+    },
+    async signOut() {
+      await save(null)
+      await localArea?.remove(ACCOUNT_KEY)
+      await sessionArea?.remove(WEB_FLOW_KEY)
+    },
+  }
 }

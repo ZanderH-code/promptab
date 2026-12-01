@@ -2337,3 +2337,33 @@ button.sd-grid-block[aria-pressed="true"] {
     min-height: 44px;
   }
 }
+
+.sync-summary {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  margin: 0 0 10px;
+  font-size: 0.86em;
+  opacity: 0.86;
+}
+
+.sync-choice,
+.sync-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 8px;
+}
+
+.sync-choice .sd-button,
+.sync-actions .sd-button {
+  flex: 1 1 190px;
+}
+
+@media (max-width: 480px) {
+  .sync-choice .sd-button,
+  .sync-actions .sd-button {
+    flex-basis: 100%;
+    min-height: 44px;
+  }
+}

@@ -1,9 +1,9 @@
 import { describe, expect, it, vi } from 'vitest'
 import { DRIVE_SCOPE, DriveAuthError } from '../core/gdrive'
-import { DriveScopeError, authUrl, createGoogleAuth, parseAuthRedirect } from './googleAuth'
+import { DriveScopeError, authUrl, createGoogleAuth, createWebGoogleAuth, parseAuthRedirect, webRedirectUri } from './googleAuth'
 
 const base64url = (value: unknown) => btoa(JSON.stringify(value)).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '')
-const idToken = (claims: Record<string, unknown>) => `${base64url({ alg: 'RS256' })}.${base64url({ iss: 'https://accounts.google.com', aud: 'client', ...claims })}.sig`
+const idToken = (claims: Record<string, unknown>, aud = 'client') => `${base64url({ alg: 'RS256' })}.${base64url({ iss: 'https://accounts.google.com', aud, ...claims })}.sig`
 const redirect = (fields: Record<string, string>) => `https://abc.chromiumapp.org/#${new URLSearchParams(fields)}`
 const flow = { state: 's', nonce: 'n' }
 const grant = (extra: Record<string, string> = {}) => ({ access_token: 't', expires_in: '3599', scope: `openid ${DRIVE_SCOPE}`, state: 's', id_token: idToken({ sub: 'user-1', nonce: 'n' }), ...extra })
@@ -89,5 +89,90 @@ describe('Google token cache', () => {
 
   it('refuses to start without a client ID', async () => {
     await expect(createGoogleAuth(identity(), undefined, { clientId: '', lock }).signIn()).rejects.toThrow('not configured')
+  })
+})
+
+describe('web Google sign-in', () => {
+  const area = () => { const data: Record<string, unknown> = {}; return { data, get: async (key: string) => (key in data ? { [key]: data[key] } : {}), set: async (items: Record<string, unknown>) => { Object.assign(data, items) }, remove: async (keys: string | string[]) => { for (const key of Array.isArray(keys) ? keys : [keys]) delete data[key] } } }
+  const location = () => ({ origin: 'https://site.example', pathname: '/promptab/app/', search: '', hash: '', assign: vi.fn() })
+  const history = () => ({ replaceState: vi.fn() })
+
+  it('redirects the whole page to Google with the site as the return address', async () => {
+    const loc = location()
+    const session = area()
+    const navigate = vi.fn()
+    const auth = createWebGoogleAuth({ clientId: 'web-client', session, local: area(), location: loc, history: history(), navigate, now: () => 0 })
+    expect(auth.mode).toBe('redirect')
+    await auth.signIn()
+    const url = new URL(navigate.mock.calls[0][0])
+    expect(url.origin).toBe('https://accounts.google.com')
+    expect(url.searchParams.get('client_id')).toBe('web-client')
+    expect(url.searchParams.get('redirect_uri')).toBe('https://site.example/promptab/app/')
+    expect(url.searchParams.get('response_type')).toBe('token id_token')
+    expect(url.searchParams.get('scope')).toBe(`openid ${DRIVE_SCOPE}`)
+    expect(url.searchParams.get('prompt')).toBe('select_account')
+    expect(webRedirectUri(loc)).toBe('https://site.example/promptab/app/')
+    // No client secret or PKCE verifier is sent; the implicit flow has none.
+    expect(loc.assign).not.toHaveBeenCalled()
+    expect(session.data['mnt.gdrive.web.flow']).toMatchObject({ state: url.searchParams.get('state'), nonce: url.searchParams.get('nonce') })
+  })
+
+  it('reads the returned token once, validates state and removes it from the address bar', async () => {
+    const loc = location()
+    const session = area()
+    const local = area()
+    const navigate = vi.fn()
+    const record = history()
+    const auth = createWebGoogleAuth({ clientId: 'web-client', session, local, location: loc, history: record, navigate, now: () => 1_000 })
+    await auth.signIn()
+    const url = new URL(navigate.mock.calls[0][0])
+    loc.hash = `#${new URLSearchParams({ access_token: 'web-token', expires_in: '3600', scope: `openid ${DRIVE_SCOPE}`, state: url.searchParams.get('state')!, id_token: idToken({ sub: 'user-9', nonce: url.searchParams.get('nonce')! }, 'web-client') })}`
+    expect(await auth.token()).toBe('web-token')
+    expect(record.replaceState).toHaveBeenCalledWith(null, '', '/promptab/app/')
+    expect(local.data['mnt.gdrive.account']).toBe('user-9')
+    // The token lives in session storage, never local storage that backups read.
+    expect(local.data['mnt.gdrive.token']).toBeUndefined()
+    expect(session.data['mnt.gdrive.token']).toMatchObject({ token: 'web-token', expiresAt: 3_601_000 })
+    expect(session.data['mnt.gdrive.web.flow']).toBeUndefined()
+  })
+
+  it('rejects a foreign state, a cancelled flow, a scope without Drive, and an expired token', async () => {
+    const flow = { state: 's', nonce: 'n' }
+    const grant = (extra: Record<string, string> = {}) => `#${new URLSearchParams({ access_token: 't', expires_in: '3600', scope: `openid ${DRIVE_SCOPE}`, state: 's', id_token: idToken({ sub: 'user-1', nonce: 'n' }, 'web-client'), ...extra })}`
+    const attempt = async (hash: string, now = 0) => {
+      const loc = location()
+      const session = area()
+      session.data['mnt.gdrive.web.flow'] = flow
+      loc.hash = hash
+      return createWebGoogleAuth({ clientId: 'web-client', session, local: area(), location: loc, history: history(), now: () => now }).token()
+    }
+    await expect(attempt(grant({ state: 'other' }))).rejects.toBeInstanceOf(DriveAuthError)
+    await expect(attempt(`#${new URLSearchParams({ error: 'access_denied', state: 's' })}`)).rejects.toBeInstanceOf(DriveAuthError)
+    await expect(attempt(grant({ scope: 'openid' }))).rejects.toBeInstanceOf(DriveScopeError)
+    expect(await attempt(grant())).toBe('t')
+    // No page can renew silently without navigating away, so an expired cached token asks the person to sign in.
+    const session = area()
+    session.data['mnt.gdrive.token'] = { token: 't', expiresAt: 3_600_000 }
+    const expired = createWebGoogleAuth({ clientId: 'web-client', session, local: area(), location: location(), history: history(), now: () => 3_600_000 })
+    await expect(expired.token()).rejects.toBeInstanceOf(DriveAuthError)
+  })
+
+  it('reports a different Google account and forgets everything on sign-out', async () => {
+    const loc = location()
+    const session = area()
+    const local = area()
+    local.data['mnt.gdrive.account'] = 'user-1'
+    const onAccountChange = vi.fn(async () => {})
+    const navigate = vi.fn()
+    const auth = createWebGoogleAuth({ clientId: 'web-client', session, local, location: loc, history: history(), navigate, onAccountChange, now: () => 0 })
+    await auth.signIn()
+    const url = new URL(navigate.mock.calls[0][0])
+    loc.hash = `#${new URLSearchParams({ access_token: 't', expires_in: '3600', scope: `openid ${DRIVE_SCOPE}`, state: url.searchParams.get('state')!, id_token: idToken({ sub: 'user-2', nonce: url.searchParams.get('nonce')! }, 'web-client') })}`
+    expect(await auth.token()).toBe('t')
+    expect(onAccountChange).toHaveBeenCalledTimes(1)
+    expect(local.data['mnt.gdrive.account']).toBe('user-2')
+    await auth.signOut()
+    expect(local.data['mnt.gdrive.account']).toBeUndefined()
+    expect(session.data['mnt.gdrive.token']).toBeUndefined()
   })
 })
