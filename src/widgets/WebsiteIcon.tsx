@@ -14,7 +14,8 @@ type AutoWindow = Window & {
   cancelIdleCallback?: (handle: number) => void
 }
 
-export function WebsiteIcon({ shortcut, onStatus }: { shortcut: IconShortcut; onStatus?: (status: Status) => void }) {
+/** `mono`: one-colour icons only. Automatic site images are replaced by the letter, so a grid never mixes glyphs and pictures. */
+export function WebsiteIcon({ shortcut, onStatus, mono = false }: { shortcut: IconShortcut; onStatus?: (status: Status) => void; mono?: boolean }) {
   const [failedImage, setFailedImage] = useState('')
   const [retryKey, setRetryKey] = useState<string | null>(null)
   const [loadedSrc, setLoadedSrc] = useState('')
@@ -97,6 +98,8 @@ export function WebsiteIcon({ shortcut, onStatus }: { shortcut: IconShortcut; on
     const brand = (automatic ? undefined : shortcut.brand) ?? currentAutoState.brand
     if (brand) return <svg viewBox={('viewBox' in brand && brand.viewBox) || '0 0 24 24'} width="24" height="24" fill="currentColor" style={{ color: color(brand.hex, automatic) }} aria-hidden="true"><path d={brand.path} /></svg>
     if (!automatic) return letter
+    // A cached result without a brand mark is final enough to paint the letter at once, with no blank first.
+    if (mono) return autoFinished || cached ? textFallback : null
     const visibleFallback = !source && autoFinished
     return <>{source && <img ref={imageRef} src={source} alt="" loading="eager" decoding="async" referrerPolicy="no-referrer" style={{ visibility: imageLoaded ? 'visible' : 'hidden' }} onLoad={() => setLoadedSrc(source)} onError={() => {
       if (currentAutoState.cache) setRetryKey(cacheKey)

@@ -67,7 +67,7 @@ test('a fresh install can reproduce the icon-split template through the UI', asy
 
     await toolbar.locator('.mnt-settings-entry').click()
     await openTab(page, 'shortcuts')
-    await expect(page.getByRole('checkbox', { name: '所有图标使用强调色' })).toBeChecked()
+    await expect(page.getByRole('checkbox', { name: '统一单色图标（强调色）' })).toBeChecked()
     await page.getByRole('button', { name: '关闭设置', exact: true }).click()
     await expect(page.locator('#workbench-pane')).toHaveCount(0)
 
