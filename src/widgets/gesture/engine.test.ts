@@ -89,6 +89,32 @@ describe('pointer input', () => {
     expect(gestureStore.getState().edit.gesture.phase).toBe('idle')
   })
 
+  it('swallows the click a long press leaves, even one delivered before the finger lifts', () => {
+    // A fresh press: clears what an earlier test's gesture left behind.
+    document.dispatchEvent(new Event('pointerdown'))
+    pressTile(GRID, site('a'), 'touch', 1, iconCentre(0, 0), rect, 0)
+    run([{ type: 'longPress' }, 450])
+    const click = () => document.body.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true }))
+    expect(click()).toBe(false)
+    window.dispatchEvent(touches('touchend', [], [0]))
+    expect(click()).toBe(false)
+    // That was the one click the gesture owed; the next reaches the page.
+    expect(click()).toBe(true)
+  })
+
+  it('a touch drag ends when the finger lifts off a node that has left the page', () => {
+    const icon = document.body.appendChild(document.createElement('span'))
+    pressTile(GRID, site('a'), 'touch', 1, iconCentre(0, 0), rect, 0, icon)
+    run([{ type: 'longPress' }, 450])
+    clock = 500
+    icon.dispatchEvent(touches('touchmove', [0], [0], leftOf(2, 0)))
+    expect(gestureStore.getState().edit.gesture.phase).toBe('dragging')
+    // Swapped for its fallback mid-drag: the touch still goes to it, but no longer bubbles to the window.
+    icon.remove()
+    icon.dispatchEvent(touches('touchend', [], [0]))
+    expect(gestureStore.getState().edit.gesture.phase).toBe('idle')
+  })
+
   it('a website dropped in the folder dialog slides in from where it was let go', () => {
     const tile = placedAt(Object.assign(document.createElement('div'), { innerHTML: '<a href="#">F</a>' }), 600, 100)
     tile.dataset.sortableId = 'f1'

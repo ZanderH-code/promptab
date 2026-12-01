@@ -106,6 +106,9 @@ export async function launchExtension(options: { viewport?: { width: number; hei
       throw new Error(`The built extension could not be loaded from ${dist} (id ${extensionId}): ${firstError instanceof Error ? firstError.message : String(firstError)}`)
     }
   }
+  // E2E_CPU_THROTTLE=4 slows the page as a loaded CI runner does, to shake out timing races.
+  const throttle = Number(process.env.E2E_CPU_THROTTLE)
+  if (throttle > 1) await (await context.newCDPSession(page)).send('Emulation.setCPUThrottlingRate', { rate: throttle })
   return { context, extensionId, page, close: async () => { await context.close(); rmSync(userDataDir, { recursive: true, force: true }) } }
 }
 

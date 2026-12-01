@@ -177,17 +177,22 @@ export function measure(grid: GridId | undefined) {
   } })
 }
 
-/** Swallows the click a drag or long press leaves behind; a fresh press starts clean. */
+/**
+ * Swallows the click a drag or long press leaves behind, from the moment the tile lifts: a slow page can
+ * deliver it before the release. Call the returned function at the release; a fresh press then starts clean.
+ */
 function suppressClick() {
-  const block = (event: MouseEvent) => { event.preventDefault(); event.stopPropagation(); cleanup() }
+  let released = false, timer = 0
+  const block = (event: MouseEvent) => { event.preventDefault(); event.stopPropagation(); if (released) cleanup() }
+  const fresh = () => { if (released) cleanup() }
   const cleanup = () => {
     document.removeEventListener('click', block, true)
-    document.removeEventListener('pointerdown', cleanup, true)
+    document.removeEventListener('pointerdown', fresh, true)
     window.clearTimeout(timer)
   }
-  const timer = window.setTimeout(cleanup, 400)
   document.addEventListener('click', block, true)
-  document.addEventListener('pointerdown', cleanup, true)
+  document.addEventListener('pointerdown', fresh, true)
+  return () => { released = true; timer = window.setTimeout(cleanup, 400) }
 }
 
 /** A moved node loses focus and a dropped one may be new: give focus back to the website that moved. */
@@ -217,19 +222,21 @@ const setLift = (rect: DOMRect, grab: Point) => Object.assign(lift, { width: rec
  * pressed node, so that node must stay mounted (hidden at most) until the finger lifts. `at` is when the
  * pointer went down: the first press may wait for this module to load, and the long press counts from then.
  */
-export function press(grid: GridId, item: SiteId, input: PointerInput, pointerId: number, start: Point, rect: DOMRect, at: number) {
+export function press(grid: GridId, item: SiteId, input: PointerInput, pointerId: number, start: Point, rect: DOMRect, at: number, touched: EventTarget = window) {
   if (phase() !== 'idle') return
   setLift(rect, { x: start.x - rect.left, y: start.y - rect.top })
   measure(grid)
   dispatch({ type: 'press', grid, item, input, point: start }, at)
-  let point = start, longTimer = 0, dwellTimer = 0, frame = 0, lifted = false
+  let point = start, longTimer = 0, dwellTimer = 0, frame = 0, scrolledAt = 0
+  let lifted: (() => void) | undefined
   let scroller: HTMLElement | undefined
   /** Every end of a drag goes through here, so the dropped tile can start from the floating copy. */
   const send = (event: GestureEvent) => {
     if (event.type !== 'move' && event.type !== 'dwell' && phase() === 'dragging') Object.assign(dropped, { id: item, rect: document.querySelector('.mnt-drag-float')?.getBoundingClientRect() ?? null })
     dispatch(event)
   }
-  // Scroll the page while the pointer rests near its top or bottom edge.
+  // Scroll the page while the pointer rests near its top or bottom edge, by time rather than by frame,
+  // so a slow machine scrolls as far: up to 48px every 50ms, faster the closer the pointer is to the edge.
   const autoscroll = () => {
     cancelAnimationFrame(frame)
     if (phase() !== 'dragging') return
@@ -237,9 +244,11 @@ export function press(grid: GridId, item: SiteId, input: PointerInput, pointerId
     const box = scroller === document.scrollingElement ? { top: 0, bottom: innerHeight } : scroller.getBoundingClientRect()
     const top = Math.max(box.top, 0), bottom = Math.min(box.bottom, innerHeight), edge = 48
     const speed = point.y > bottom - edge ? Math.min(point.y - bottom + edge, edge) : point.y < top + edge ? -Math.min(top + edge - point.y, edge) : 0
-    if (!speed) return
+    if (!speed) { scrolledAt = 0; return }
+    const now = performance.now(), elapsed = scrolledAt ? Math.min(now - scrolledAt, 50) : 16
     const before = scroller.scrollTop
-    scroller.scrollTop += Math.round(speed / 3) || Math.sign(speed)
+    scroller.scrollTop += Math.round(speed * elapsed / 50) || Math.sign(speed)
+    scrolledAt = now
     if (scroller.scrollTop !== before) { measure(grid); send({ type: 'move', point }) }
     frame = requestAnimationFrame(autoscroll)
   }
@@ -275,15 +284,17 @@ export function press(grid: GridId, item: SiteId, input: PointerInput, pointerId
     send({ type: 'key', key: 'Escape' })
   }
   const onScroll = () => { if (phase() === 'dragging') measure(grid) }
-  const touch = input === 'touch'
-  const listeners: [string, EventListener, AddEventListenerOptions][] = [
-    [touch ? 'touchmove' : 'pointermove', (touch ? onTouchMove : onPointerMove) as EventListener, { passive: false }],
-    [touch ? 'touchend' : 'pointerup', onEnd, {}],
-    [touch ? 'touchcancel' : 'pointercancel', onEnd, {}],
-    ['keydown', onKey as EventListener, { capture: true }],
-    ['scroll', onScroll, { capture: true, passive: true }],
+  // Touch events go to the node the finger went down on even once it leaves the document (an icon
+  // swapped for its fallback, a re-render), where they no longer bubble to the window: listen on it.
+  const touch = input === 'touch', follow = touch ? touched : window
+  const listeners: [EventTarget, string, EventListener, AddEventListenerOptions][] = [
+    [follow, touch ? 'touchmove' : 'pointermove', (touch ? onTouchMove : onPointerMove) as EventListener, { passive: false }],
+    [follow, touch ? 'touchend' : 'pointerup', onEnd, {}],
+    [follow, touch ? 'touchcancel' : 'pointercancel', onEnd, {}],
+    [window, 'keydown', onKey as EventListener, { capture: true }],
+    [window, 'scroll', onScroll, { capture: true, passive: true }],
   ]
-  for (const [type, listener, options] of listeners) window.addEventListener(type, listener, options)
+  for (const [target, type, listener, options] of listeners) target.addEventListener(type, listener, options)
   // Timers can fire a hair early, and the machine ignores a long press that is not yet due.
   if (input !== 'mouse') longTimer = window.setTimeout(() => send({ type: 'longPress' }), at + LONG_PRESS_MS - performance.now() + 4)
   let last = gestureStore.getState().edit.gesture
@@ -293,13 +304,13 @@ export function press(grid: GridId, item: SiteId, input: PointerInput, pointerId
       window.clearTimeout(dwellTimer)
       dwellTimer = window.setTimeout(() => send({ type: 'dwell' }), DWELL_MS[gesture.pending.target.kind === 'merge' ? 'merge' : 'slot'] + 4)
     }
-    if (gesture.phase === 'held' || gesture.phase === 'dragging') lifted = true
+    if (gesture.phase === 'held' || gesture.phase === 'dragging') lifted ??= suppressClick()
     last = gesture
     if (gesture.phase !== 'idle') return
     unsubscribe()
-    for (const [type, listener, options] of listeners) window.removeEventListener(type, listener, options)
+    for (const [target, type, listener, options] of listeners) target.removeEventListener(type, listener, options)
     window.clearTimeout(longTimer); window.clearTimeout(dwellTimer); cancelAnimationFrame(frame)
-    if (lifted) { suppressClick(); restoreFocus(grid, item) }
+    if (lifted) { lifted(); restoreFocus(grid, item) }
   })
 }
 

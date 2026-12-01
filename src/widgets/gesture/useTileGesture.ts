@@ -24,10 +24,10 @@ export function useTileGesture(binding: { current: GridBinding }, enabled: boole
     onPointerDown: (event: ReactPointerEvent<HTMLElement>) => {
       if (event.button !== 0 || !event.isPrimary) return
       const rect = event.currentTarget.getBoundingClientRect(), point = { x: event.clientX, y: event.clientY }
-      const input = (event.pointerType || 'mouse') as PointerInput, pointerId = event.pointerId, at = performance.now()
+      const input = (event.pointerType || 'mouse') as PointerInput, pointerId = event.pointerId, at = performance.now(), touched = event.target
       const watch = untilReleased()
       void loadEngine().then(engine => {
-        if (!watch.state.released) engine.press(grid, item as SiteId, input, pointerId, point, rect, at)
+        if (!watch.state.released) engine.press(grid, item as SiteId, input, pointerId, point, rect, at, touched)
       }, () => {}).finally(watch.stop)
     },
     onKeyDown: (event: ReactKeyboardEvent<HTMLElement>) => {
