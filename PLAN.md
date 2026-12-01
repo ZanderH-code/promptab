@@ -1,5 +1,9 @@
 # Promptab：产品与实施计划 v2
 
+## Release status — 0.29.1
+
+0.29.1 makes Google Drive sync reach pages that are already open: a visible page re-checks Drive every 30 seconds and on window focus, and an unchanged state file is answered from the last download, so polling costs one metadata listing. Permissions and data use are unchanged. 0.29.0 is live in Edge Add-ons and the Chrome Web Store.
+
 ## Release status — 0.29.0
 
 0.29.0 redoes Google Drive sync: one Google account, a single restore-or-back-up choice on first sign-in, then automatic sync of the whole collection with per-device active profiles and undo of the last pull. The hosted web app (including mobile) can now sign in and share the same Drive app folder. Browser built-in sync (`storage.sync`) is removed and its data cleaned up once. One-color icon mode now replaces automatic site images with accent-colored letters. Permissions are unchanged; the privacy policy and listing describe the web sync and the removal of browser sync. 0.28.0 is live in Edge Add-ons and the Chrome Web Store.

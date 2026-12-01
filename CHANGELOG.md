@@ -4,6 +4,12 @@ All notable changes to Promptab are documented here. This project follows [Keep 
 
 ## [Unreleased]
 
+## [0.29.1]
+
+### Changed
+
+- **Google Drive sync follows open pages**: a new tab or web app page that stays open now checks Google Drive every 30 seconds while visible and whenever its window regains focus, so a layout changed on another device appears without a reload. An unchanged cloud copy is not downloaded again.
+
 ## [0.29.0]
 
 ### Changed

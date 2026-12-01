@@ -264,18 +264,50 @@ describe('Google Drive cloud', () => {
     expect(rejected.invalidate).toHaveBeenCalledTimes(2)
   })
 
-  it('checks again when the tab becomes visible, at most every 30 seconds', () => {
+  it('checks again on return, on window focus and periodically while visible, at most every 30 seconds', () => {
     const doc = Object.assign(new EventTarget(), { visibilityState: 'visible' })
+    const win = new EventTarget()
     let time = 0
-    const cloud = googleDriveCloud(auth(), { fetch: fakeDrive().fetch, events: { document: doc }, now: () => time })
+    let tick = () => {}
+    const timers = { setInterval: vi.fn((fn: () => void) => { tick = fn; return 1 }), clearInterval: vi.fn() }
+    const cloud = googleDriveCloud(auth(), { fetch: fakeDrive().fetch, events: { document: doc, window: win }, now: () => time, timers })
     const onChange = vi.fn()
     const stop = cloud.watch!(onChange)
     time = 10_000; doc.dispatchEvent(new Event('visibilitychange'))
     expect(onChange).not.toHaveBeenCalled()
     time = 31_000; doc.dispatchEvent(new Event('visibilitychange'))
     expect(onChange).toHaveBeenCalledTimes(1)
+    time = 62_000; win.dispatchEvent(new Event('focus'))
+    expect(onChange).toHaveBeenCalledTimes(2)
+    // An open page that stays visible still follows other devices.
+    time = 93_000; tick()
+    expect(onChange).toHaveBeenCalledTimes(3)
+    doc.visibilityState = 'hidden'
+    time = 124_000; tick()
+    expect(onChange).toHaveBeenCalledTimes(3)
     stop()
-    time = 90_000; doc.dispatchEvent(new Event('visibilitychange'))
-    expect(onChange).toHaveBeenCalledTimes(1)
+    expect(timers.clearInterval).toHaveBeenCalledWith(1)
+    doc.visibilityState = 'visible'
+    time = 200_000; doc.dispatchEvent(new Event('visibilitychange')); win.dispatchEvent(new Event('focus'))
+    expect(onChange).toHaveBeenCalledTimes(3)
+  })
+
+  it('downloads the state again only after another device changed it', async () => {
+    const drive = fakeDrive()
+    const here = googleDriveCloud(auth(), { fetch: drive.fetch })
+    const other = googleDriveCloud(auth(), { fetch: drive.fetch })
+    await other.writeState(await state())
+    const downloads = () => drive.calls.filter(call => /^GET \/drive\/v3\/files\/./.test(call)).length
+    const seen = await here.readState()
+    expect(downloads()).toBe(1)
+    // A caller may edit what it was given without changing the next read.
+    seen!.profiles.main.sections.theme.value = 'edited'
+    expect((await here.readState())?.profiles.main.sections.theme.value).not.toBe('edited')
+    expect(downloads()).toBe(1)
+    const changed = await state()
+    changed.profiles.main.sections.theme.value = { ...(changed.profiles.main.sections.theme.value as object), mode: 'light' }
+    await other.writeState(changed)
+    expect((await here.readState())?.profiles.main.sections.theme.value).toMatchObject({ mode: 'light' })
+    expect(downloads()).toBe(2)
   })
 })
