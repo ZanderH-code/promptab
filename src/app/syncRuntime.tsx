@@ -123,9 +123,13 @@ export function createSyncController(store: StoreApi<ProfileStore>, api: Api, lo
   /** Whether the last reconcile pulled changes this device, for the undo banner decision. */
   let pulledInLastRun = false
   let enabling = false
-  /** The Google account this tab last saw while sync was on, so Delete stays bound even before a base exists. */
-  let knownAccount: string | undefined
-  const noteAccount = async () => { knownAccount = await api.account?.() }
+  /**
+   * The one Google account this tab currently shows: updated every time it reads the device's account (startup,
+   * every sync, every agreement check), cleared with everything else on sign-out or delete. Delete binds to it
+   * alone, so no stale base or choice copy can name a different account than the one on screen.
+   */
+  let shownAccount: string | undefined
+  const readAccount = async () => (shownAccount = await api.account?.())
   let queue = Promise.resolve()
   const now = api.now ?? (() => Date.now())
   const profiles = () => Object.values(store.getState().profiles)
@@ -270,19 +274,22 @@ export function createSyncController(store: StoreApi<ProfileStore>, api: Api, lo
   const forget = () => {
     base = null; choiceState = null; choiceAccount = undefined; undoChoiceState = null; undoChoiceAccount = undefined
     undoSnapshot = null; undoAccount = undefined; undoRevision = null; undoMode = 'merge'
-    knownAccount = undefined
+    shownAccount = undefined
   }
 
   /** The base and account this device agreed with, re-read so a mid-operation switch can abort the write. */
   const agreement = async () => ({
     base: parseSyncBase((await api.local.get(BASE))[BASE]),
-    account: await api.account?.(),
+    account: await readAccount(),
   })
   const verifyAgreement = async (expected: { base: SyncBase | null; account?: string }) => {
     if (valueHash(await agreement()) !== valueHash(expected)) throw new AgreementChanged()
   }
 
   const beginEnable = async () => {
+    // No base is stored (first sign-in or a switch to another account): drop this tab's copy of the old one.
+    base = null
+    await readAccount()
     const cloud = await api.cloud.readState()
     await markDriveSuccess()
     const agreed = await agreement()
@@ -338,15 +345,30 @@ export function createSyncController(store: StoreApi<ProfileStore>, api: Api, lo
     set({ enabled: false, choice: null, canUndo: false, needsSignIn: false, status: 'deleted' })
   }
 
+  /**
+   * A Delete started while signed out signs in only to erase; if the erase failed, do not leave that account
+   * and its token behind on a device that shows itself signed out. Another tab's sign-in is never touched.
+   */
+  const dropSignedOutGrant = async (account: string | undefined) => {
+    try {
+      if (!account || (await api.local.get(ENABLED))[ENABLED] === true || (await api.account?.()) !== account) return
+      await api.cloud.disconnect?.()
+      shownAccount = undefined
+    } catch { /* Best effort: the device already shows itself signed out. */ }
+  }
+
   /** Finish a Delete that the OAuth flow this tab returned from requested. */
   const finishDelete = async () => {
+    let target: string | undefined
     try {
       // A rejected redirect (another account, Drive access unticked) reports its own reason instead of a generic one.
       const rejected = api.redirectError?.()
       if (rejected) throw rejected
       // The flow refused any account other than the one Delete was clicked for, so the account it returned is the target.
-      await removeCloud(await api.account?.())
+      target = await api.account?.()
+      await removeCloud(target)
     } catch (error) {
+      await dropSignedOutGrant(target)
       // Keep the base and report the enabled state that is actually stored.
       const enabled = (await api.local.get(ENABLED))[ENABLED] === true
       set({ enabled })
@@ -367,7 +389,7 @@ export function createSyncController(store: StoreApi<ProfileStore>, api: Api, lo
       return false
     }
     await readBase()
-    await noteAccount()
+    await readAccount()
     if (choiceState) {
       // A saved base means another tab resolved the first-use choice; do not keep showing it here.
       if (!base) return false
@@ -478,7 +500,7 @@ export function createSyncController(store: StoreApi<ProfileStore>, api: Api, lo
     // Only a flow that this tab is returning from may trigger enable or delete, never a cached token.
     const intent = await api.intent?.()
     // Read after the redirect is consumed: a refused pick leaves the account this device was using.
-    await noteAccount()
+    await readAccount()
     set({ available: true, ready: true, enabled: enabled || intent !== undefined })
     // A click-time sign-in already owns the cloud read and the choice; do not race it from startup.
     if (enabling) return
@@ -686,7 +708,7 @@ export function createSyncController(store: StoreApi<ProfileStore>, api: Api, lo
     deleteCloud: async () => {
       // The account this tab showed when the person clicked Delete, read synchronously so a popup can still open.
       // Only that account's Drive may be erased; another tab switching or signing out meanwhile aborts the delete.
-      const shown = snapshot.enabled ? base?.account ?? choiceAccount ?? knownAccount : undefined
+      const shown = snapshot.enabled ? shownAccount : undefined
       let target = shown
       const needsSignIn = !shown || snapshot.needsSignIn
       if (needsSignIn) {
@@ -725,7 +747,10 @@ export function createSyncController(store: StoreApi<ProfileStore>, api: Api, lo
           set({ enabled: false, choice: null, canUndo: false, status: 'off' })
           return
         }
-        await removeCloud(target)
+        try { await removeCloud(target) } catch (error) {
+          await dropSignedOutGrant(target)
+          throw error
+        }
       })
     },
     /** Re-check the cloud now; the UI debounces this after edits. */

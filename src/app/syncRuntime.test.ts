@@ -1321,6 +1321,59 @@ describe('Google Drive sync runtime', () => {
     w.controller.stop()
   })
 
+  it('binds Delete to the signed-in account after another tab resolved this tab\'s open choice', async () => {
+    const { cloud, api } = memoryCloud()
+    cloud.state = stateFromProfiles([await baseProfile('main', '#123456')], [], Date.now())
+    const w = await world(await baseProfile(), api)
+    await w.controller.signOut()
+    await w.controller.signIn()
+    expect(readSyncStatusSnapshot().choice).not.toBeNull()
+    // Another tab chose first; this tab's Restore then only clears its choice.
+    w.local.data['mnt.sync.base.v2'] = stateToBase(cloud.state!, 'user-1')
+    await w.controller.restore()
+    const remove = vi.spyOn(api, 'removeAll')
+    const prompts = vi.mocked(api.connect!).mock.calls.length
+    await w.controller.deleteCloud()
+    // No unbound account picker: the tab still knows it shows user-1.
+    expect(vi.mocked(api.connect!).mock.calls.length).toBe(prompts)
+    expect(remove).toHaveBeenCalledWith('user-1')
+    expect(cloud.removed).toBe(1)
+    w.controller.stop()
+  })
+
+  it('binds Delete to the account a sign-in switched to, not the one this tab synced before', async () => {
+    const { cloud, api } = memoryCloud()
+    let account = 'user-1'
+    const w = await world(await baseProfile(), api, memoryAssets(), 'popup', { account: async () => account })
+    await w.controller.signIn()
+    expect(w.local.data['mnt.sync.base.v2']).toMatchObject({ account: 'user-1' })
+    // The person signs in again and picks user-2, whose Drive already has data: the auth layer clears the base.
+    cloud.state = stateFromProfiles([await baseProfile('main', '#123456')], [], Date.now())
+    vi.mocked(api.connect!).mockImplementationOnce(async () => { account = 'user-2'; delete w.local.data['mnt.sync.base.v2']; return 'user-2' })
+    await w.controller.signIn()
+    expect(readSyncStatusSnapshot().choice).not.toBeNull()
+    const remove = vi.spyOn(api, 'removeAll')
+    await w.controller.deleteCloud()
+    expect(remove).toHaveBeenCalledWith('user-2')
+    w.controller.stop()
+  })
+
+  it('signs out again when a signed-out Delete fails after its sign-in', async () => {
+    const { cloud, api } = memoryCloud()
+    let account: string | undefined = 'user-1'
+    api.disconnect = vi.fn(async () => { account = undefined })
+    const w = await world(await baseProfile(), api, memoryAssets(), 'popup', { account: async () => account })
+    await w.controller.signOut()
+    account = undefined
+    vi.mocked(api.connect!).mockImplementationOnce(async () => { account = 'user-1'; return 'user-1' })
+    api.removeAll = vi.fn(async () => { throw new Error('Google Drive request failed (500)') })
+    await w.controller.deleteCloud()
+    expect(cloud.removed).toBe(0)
+    expect(account).toBeUndefined()
+    expect(readSyncStatusSnapshot().enabled).toBe(false)
+    w.controller.stop()
+  })
+
   it('keeps one sign-in prompt in flight while a signed-out Delete starts', async () => {
     const { cloud, api } = memoryCloud()
     const w = await world(await baseProfile(), api)
