@@ -350,16 +350,20 @@ export function pickUp(grid: GridId, item: SiteId, rect: DOMRect) {
   })
 }
 
-/**
- * "Move to…" from a menu: the grid showing `item` (the one holding `near`, the menu's origin, if any)
- * enters placing. A grid that is still mounting (edit mode just ended) is waited for, and an open folder
- * closes first so every target on the page can be reached.
- */
-export function placeItem(item: SiteId, near?: Element, tries = 0) {
-  if (phase() !== 'idle') return
+/** The grid showing `item`: the one holding `near`, the menu's origin, if any. */
+function holderOf(item: SiteId, near?: Element) {
   const holders = gridIds().filter(grid => bindingOf(grid)!.groups.some(group => group.items.some(entry => entry.id === item)))
-  const grid = holders.find(grid => near && scopesOf(grid).some(scope => scope.contains(near))) ?? holders.find(grid => linkOf(grid, item)) ?? holders[0]
-  const retry = () => { if (tries < 30) requestAnimationFrame(() => placeItem(item, near, tries + 1)) }
+  return holders.find(grid => near && scopesOf(grid).some(scope => scope.contains(near))) ?? holders.find(grid => linkOf(grid, item)) ?? holders[0]
+}
+
+/**
+ * "Move to…" from a menu: the grid showing `item` enters placing. A grid that is still mounting (edit mode
+ * just ended) is waited for, and an open folder closes first so every target on the page can be reached.
+ * The grid is resolved once: `near` leaves the page with the folder it was in.
+ */
+export function placeItem(item: SiteId, near?: Element, tries = 0, grid = holderOf(item, near)) {
+  if (phase() !== 'idle') return
+  const retry = () => { if (tries < 30) requestAnimationFrame(() => placeItem(item, near, tries + 1, grid)) }
   if (!grid) return retry()
   if (gestureStore.getState().folder?.grid === grid) { openFolder(grid, null); return retry() }
   measure(grid)
@@ -368,10 +372,15 @@ export function placeItem(item: SiteId, near?: Element, tries = 0) {
   let frame = 0
   const onKey = (event: KeyboardEvent) => {
     const key = KEYS[event.key]
-    // Tab walks from the current marker to Cancel; a focused marker or Cancel takes Enter and Space itself.
-    if (!key || key === 'Tab' || ((key === 'Enter' || key === 'Space') && event.target instanceof Element && event.target.closest('.mnt-placing'))) return
+    // A focused marker or Cancel takes Enter and Space itself; anywhere else they never drop the website.
+    if (!key || key === 'Enter' || key === 'Space') return
     event.preventDefault(); event.stopPropagation()
-    dispatch({ type: 'key', key })
+    if (key !== 'Tab') return dispatch({ type: 'key', key })
+    // Tab, either way, only walks between the current marker and Cancel.
+    const layer = document.querySelector('.mnt-placing')
+    const marker = layer?.querySelector<HTMLElement>('[data-current]'), cancel = layer?.querySelector<HTMLElement>('.mnt-placing-banner button')
+    const next = document.activeElement === marker ? cancel : marker
+    next?.focus()
   }
   // A tap anywhere but a target cancels, and does nothing else: a website tapped by mistake does not open.
   const onClick = (event: MouseEvent) => {
@@ -379,10 +388,13 @@ export function placeItem(item: SiteId, near?: Element, tries = 0) {
     event.preventDefault(); event.stopPropagation()
     dispatch({ type: 'cancel' })
   }
+  // A right click cancels too, and opens no menu over the markers.
+  const onMenu = (event: MouseEvent) => { event.preventDefault(); event.stopPropagation(); dispatch({ type: 'cancel' }) }
   const onScroll = () => { cancelAnimationFrame(frame); frame = requestAnimationFrame(() => measure(grid)) }
   const listeners: [EventTarget, string, EventListener, AddEventListenerOptions][] = [
     [window, 'keydown', onKey as EventListener, { capture: true }],
     [document, 'click', onClick as EventListener, { capture: true }],
+    [document, 'contextmenu', onMenu as EventListener, { capture: true }],
     [window, 'scroll', onScroll, { capture: true, passive: true }],
     [window, 'resize', onScroll, {}],
   ]
@@ -452,10 +464,11 @@ function PlacingLayer({ grid }: { grid: GridId }) {
     const end = list.findIndex(({ target }) => target.kind === 'slot' && target.slot.group === group && target.slot.before === null)
     return end < 0 ? [] : [<button key={`header-${group}`} type="button" tabIndex={-1} className="mnt-place-into" style={box(rect)} aria-label={copy.end(binding.groupName(group))} onClick={place(end)} />]
   })
+  // The banner comes after the markers, so Tab from the current marker reaches Cancel.
   return <div ref={root} className="mnt-placing">
-    <div className="mnt-placing-banner"><span>{copy.banner}</span><button type="button" onClick={() => dispatch({ type: 'cancel' })}>{copy.cancel}</button></div>
     {headers}
     {targets}
+    <div className="mnt-placing-banner"><span>{copy.banner}</span><button type="button" onClick={() => dispatch({ type: 'cancel' })}>{copy.cancel}</button></div>
   </div>
 }
 
@@ -494,7 +507,7 @@ export function flip(grid: GridId, placed: Placed, reducedMotion: boolean, track
     el.style.transition = el.style.transform ? 'transform 180ms ease' : ''
     el.style.transform = ''
   }
-  if (phase() !== 'idle') measure(grid)
+  if (gridOf(gestureStore.getState().edit.gesture) === grid) measure(grid)
   return tracking ? next : new Map()
 }
 

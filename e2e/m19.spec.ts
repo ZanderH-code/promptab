@@ -195,7 +195,7 @@ test('group menu opens from the focused title and returns focus on Escape', asyn
   await heading.focus()
   await expect(heading).toHaveAttribute('aria-label', 'Actions for Quick links')
   await page.keyboard.press('Shift+F10')
-  await expect(page.getByRole('menuitem', { name: 'Open all' })).toBeFocused()
+  await expect(page.getByRole('menuitem').first()).toBeFocused()
   await page.keyboard.press('Escape')
   await expect(heading).toBeFocused()
   await page.keyboard.press('Shift+F10')

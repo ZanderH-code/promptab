@@ -248,3 +248,67 @@ for (const device of devices) {
     } finally { await session.close() }
   })
 }
+
+test('desktop: placing keeps Tab and right clicks to itself, and a menu dialog gives focus back', async () => {
+  const device = devices[0]
+  const session = await open(device, 'sections')
+  const page = session.page
+  const label = () => page.evaluate(() => document.activeElement?.getAttribute('aria-label') ?? document.activeElement?.textContent ?? '')
+  const moveTo = async (id: string) => {
+    await tile(page, id).locator('a').focus()
+    await page.keyboard.press('Shift+F10')
+    await expect(page.getByRole('menu')).toBeVisible()
+    await page.keyboard.press('ArrowDown')
+    await page.keyboard.press('ArrowDown')
+    await expect(item(page, 'Move to…')).toBeFocused()
+    await page.keyboard.press('Enter')
+    await expect(banner(page)).toBeVisible()
+  }
+  try {
+    const before = await readGroups(page)
+    await moveTo('a')
+    await page.keyboard.press('ArrowRight')
+    await page.keyboard.press('ArrowRight')
+    expect(await label()).toBe('Place at position 3 in Desktop')
+    // Tab only walks between the current marker and Cancel.
+    await page.keyboard.press('Tab')
+    await expect(banner(page).getByRole('button', { name: 'Cancel' })).toBeFocused()
+    await page.keyboard.press('Tab')
+    expect(await label()).toBe('Place at position 3 in Desktop')
+    await page.keyboard.press('Shift+Tab')
+    await expect(banner(page).getByRole('button', { name: 'Cancel' })).toBeFocused()
+    await page.keyboard.press('Shift+Tab')
+    expect(await label()).toBe('Place at position 3 in Desktop')
+    // Enter on something outside the placing UI never drops the website.
+    await page.evaluate(() => (document.activeElement as HTMLElement).blur())
+    await page.keyboard.press('Enter')
+    await page.keyboard.press('Space')
+    await page.waitForTimeout(300)
+    expect(await readGroups(page)).toEqual(before)
+    await page.keyboard.press('Escape')
+    await expect(placing(page)).toHaveCount(0)
+
+    // A right click while placing cancels it, and opens no menu.
+    await moveTo('b')
+    await page.mouse.click(5, 5, { button: 'right' })
+    await expect(placing(page)).toHaveCount(0)
+    await expect(page.getByRole('menu')).toHaveCount(0)
+    expect(await readGroups(page)).toEqual(before)
+
+    // Cancelling a dialog opened from the group menu gives focus back to the group heading.
+    for (const name of ['Rename', 'Delete group']) {
+      await header(page, 'work').focus()
+      const opener = await label()
+      await page.keyboard.press('Shift+F10')
+      await expect(page.getByRole('menu')).toBeVisible()
+      await page.keyboard.press(name === 'Rename' ? 'Home' : 'End')
+      await expect(item(page, name)).toBeFocused()
+      await page.keyboard.press('Enter')
+      await expect(page.getByRole('dialog')).toBeVisible()
+      await page.keyboard.press('Escape')
+      await expect(page.getByRole('dialog')).toHaveCount(0)
+      expect(await label()).toBe(opener)
+      expect(await page.evaluate(() => document.activeElement !== document.body)).toBe(true)
+    }
+  } finally { await session.close() }
+})

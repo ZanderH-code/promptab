@@ -4,6 +4,7 @@ import { useEffect, useLayoutEffect, useRef } from 'react'
 export type ContextMenuItem = { label: string; onSelect: () => void; danger?: boolean; disabled?: boolean; separator?: boolean }
 type Props = { x: number; y: number; items: ContextMenuItem[]; onClose: () => void; returnFocus?: HTMLElement }
 
+/** An item gives focus back before it runs, so a dialog it opens returns focus there, not to the gone menu. */
 export function ContextMenu({ x, y, items, onClose, returnFocus }: Props) {
   const menuRef = useRef<HTMLDivElement>(null)
   // Opened near an edge, the menu moves back inside the viewport instead of running off it.
@@ -30,7 +31,7 @@ export function ContextMenu({ x, y, items, onClose, returnFocus }: Props) {
     }}>
       {items.flatMap(item => [
         ...(item.separator ? [<div key={`${item.label}-separator`} role="separator" />] : []),
-        <button key={item.label} type="button" role="menuitem" disabled={item.disabled} data-danger={item.danger || undefined} onClick={() => { item.onSelect(); onClose() }}>{item.label}</button>,
+        <button key={item.label} type="button" role="menuitem" disabled={item.disabled} data-danger={item.danger || undefined} onClick={() => { returnFocus?.focus({ preventScroll: true }); item.onSelect(); onClose() }}>{item.label}</button>,
       ])}
     </div>
   )

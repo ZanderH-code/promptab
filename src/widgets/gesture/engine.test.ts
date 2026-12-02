@@ -1,10 +1,10 @@
 // @vitest-environment jsdom
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import type { GestureEvent, Group, Point, SiteId } from '../../core/gesture/types'
+import type { GestureEvent, GridId, Group, GroupId, Point, SiteId } from '../../core/gesture/types'
 import { GRID, iconCentre, layout, leftOf, rightOf, site } from '../../core/gesture/testLayout'
 import type { Shortcut } from '../../core/model'
-import { dispatch, flip, press as pressTile, shown } from './engine'
-import { gestureStore, registerGrid, type GridBinding } from './store'
+import { dispatch, flip, placeItem, press as pressTile, shown } from './engine'
+import { gestureStore, openFolder, registerGrid, type GridBinding } from './store'
 
 const item = (id: string) => ({ id, name: id.toUpperCase(), url: `https://example.com/${id}`, icon: id, color: '#123456' } as Shortcut)
 const desk = (...ids: string[]): Group[] => [{ id: 'desk', name: 'Desk', collapsed: false, items: ids.map(item) }]
@@ -135,5 +135,43 @@ describe('pointer input', () => {
     Object.defineProperty(tile.style, 'transform', { configurable: true, get: () => transforms.at(-1) ?? '', set: value => { transforms.push(value) } })
     flip(GRID, new Map(), false, true)
     expect(transforms.find(Boolean)).toBe('translate(-100px, 200px)')
+  })
+})
+
+describe('two grids on one page', () => {
+  const OTHER = 'other' as GridId
+  /** A second grid showing the same websites, with its own root holding a link to each. */
+  function second() {
+    const root = document.createElement('div')
+    root.innerHTML = '<div data-group="desk"><div data-sortable-id="a"><a href="#">A</a></div></div>'
+    document.body.append(root)
+    return { root, unregister: registerGrid(OTHER, { current: { ...binding, root: { current: root }, onGroups: vi.fn() } }) }
+  }
+
+  it('"Move to…" from the second grid’s folder dialog places in that grid once the dialog closes', async () => {
+    const first = document.createElement('div')
+    first.innerHTML = '<div data-group="desk"><div data-sortable-id="a"><a href="#">A</a></div></div>'
+    document.body.append(first)
+    binding.root = { current: first }
+    const { unregister: drop } = second()
+    const dialog = Object.assign(document.createElement('section'), { className: 'mnt-folder-dialog', innerHTML: '<div data-sortable-id="a"><a href="#">A</a></div>' })
+    Object.assign(dialog.dataset, { grid: OTHER, folder: 'fold' })
+    document.body.append(dialog)
+    openFolder(OTHER, 'fold' as GroupId)
+    // The dialog leaves the page once its folder closes, as React unmounts it.
+    const unsubscribe = gestureStore.subscribe(({ folder }) => { if (!folder) dialog.remove() })
+    placeItem(site('a'), dialog.querySelector('a')!)
+    await vi.waitFor(() => expect(gestureStore.getState().edit.gesture).toMatchObject({ phase: 'placing', grid: OTHER }))
+    unsubscribe(); drop()
+  })
+
+  it('a reflow in one grid leaves the layout of a gesture in another alone', () => {
+    const { root, unregister: drop } = second()
+    placedAt(root, 0, 0, 800, 600)
+    run(press('mouse'), move(leftOf(2, 0)))
+    expect(gestureStore.getState().edit.gesture.phase).toBe('dragging')
+    flip(OTHER, new Map(), true, true)
+    expect(gestureStore.getState().layout).toBe(layout)
+    drop()
   })
 })
