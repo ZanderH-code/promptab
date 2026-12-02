@@ -4,6 +4,20 @@ All notable changes to Promptab are documented here. This project follows [Keep 
 
 ## [Unreleased]
 
+## [0.30.0]
+
+### Changed
+
+- **Websites are edited in place, with no edit mode**: on a computer, drag a website to reorder it; on a phone or tablet, long-press to pick it up and drag. Drop it on another website to make a folder, or on **Remove** / **Edit** at the top of the screen while dragging. Other websites move out of the way as you drag, and every change shows an Undo button.
+- **Menus do everything edit mode did**: right-click (or long-press, or Shift+F10) a website for Edit, Move to…, Select and Remove; a group title for Open all, Rename, Move up/down, Sort A–Z and Delete; the page background for Add website, Add group and Show group titles.
+- **Move to…** places a website with one tap or with the arrow keys and Enter, so no drag is ever required.
+- **Select several websites** from the menu, or with Shift / Ctrl / ⌘-click, then drag, move, merge or remove them together in one undoable step.
+- Groups whose titles are hidden always show their websites.
+
+### Removed
+
+- Edit mode, its toolbar and Done button, the E shortcut, and the "Edit websites" button in Settings.
+
 ## [0.29.1]
 
 ### Changed

@@ -309,7 +309,7 @@ test('the area grid rejects duplicate entries and removal of the shortcuts area'
   expect(errors).toEqual([])
 })
 
-test('the websites section opens desktop editing', async ({ page }) => {
+test('the websites section has no button that switches the page into another mode', async ({ page }) => {
   const errors: string[] = []
   page.on('console', message => { if (message.type() === 'error') errors.push(message.text()) })
   page.on('pageerror', error => errors.push(String(error)))
@@ -318,26 +318,10 @@ test('the websites section opens desktop editing', async ({ page }) => {
   await openDrawer(page)
   await openTab(page, 'shortcuts')
 
-  const edit = page.getByRole('button', { name: 'Edit websites', exact: true })
-  await expect(edit).toBeVisible()
-  await expect(edit).toBeEnabled()
-  await edit.click()
-
-  // The drawer closes and the desktop enters the existing edit mode.
-  await expect(page.locator('#workbench-pane')).toHaveCount(0)
-  await expect(page.locator('.edit-toolbar')).toBeVisible()
-  await expect(page.locator('.mnt-layout')).toHaveAttribute('data-edit-mode', '')
-
-  // Focus lands on a visible control in the page rather than on the body.
-  const focus = await page.evaluate(() => {
-    const active = document.activeElement as HTMLElement | null
-    return { tag: active?.tagName ?? '', visible: !!active && active.getClientRects().length > 0, inPage: !!active?.closest('main') }
-  })
-  expect(focus).toEqual({ tag: 'BUTTON', visible: true, inPage: true })
-
-  // Leaving edit mode works as it does everywhere else today.
-  await page.getByRole('navigation', { name: 'Desktop editing tools' }).getByRole('button', { name: 'Done', exact: true }).click()
-  await expect(page.locator('.edit-toolbar')).toHaveCount(0)
+  // The page itself is the editor now: no button sends it into a separate mode.
+  await expect(page.getByRole('button', { name: 'Edit websites', exact: true })).toHaveCount(0)
+  await expect(page.getByRole('navigation', { name: 'Desktop editing tools' })).toHaveCount(0)
+  await expect(page.getByText('Right-click a website, a group title or the page to add, reorder or remove websites. This section controls how they look.')).toBeVisible()
 
   expect(errors).toEqual([])
 })
@@ -535,8 +519,6 @@ test('the settings scrim blocks page clicks below desktop width', async ({ page 
   expect(page.url()).toBe(url)
   expect(await page.locator('.shortcut').count()).toBe(shortcuts)
   expect(page.context().pages().length).toBe(pages)
-  await expect(page.locator('.edit-toolbar')).toHaveCount(0)
-  await expect(page.locator('[data-edit-mode]')).toHaveCount(0)
   await expect(page.getByRole('dialog')).toHaveCount(0)
 
   // The generic widget scrim keeps passing clicks through; only the settings one blocks.

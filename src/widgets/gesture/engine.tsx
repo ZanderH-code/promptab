@@ -436,15 +436,13 @@ function holderOf(item: SiteId, near?: Element) {
 }
 
 /**
- * "Move to…" from a menu: the grid showing `item` enters placing. A grid that is still mounting (edit mode
- * just ended) is waited for, and an open folder closes first so every target on the page can be reached.
+ * "Move to…" from a menu: the grid showing `item` enters placing. An open folder closes first so every
+ * target on the page can be reached, and the next frame measures the layout it leaves behind.
  * The grid is resolved once: `near` leaves the page with the folder it was in.
  */
-export function placeItem(item: SiteId, near?: Element, tries = 0, grid = holderOf(item, near)) {
-  if (phase() !== 'idle') return
-  const retry = () => { if (tries < 30) requestAnimationFrame(() => placeItem(item, near, tries + 1, grid)) }
-  if (!grid) return retry()
-  if (gestureStore.getState().folder?.grid === grid) { openFolder(grid, null); return retry() }
+export function placeItem(item: SiteId, near?: Element, grid = holderOf(item, near)) {
+  if (!grid || phase() !== 'idle') return
+  if (gestureStore.getState().folder?.grid === grid) { openFolder(grid, null); requestAnimationFrame(() => placeItem(item, near, grid)); return }
   measure(grid)
   dispatch({ type: 'moveTo', grid, item })
   if (phase() !== 'placing') return

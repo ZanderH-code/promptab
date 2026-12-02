@@ -21,12 +21,12 @@ async function profile(): Promise<ProfileV2> {
   return migrated
 }
 
-function props(profile: ProfileV2, editing = false): ComponentProps<typeof ProfileWidgets> {
+function props(profile: ProfileV2): ComponentProps<typeof ProfileWidgets> {
   return {
-    profile, language: 'en', shortcuts: profile.bookmarks.groups.flatMap(group => group.items), editing, onboarding: false,
+    profile, language: 'en', shortcuts: profile.bookmarks.groups.flatMap(group => group.items), onboarding: false,
     onOnboardingAction: vi.fn(), t, onError: vi.fn(), onContextMenu: vi.fn(), onGroups: vi.fn(), onGroupContextMenu: vi.fn(),
-    onEdit: vi.fn(), onRemove: vi.fn(), onMove: vi.fn(), onAdd: vi.fn(), onBookmarkContextMenu: vi.fn(), onCloseMenu: vi.fn(), onOpenSettings: vi.fn(),
-    onEnterEditMode: vi.fn(), onWidgetChange: vi.fn() as WidgetUpdate,
+    onEdit: vi.fn(), onAdd: vi.fn(), onBookmarkContextMenu: vi.fn(), onCloseMenu: vi.fn(), onOpenSettings: vi.fn(),
+    onWidgetChange: vi.fn() as WidgetUpdate,
   }
 }
 
@@ -58,18 +58,4 @@ describe('bookmark find-as-you-type', () => {
     expect(screen.queryByRole('status')).not.toBeInTheDocument()
   })
 
-  it('clears the box when edit mode starts and does not restore the old filter afterwards', async () => {
-    const base = await profile()
-    const { rerender } = render(<ProfileWidgets {...props(base)} />)
-    const input = screen.getByRole('textbox', { name: 'Search' })
-    fireEvent.change(input, { target: { value: 'zzz' } })
-    expect(screen.getByRole('status')).toBeInTheDocument()
-    rerender(<ProfileWidgets {...props(base, true)} />)
-    expect(input).toHaveValue('')
-    // Typing while editing is a plain web search, not a filter to restore afterwards.
-    fireEvent.change(input, { target: { value: 'github' } })
-    rerender(<ProfileWidgets {...props(base)} />)
-    expect(input).toHaveValue('')
-    expect(screen.getByRole('link', { name: 'GitHub' })).toBeVisible()
-  })
 })

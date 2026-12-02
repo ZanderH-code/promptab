@@ -111,7 +111,6 @@ export function shortcutsItems(ctx: Ctx): Item[] {
   const items: Item[] = [
     { id: 'shortcuts', keys: ['settings.shortcuts', 'settings.shortcutsHint'], node: <div className="sd-note"><p><Highlighted text={t('settings.shortcutsHint')} /></p><p><Highlighted text={t(s.shortcuts.length === 1 ? 'settings.shortcutsCountOne' : 'settings.shortcutsCount', { count: s.shortcuts.length })} /></p></div> },
     { id: 'shortcuts-manager', keys: ['shortcuts.add', 'shortcuts.delete', 'editor.name', 'editor.url'], node: <ShortcutsDirectManager ctx={ctx} /> },
-    { id: 'edit-websites', keys: ['settings.editWebsites'], node: <button type="button" className="sd-button sd-full" onClick={() => ctx.onEnterEditMode?.()}>{t('settings.editWebsites')}</button> },
     { id: 'icon-size', keys: ['settings.iconSize'], node: <RangeField t={t} label={t('settings.iconSize')} value={s.iconSize} min={40} max={120} unit="px" changed={!!lDefaults && s.iconSize !== lDefaults.iconSize} onReset={lDefaults ? () => patch({ iconSize: lDefaults.iconSize }) : undefined} resetLabel={resetLabel('settings.iconSize')} onChange={iconSize => patch({ iconSize })} /> },
     {
       id: 'icon-shape',

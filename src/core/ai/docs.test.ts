@@ -21,7 +21,7 @@ describe('docs/ai', () => {
 
   it('documents the M3 layout, widget and bookmark surfaces in both the guide and prompt', () => {
     const guide = docs['css-api.md']
-    for (const selector of ['.mnt-layout', '.mnt-widget-frame', '.mnt-widget-toolbar', '.mnt-bookmark-tile', '.mnt-bookmark-list', '.mnt-bookmark-icon-only', '[data-layout-template="banner"]', '[data-breakpoint="narrow"]', '[data-edit-mode]', '[data-widget-id="clock"]', '[data-widget="toolbar"]', '[data-area="banner"]']) {
+    for (const selector of ['.mnt-layout', '.mnt-widget-frame', '.mnt-widget-toolbar', '.mnt-bookmark-tile', '.mnt-bookmark-list', '.mnt-bookmark-icon-only', '[data-layout-template="banner"]', '[data-breakpoint="narrow"]', '[data-widget-id="clock"]', '[data-widget="toolbar"]', '[data-area="banner"]']) {
       expect(guide).toContain(selector)
     }
   })

@@ -31,15 +31,6 @@ test('fresh onboarding card has no serious accessibility violations', async ({ p
   await audit(page, 'onboarding')
 })
 
-test('edit mode has no serious accessibility violations', async ({ page }) => {
-  await seedExistingUser(page)
-  await page.goto('/')
-  await expect(page.locator('.clock')).toBeVisible()
-  await page.keyboard.press('e')
-  await expect(page.locator('.edit-toolbar')).toBeVisible()
-  await audit(page, 'edit mode')
-})
-
 test('menus and placing a website have no serious accessibility violations', async ({ page }) => {
   await seedExistingUser(page)
   await page.goto('/')

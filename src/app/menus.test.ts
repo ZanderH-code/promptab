@@ -97,6 +97,15 @@ describe('menuItems', () => {
     expect(actions.openSettings).toHaveBeenCalledWith('widgets')
   })
 
+  it('offers Show group titles in the background menu when group titles are hidden', () => {
+    const { actions } = setup()
+    const showGroupTitles = vi.fn()
+    const items = menuItems({ x: 0, y: 0, target: 'background' }, { ...actions, showGroupTitles }, t)
+    expect(summary(items)).toEqual(['Add website', 'Add group', 'Add widget', 'Show group titles', 'Desktop and wallpaper settings'])
+    items[3].onSelect()
+    expect(showGroupTitles).toHaveBeenCalledTimes(1)
+  })
+
   it('keeps the clock and search menus to their settings', () => {
     const { at } = setup()
     expect(summary(at({ target: 'clock' }))).toEqual(['Time and date settings'])

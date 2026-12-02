@@ -72,8 +72,11 @@ test('icon split uses the full-page 1440 by 900 baseline and accent hover', asyn
   const centers = await page.locator('.mnt-widget-toolbar').evaluate(element => {
     const bounds = element.getBoundingClientRect()
     const buttons = [...element.querySelectorAll('button')].map(button => { const rect = button.getBoundingClientRect(); return rect.left + rect.width / 2 })
-    return [bounds.left + (bounds.width - 176) / 2 + 16, ...buttons]
+    // The accent dot (::before, 32px) sits before the 32px buttons with 16px gaps.
+    const width = (buttons.length + 1) * 32 + buttons.length * 16
+    return [bounds.left + (bounds.width - width) / 2 + 16, ...buttons]
   })
+  expect(centers).toHaveLength(3)
   const gaps = centers.slice(1).map((center, index) => center - centers[index])
   expect(gaps.every(gap => Math.abs(gap - gaps[0]) < 0.5)).toBe(true)
   await expect(page).toHaveScreenshot('layout-icon-split-1440x900.png', { maxDiffPixelRatio: 0 })

@@ -33,7 +33,7 @@ function setup(options: { profile?: ProfileV2; settings?: Partial<Settings>; lan
     store: createStore<ProfileStore>(() => ({}) as ProfileStore),
     settings: { ...defaults, language, theme: options.themeMode ?? 'dark', ...options.settings },
     profile, t, initialSection: options.initialSection, safeMode: options.safeMode, undoCount: options.undoCount,
-    onPatch: vi.fn(), onProfileChange: vi.fn(), onClose: vi.fn(), onWallpaperFile: vi.fn(), onWallpaperFiles: vi.fn(), onWallpaperVideoFile: vi.fn(), onWallpaperRemove: vi.fn(), onReset: vi.fn(), onError: vi.fn(), onEnterEditMode: vi.fn(), onUndo: vi.fn(), onQuickBackup: vi.fn(), onToggleSafeMode: vi.fn(),
+    onPatch: vi.fn(), onProfileChange: vi.fn(), onClose: vi.fn(), onWallpaperFile: vi.fn(), onWallpaperFiles: vi.fn(), onWallpaperVideoFile: vi.fn(), onWallpaperRemove: vi.fn(), onReset: vi.fn(), onError: vi.fn(), onUndo: vi.fn(), onQuickBackup: vi.fn(), onToggleSafeMode: vi.fn(),
   }
   const view = render(<><button>opener</button><SettingsDrawer {...props} /></>)
   return {
@@ -167,7 +167,7 @@ describe('SettingsDrawer tabs', () => {
   it('pluralizes the website count and points people to the page for edits', () => {
     setup()
     fireEvent.click(screen.getByRole('tab', { name: 'Canvas & Widgets' }))
-    expect(screen.getByText('Use Edit websites to add, reorder or remove websites on the page. This section controls how they look.')).toBeInTheDocument()
+    expect(screen.getByText('Right-click a website, a group title or the page to add, reorder or remove websites. This section controls how they look.')).toBeInTheDocument()
     expect(screen.getByText('1 website')).toBeInTheDocument()
     expect(screen.queryByText('1 websites')).toBeNull()
 
@@ -177,16 +177,15 @@ describe('SettingsDrawer tabs', () => {
     expect(screen.getByText('2 websites')).toBeInTheDocument()
   })
 
-  it('opens website editing from Canvas & Widgets', () => {
-    const props = setup()
+  it('offers no Edit websites button: the page itself is the editor', () => {
+    setup()
     fireEvent.click(screen.getByRole('tab', { name: 'Canvas & Widgets' }))
-    fireEvent.click(screen.getByRole('button', { name: 'Edit websites' }))
-    expect(props.onEnterEditMode).toHaveBeenCalledOnce()
+    expect(screen.queryByRole('button', { name: 'Edit websites' })).toBeNull()
 
     cleanup()
     setup({ language: 'zh-CN' })
     fireEvent.click(screen.getByRole('tab', { name: '画布与组件' }))
-    expect(screen.getByRole('button', { name: '编辑网站' })).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: '编辑网站' })).toBeNull()
   })
 
   it('shows profile and backup sections only in Backup & Safety', async () => {

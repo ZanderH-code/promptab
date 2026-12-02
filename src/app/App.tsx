@@ -1,5 +1,5 @@
-import { Check, PanelRight, Plus, Shield, X } from 'lucide-react'
-import { lazy, memo, Suspense, useCallback, useEffect, useMemo, useRef, useState, type ComponentProps, type CSSProperties, type FormEvent } from 'react'
+import { PanelRight, Shield, X } from 'lucide-react'
+import { lazy, memo, Suspense, useCallback, useEffect, useMemo, useRef, useState, type ComponentProps, type CSSProperties, type FormEvent, type PointerEvent as ReactPointerEvent } from 'react'
 import type { ProfileV2 } from '../core/schema/profile'
 import { backgroundStyle, useThemeTokens, wallpaperStyle } from './useTheme'
 import { defaults, type Settings, type Shortcut } from '../core/model'
@@ -34,7 +34,7 @@ const WallpaperVideo = lazy(() => import('../features/wallpaper/WallpaperVideo')
 
 /** Widgets re-render only when their data changes, not whenever a menu, dialog or banner in App does. */
 const Widgets = memo(ProfileWidgets)
-const WIDGET_HANDLERS = ['onOnboardingAction', 'onContextMenu', 'onGroups', 'onGroupContextMenu', 'onOpenAll', 'onRemove', 'onMove', 'onAdd', 'onBookmarkContextMenu', 'onCloseMenu', 'onOpenSettings', 'onEnterEditMode', 'onAccent', 'onWidgetChange'] as const
+const WIDGET_HANDLERS = ['onOnboardingAction', 'onContextMenu', 'onGroups', 'onGroupContextMenu', 'onOpenAll', 'onAdd', 'onBookmarkContextMenu', 'onCloseMenu', 'onOpenSettings', 'onAccent', 'onWidgetChange'] as const
 type WidgetHandlers = Required<Pick<ComponentProps<typeof ProfileWidgets>, typeof WIDGET_HANDLERS[number]>>
 
 const ICON_RADIUS = { circle: '50%', rounded: '24%', square: '4px' } as const
@@ -42,6 +42,7 @@ const WB_WIDTH_KEY = 'promptab.workbench.width'
 const WB_DEFAULT_WIDTH = 430
 const WB_MIN_WIDTH = 360
 const WB_MAX_WIDTH = 560
+const BG_LONG_PRESS_EXCLUDED = 'a, button, input, textarea, select, [contenteditable]:not([contenteditable="false"]), [role="menu"], [role="dialog"], [data-sortable-id], .mnt-group-title, .mnt-folder-menu-trigger, [data-widget="clock"], [data-widget="search"]'
 
 function readWorkbenchWidth(): number {
   try {
@@ -88,7 +89,7 @@ export default function App() {
     const onKeyDown = (event: KeyboardEvent) => {
       // newShortcut and openSettings are declared after the loading return, so they do not exist until settings do.
       if (!settings) return
-      const target = event.target as HTMLElement | null
+      const target = event.target instanceof Element ? event.target : null
       const typing = !!target?.closest('input, textarea, select, [contenteditable]:not([contenteditable="false"])')
       // A dialog owns every key, undo included: Ctrl+Z in a dialog must not reach into the page behind
       // it. Help counts as a dialog even before its portal renders. The settings drawer edits this
@@ -105,17 +106,22 @@ export default function App() {
         return
       }
       if (document.querySelector('.drawer.sd:not(.is-collapsed)')) return
-      // Esc leaves edit mode when no layer above owns it. The context menu closes itself on the
-      // same key, and safe mode's own 3×Esc listener is separate, so this does not swallow the
-      // presses it counts.
-      if (event.key === 'Escape' && !typing && !event.repeat && !event.ctrlKey && !event.metaKey && !event.altKey && !document.querySelector('.context-menu')) {
-        setEditMode(false)
-        return
+      const contextKey = (event.shiftKey && event.key === 'F10' && !event.ctrlKey && !event.metaKey && !event.altKey)
+        || (event.key === 'ContextMenu' && !event.shiftKey && !event.ctrlKey && !event.metaKey && !event.altKey)
+      if (contextKey && !event.repeat) {
+        const active = document.activeElement
+        const onSurface = (!active || active === document.body || active === document.documentElement || active.tagName === 'MAIN')
+          && !target?.closest('input, textarea, select, [contenteditable]:not([contenteditable="false"]), a, button, [role="menu"], [role="dialog"]')
+          && !document.querySelector('[role="menu"], [role="dialog"]')
+        if (onSurface) {
+          event.preventDefault()
+          setMenu({ x: Math.round(window.innerWidth / 2), y: Math.round(window.innerHeight / 2), target: 'background', focusTarget: active instanceof HTMLElement ? active : undefined })
+          return
+        }
       }
       if (!profile?.prefs.keyboardShortcuts || typing || event.repeat || event.ctrlKey || event.metaKey || event.altKey || (event.shiftKey && event.key !== '?')) return
       const key = event.key.toLowerCase()
       if (key === '/') { event.preventDefault(); document.querySelector<HTMLInputElement>('#search')?.focus() }
-      else if (key === 'e') setEditMode(value => !value)
       else if (key === 'a') { addGroupId.current = undefined; setEditing(newShortcut('#90d5cd')) }
       else if (key === ',') { event.preventDefault(); openSettings() }
       else if (key === 'd') patch({ theme: settings?.theme === 'light' ? 'dark' : 'light' })
@@ -140,7 +146,6 @@ export default function App() {
     update()
     return store.subscribe(update)
   }, [store])
-  const [editMode, setEditMode] = useState(false)
   const [onboardingEligible, setOnboardingEligible] = useState(() => localStorage.getItem('mnt:onboarding:eligible') === 'true')
   const [onboardingDismissed, setOnboardingDismissed] = useState(() => localStorage.getItem('mnt:onboarding:dismissed') === 'true')
   useEffect(() => {
@@ -161,6 +166,18 @@ export default function App() {
   const [menu, setMenu] = useState<MenuState | null>(null)
   const [groupDialog, setGroupDialog] = useState<GroupDialogState | null>(null)
   const closeMenu = useCallback(() => setMenu(null), [])
+  const bgPressTimer = useRef<number | undefined>(undefined)
+  const bgPressStart = useRef<{ x: number; y: number } | undefined>(undefined)
+  const bgLongPressed = useRef(false)
+  const bgSuppressClickUntil = useRef(0)
+  const bgSuppressContextUntil = useRef(0)
+  const cancelBgLongPress = useCallback(() => {
+    if (bgPressTimer.current !== undefined) window.clearTimeout(bgPressTimer.current)
+    bgPressTimer.current = undefined
+    bgPressStart.current = undefined
+    window.removeEventListener('scroll', cancelBgLongPress, true)
+  }, [])
+  useEffect(() => cancelBgLongPress, [cancelBgLongPress])
   const tryGeneration = useRef(0)
   useEffect(() => {
     if (!__WEB_BUILD__ || !settings || !store) return
@@ -256,6 +273,48 @@ export default function App() {
     event.stopPropagation()
     setMenu({ x: event.clientX, y: event.clientY, target, ...options, focusTarget: event.focusTarget })
   }
+  const onMainPointerDown = (event: ReactPointerEvent<HTMLElement>) => {
+    if (event.pointerType !== 'touch' || event.button !== 0 || !(event.target instanceof Element) || event.target.closest(BG_LONG_PRESS_EXCLUDED)) return
+    cancelBgLongPress()
+    bgLongPressed.current = false
+    const x = event.clientX, y = event.clientY
+    bgPressStart.current = { x, y }
+    window.addEventListener('scroll', cancelBgLongPress, { capture: true, passive: true })
+    bgPressTimer.current = window.setTimeout(() => {
+      cancelBgLongPress()
+      bgLongPressed.current = true
+      bgSuppressContextUntil.current = Date.now() + 800
+      setMenu({ x, y, target: 'background' })
+    }, 450)
+  }
+  const onMainPointerMove = (event: ReactPointerEvent<HTMLElement>) => {
+    if (bgPressStart.current && Math.hypot(event.clientX - bgPressStart.current.x, event.clientY - bgPressStart.current.y) > 10) cancelBgLongPress()
+  }
+  const onMainPointerEnd = () => {
+    cancelBgLongPress()
+    if (bgLongPressed.current) {
+      bgLongPressed.current = false
+      bgSuppressClickUntil.current = Date.now() + 400
+      bgSuppressContextUntil.current = Date.now() + 300
+    }
+  }
+  const onMainClick = () => {
+    if (bgLongPressed.current || Date.now() < bgSuppressClickUntil.current) {
+      bgLongPressed.current = false
+      bgSuppressClickUntil.current = 0
+      return
+    }
+    closeMenu()
+  }
+  const onMainContextMenu = (event: ContextMenuEvent) => {
+    cancelBgLongPress()
+    if (bgLongPressed.current || Date.now() < bgSuppressContextUntil.current) {
+      event.preventDefault()
+      event.stopPropagation()
+      return
+    }
+    openMenu(event, 'background')
+  }
 
   const dismissOnboarding = () => {
     onboardingStep.current = null
@@ -282,7 +341,6 @@ export default function App() {
 
   const openSettings = (section?: string) => {
     clearTimeout(closeTimer.current)
-    setEditMode(false)
     setDrawerSection(section)
     setSectionRequest(value => value + 1)
     setDrawerClosing(false)
@@ -331,9 +389,8 @@ export default function App() {
   /** One save, so one undo step. No browser confirm box: the change is saved with an Undo button, like every other delete. */
   const removeWebsites = (ids: string[]) => patch({ shortcuts: s.shortcuts.filter(item => !ids.includes(item.id)) })
 
-  /** "Move to…": tap or arrow to where the website goes. Edit mode has no gesture grid, so it ends first. */
+  /** "Move to…": tap or arrow to where the website goes. */
   const placeWebsite = (shortcut: Shortcut, near?: HTMLElement) => {
-    setEditMode(false)
     void loadEngine().then(engine => engine.placeItem(shortcut.id as SiteId, near), () => {})
   }
 
@@ -349,6 +406,8 @@ export default function App() {
     setEditing(null)
   }
 
+  const hasHiddenGroupTitles = !!(profile && profile.widgets.some(widget => widget.type === 'bookmarks' && !widget.hidden && widget.props.showGroupTitles === false))
+
   const menuActions: Omit<MenuActions, 'selection'> = {
     groups: profile?.bookmarks.groups ?? [],
     language: s.language,
@@ -357,6 +416,7 @@ export default function App() {
     openSettings,
     addWebsite: () => { addGroupId.current = undefined; setEditing(newShortcut('#90d5cd')) },
     addGroup: () => setGroupDialog({ kind: 'name', value: '' }),
+    showGroupTitles: hasHiddenGroupTitles ? () => run((st, id) => st.getState().updateProfile(id, p => ({ ...p, meta: { ...p.meta, updatedAt: new Date().toISOString() }, widgets: p.widgets.map(widget => widget.type === 'bookmarks' && !widget.hidden && widget.props.showGroupTitles === false ? { ...widget, props: { ...widget.props, showGroupTitles: true } } : widget) }), undefined, true)) : undefined,
     editWebsite: setEditing,
     placeWebsite,
     toggleSelect: shortcut => { void loadEngine().then(engine => engine.dispatch({ type: 'toggleSelect', item: shortcut.id as SiteId }), () => {}) },
@@ -389,13 +449,10 @@ export default function App() {
     onGroups: update => run((st, id) => st.getState().updateProfile(id, p => ({ ...p, meta: { ...p.meta, updatedAt: new Date().toISOString() }, bookmarks: { ...p.bookmarks, groups: update(p.bookmarks.groups) } }), undefined, true)),
     onGroupContextMenu: (event, group, options) => openMenu(event, 'group', { group, folders: options?.folders }),
     onOpenAll: openGroupLinks,
-    onRemove: shortcut => removeWebsites([shortcut.id]),
-    onMove: shortcut => placeWebsite(shortcut),
     onAdd: groupId => { addGroupId.current = groupId; setEditing(newShortcut('#b0a092')) },
     onBookmarkContextMenu: (event, shortcut) => openMenu(event, 'shortcut', { shortcut }),
     onCloseMenu: closeMenu,
     onOpenSettings: section => openSettings(section),
-    onEnterEditMode: () => setEditMode(true),
     onAccent: accent => patch({ accent }),
     onWidgetChange: (widgetId, update) => run((st, id) => st.getState().updateProfile(id, p => ({ ...p, meta: { ...p.meta, updatedAt: new Date().toISOString() }, widgets: p.widgets.map(item => item.id === widgetId ? update(item as never) : item) }))),
   }
@@ -429,8 +486,12 @@ export default function App() {
           className={'app mnt-root ' + s.theme}
           data-theme-mode={s.theme}
           style={style}
-          onClick={closeMenu}
-          onContextMenu={event => openMenu(event, 'background')}
+          onClick={onMainClick}
+          onContextMenu={onMainContextMenu}
+          onPointerDown={onMainPointerDown}
+          onPointerMove={onMainPointerMove}
+          onPointerUp={onMainPointerEnd}
+          onPointerCancel={onMainPointerEnd}
         >
           <h1 className="visually-hidden">Promptab</h1>
           {(previewingCanvas || safe) && (
@@ -487,17 +548,10 @@ export default function App() {
               </div>
             </header>
           )}
-          {editMode && <nav className="edit-toolbar" aria-label={t('edit.toolbar')}>
-            <button type="button" onClick={() => setEditing(newShortcut('#b0a092'))}><Plus size={18} aria-hidden="true" />{t('shortcuts.add')}</button>
-            <button type="button" onClick={() => setGroupDialog({ kind: 'name', value: '' })}><Plus size={18} aria-hidden="true" />{t('groups.add')}</button>
-            <button type="button" onClick={() => openSettings('widgets')}><Plus size={18} aria-hidden="true" />{t('edit.addWidget')}</button>
-            <button type="button" onClick={() => setEditMode(false)}><Check size={18} aria-hidden="true" />{t('groups.done')}</button>
-          </nav>}
           {profile && <Widgets
             profile={profile}
             language={s.language}
             shortcuts={s.shortcuts}
-            editing={editMode}
             onboarding={!!profile && !onboardingDismissed && profile.meta.builtinName === 'default-profile' && (onboardingEligible || profile.bookmarks.groups.every(group => group.items.length === 0))}
             {...widgetCallbacks}
             t={t}
@@ -559,7 +613,6 @@ export default function App() {
               onQuickBackup={() => void quickBackup()}
               onToggleSafeMode={() => safe ? exitSafe() : enterSafe()}
               onApplyPreview={applyPreview}
-              onEnterEditMode={() => { setEditMode(true); closeDrawer() }}
               onProfileChange={(update, kind) => run((store, id) => store.getState().updateProfile(id, p => ({ ...update(p), meta: { ...p.meta, updatedAt: new Date().toISOString() } }), kind))}
               t={t}
               onPatch={patch}

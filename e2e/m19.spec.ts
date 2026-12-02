@@ -46,14 +46,16 @@ test('keyboard shortcuts help, skip typing targets, and can be disabled', async 
   await page.keyboard.press('/')
   await expect(page.locator('#search')).toBeFocused()
   await page.keyboard.press('e')
-  await expect(page.locator('.edit-toolbar')).toHaveCount(0)
+  // In a field, E types like any other letter; it is not a shortcut.
+  await expect(page.locator('#search')).toHaveValue('e')
   await page.keyboard.press('?')
+  await page.locator('#search').fill('')
   await expect(page.getByRole('dialog', { name: 'Keyboard shortcuts' })).toHaveCount(0)
+  // E is not a shortcut any more, even outside a field; the help still opens from the page.
   await page.locator('.settings-button').focus()
   await page.keyboard.press('e')
-  await expect(page.locator('.edit-toolbar')).toBeVisible()
-  await page.keyboard.press('e')
-  await expect(page.locator('.edit-toolbar')).toHaveCount(0)
+  await expect(page.getByRole('navigation', { name: 'Desktop editing tools' })).toHaveCount(0)
+  await expect(page.locator('.bookmarks')).toBeVisible()
   await page.keyboard.press('?')
   await expect(page.getByRole('dialog', { name: 'Keyboard shortcuts' })).toBeVisible()
   await page.keyboard.press('Escape')
@@ -72,7 +74,8 @@ test('keyboard shortcuts help, skip typing targets, and can be disabled', async 
 
   await page.locator('#search').focus()
   await page.keyboard.press('e')
-  await expect(page.locator('.edit-toolbar')).toHaveCount(0)
+  await expect(page.locator('#search')).toHaveValue('e')
+  await page.locator('#search').fill('')
   await page.locator('.settings-button').focus()
   await openSettings(page, 'about')
   const keyboardToggle = page.getByLabel('Enable keyboard shortcuts', { exact: true })
@@ -80,7 +83,7 @@ test('keyboard shortcuts help, skip typing targets, and can be disabled', async 
   await expect(keyboardToggle).not.toBeChecked()
   await page.getByRole('button', { name: 'Close settings' }).click()
   await page.keyboard.press('e')
-  await expect(page.locator('.edit-toolbar')).toHaveCount(0)
+  await expect(page.locator('.bookmarks')).toBeVisible()
 })
 
 test('theme library previews, applies, undoes, and exports saved themes', async ({ page }) => {
@@ -206,7 +209,7 @@ test('group menu opens from the focused title and returns focus on Escape', asyn
   await expect(confirmDialog).toHaveCount(0)
 })
 
-test('finding websites says when nothing matches, and Clear, Escape and edit mode agree', async ({ page }) => {
+test('finding websites says when nothing matches, and Clear and Escape restore the grid', async ({ page }) => {
   await openApp(page)
   await page.evaluate(() => {
     const index = JSON.parse(localStorage.getItem('profiles:v2:index')!)
@@ -238,16 +241,14 @@ test('finding websites says when nothing matches, and Clear, Escape and edit mod
   await expect(findNone).toHaveCount(0)
   await expect(website).toBeVisible()
 
+  // E is not a shortcut out of a find query; Clear is.
   await search.fill('zzz')
   await expect(findNone).toBeVisible()
   await page.locator('.settings-button').focus()
   await page.keyboard.press('e')
-  await expect(page.locator('.edit-toolbar')).toBeVisible()
+  await expect(findNone).toBeVisible()
+  await expect(search).toHaveValue('zzz')
+  await page.getByRole('button', { name: 'Clear' }).click()
   await expect(search).toHaveValue('')
-  await expect(search).toHaveAttribute('placeholder', 'Search the web')
-  await page.getByRole('button', { name: 'Done' }).click()
-  await expect(page.locator('.edit-toolbar')).toHaveCount(0)
-  await expect(search).toHaveValue('')
-  await expect(search).toHaveAttribute('placeholder', 'Find bookmarks or search the web')
   await expect(website).toBeVisible()
 })

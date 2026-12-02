@@ -42,7 +42,6 @@ describe('CSS API', () => {
     const props: ShortcutGridProps = {
       groups: [{ id: 'default', name: 'Quick links', collapsed: false, items: [sampleItem] }],
       shortcuts: [sampleItem],
-      editing: false,
       t: (key, params) => translate('en', key, params),
       language: 'en',
       style,
@@ -55,8 +54,6 @@ describe('CSS API', () => {
       liftOnHover: false,
       onGroups: vi.fn(),
       onEdit: vi.fn(),
-      onRemove: vi.fn(),
-      onMove: vi.fn(),
       onAdd: vi.fn(),
       onContextMenu: vi.fn(), onCloseMenu: vi.fn(),
       onGroupContextMenu: vi.fn(),

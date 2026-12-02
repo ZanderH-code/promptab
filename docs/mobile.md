@@ -24,6 +24,10 @@ Google Drive sync is available from the web app on mobile browsers, including iO
 
 Therefore, this extension is not reachable by opening a new tab in any of these mobile browsers. Users need another way to open the experience, such as a separately hosted web page bookmarked on the home screen or a browser-supported home-page shortcut. A `moz-extension://` or `chrome-extension://` URL is not a portable mobile entry point. This conclusion does not imply a mobile-only extension build.
 
+## Touch and small screens
+
+The website grid is modeless, so nothing on a phone requires entering an editing mode. A long press opens the website's menu (open, edit, move, select, remove); continuing to move after the long press drags the tile to reorder it, move it to another group, or merge it into a folder. Group titles, folders and the page background open their own menus by long press. Every drag has a tap-only equivalent in those menus, which is what keeps the grid usable with one finger.
+
 ## Sources
 
 - [MDN: `chrome_url_overrides`](https://developer.mozilla.org/en-US/docs/Mozilla/Add-ons/WebExtensions/manifest.json/chrome_url_overrides)

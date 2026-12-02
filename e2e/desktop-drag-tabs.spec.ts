@@ -90,7 +90,7 @@ test('startup: the gesture engine loads only after interaction', async () => {
     ])
     await page.waitForLoadState('networkidle')
     await page.waitForTimeout(500)
-    expect(requests.filter(url => /engine|EditingShortcutGrid|dnd|drag/i.test(url))).toEqual([])
+    expect(requests.filter(url => /engine/i.test(url))).toEqual([])
     await loadDragLayer(page, 'a')
     await expect.poll(() => requests.some(url => /\/engine-[^/]*\.js$/.test(url))).toBe(true)
     expect(page.url()).toContain('/index.html')

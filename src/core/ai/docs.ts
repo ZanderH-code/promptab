@@ -31,7 +31,6 @@ export const ATTRIBUTE_NOTES: Record<(typeof CSS_API_ATTRIBUTES)[number], string
   '[data-breakpoint="wide"]': 'The wide viewport breakpoint.',
   '[data-breakpoint="medium"]': 'The medium viewport breakpoint.',
   '[data-breakpoint="narrow"]': 'The narrow viewport breakpoint.',
-  '[data-edit-mode]': 'Present on the layout while editing bookmarks.',
   '[data-widget-id="clock"]': 'A widget frame by ID; replace `clock` with the configured ID.',
   '[data-widget="toolbar"]': 'The toolbar widget.',
   '[data-widget="clock"]': 'The clock widget.',

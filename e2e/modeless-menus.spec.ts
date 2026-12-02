@@ -312,3 +312,48 @@ test('desktop: placing keeps Tab and right clicks to itself, and a menu dialog g
     }
   } finally { await session.close() }
 })
+
+test('desktop and phone: page background menu opens via Shift+F10 and touch long-press, and restores hidden group titles', async () => {
+  const desktop = await open(devices[0], 'sections')
+  try {
+    const page = desktop.page
+    // Hide group titles and collapse the first group: items must stay visible and Show group titles must appear in the page menu.
+    await page.evaluate(async () => {
+      const all = await chrome.storage.local.get(null)
+      const index = JSON.parse(String(all['profiles:v2:index']))
+      const key = `profiles:v2:generation:${index.generation}`
+      const snapshot = JSON.parse(String(all[key]))
+      const profile = snapshot.profiles.profiles[snapshot.profiles.activeProfileId]
+      for (const widget of profile.widgets) if (widget.type === 'bookmarks') widget.props = { ...widget.props, showGroupTitles: false }
+      profile.bookmarks.groups[0].collapsed = true
+      await chrome.storage.local.set({ [key]: JSON.stringify(snapshot) })
+    })
+    await page.reload()
+    await expect(tile(page, 'a')).toBeVisible()
+    await expect(header(page, 'desk')).toHaveCount(0)
+
+    await page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur())
+    await page.keyboard.press('Shift+F10')
+    await expect(page.getByRole('menu')).toBeVisible()
+    await expect(item(page, 'Add group')).toBeVisible()
+    await expect(item(page, 'Show group titles')).toBeVisible()
+    await item(page, 'Show group titles').click()
+    await expect(header(page, 'desk')).toBeVisible()
+    // Undo restores hidden group titles.
+    await page.locator('.undo-toast').getByRole('button').click()
+    await expect(header(page, 'desk')).toHaveCount(0)
+  } finally { await desktop.close() }
+
+  const phone = await open(devices[1], 'sections')
+  try {
+    const page = phone.page
+    const cdp = await phone.context.newCDPSession(page)
+    const point = [{ x: 12, y: 12, id: 1 }]
+    await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: point })
+    await page.waitForTimeout(550)
+    await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] })
+    await expect(page.getByRole('menu')).toBeVisible()
+    await expect(item(page, 'Add group')).toBeVisible()
+    await expect(item(page, 'Add website')).toBeVisible()
+  } finally { await phone.close() }
+})
