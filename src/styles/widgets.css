@@ -784,9 +784,9 @@
     background: var(--mnt-border);
   }
   .context-menu button:disabled { color: var(--mnt-text-muted); background: none; }
-  /* The plain danger colour falls just under 4.5:1 on dark menus (more so on the hover background); leaning towards the text colour keeps it readable in both themes. */
-  .context-menu button[data-danger] { color: color-mix(in srgb, var(--mnt-danger) 80%, var(--mnt-text)); }
-  .context-menu button[data-danger]:is(:hover, :focus) { color: color-mix(in srgb, var(--mnt-danger) 65%, var(--mnt-text)); }
+  .context-menu button[data-danger] { color: var(--mnt-danger); }
+  /* On dark menus the danger colour sits just under 4.5:1, and the text colour of some presets is too dim to lift it; white is not. */
+  [data-theme-mode="dark"] .context-menu button[data-danger] { color: color-mix(in srgb, var(--mnt-danger) 70%, #fff); }
   .context-menu [role="separator"] { height: 1px; margin: 4px 6px; background: var(--mnt-border); }
 
   /* Website editor */

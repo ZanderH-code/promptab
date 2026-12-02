@@ -108,7 +108,6 @@ const fixedNodes = (page: Page) => page.evaluate(() => Array.from(document.query
   return getComputedStyle(node).position === 'fixed' && rect.width > 0 && rect.height > 0 && node.checkVisibility({ visibilityProperty: true, opacityProperty: true })
 }).map(node => node.className || node.tagName))
 
-const shot = (page: Page, name: string) => page.screenshot({ path: test.info().outputPath(name) })
 const focusLink = (page: Page, id: string): Promise<void> => tile(page, id).locator('a').focus()
 const name = (locator: Locator) => locator.evaluate(node => node.textContent)
 
@@ -127,7 +126,6 @@ for (const device of devices) {
         await expect(status(page)).toHaveCSS('position', 'static')
         expect(await name(tile(page, 'c').locator('a'))).toMatch(/^Selected/)
         await expect(tile(page, 'b')).not.toHaveAttribute('data-selected')
-        await shot(page, `selected-3-${device.name}.png`)
 
         const drag = await pickUp(session, device, 'c')
         await expect(page.locator('.mnt-drag-float .mnt-carry-count')).toHaveText('3')
@@ -137,7 +135,6 @@ for (const device of devices) {
         for (const id of ['a', 'c', 'd']) await expect(tile(page, id)).toBeHidden()
         await expect(live(page)).toHaveText('Picked up 3 websites.')
         await drag.to(await center(header(page, 'work')))
-        await shot(page, `carry-3-${device.name}.png`)
         await drag.drop()
 
         await expect.poll(async () => idsOf(await readGroups(page))).toEqual([['b'], ['w1', 'w2', 'a', 'c', 'd']])
