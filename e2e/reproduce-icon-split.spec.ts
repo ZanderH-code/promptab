@@ -12,11 +12,11 @@ const sites = [
   { name: 'Google Calendar', url: 'https://calendar.google.com', brand: 'Google Calendar' },
 ] as const
 
-test('a fresh install can reproduce the icon-split template through the UI', async ({ browser }) => {
+test('a fresh install can reproduce the icon-split template through the UI', async ({ browser, baseURL }) => {
   const context = await browser.newContext({ viewport: { width: 1440, height: 900 }, locale: 'zh-CN', timezoneId: 'UTC' })
   const page = await context.newPage()
   try {
-    await page.goto('http://127.0.0.1:4173/')
+    await page.goto(baseURL ?? 'http://127.0.0.1:4173/')
     await expect(page.locator('.onboarding-card')).toBeVisible()
     await page.locator('.mnt-header .mnt-settings-entry').click()
     await openTab(page, 'data')
@@ -63,7 +63,9 @@ test('a fresh install can reproduce the icon-split template through the UI', asy
     await expect(links.locator('svg path:first-child')).toHaveCount(8)
 
     const toolbar = page.locator('.mnt-widget-toolbar')
-    await expect(toolbar.locator('button')).toHaveCount(3)
+    await expect(toolbar.locator('button')).toHaveCount(2)
+    await expect(toolbar.getByRole('button', { name: '添加网站', exact: true })).toBeVisible()
+    await expect(toolbar.getByRole('button', { name: '打开设置', exact: true })).toBeVisible()
 
     await toolbar.locator('.mnt-settings-entry').click()
     await openTab(page, 'shortcuts')

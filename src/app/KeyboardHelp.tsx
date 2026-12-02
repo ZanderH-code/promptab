@@ -4,7 +4,7 @@ import '../i18n/lazy'
 
 const shortcuts = [
   ['A', 'keyboard.add'], [',', 'keyboard.settings'],
-  ['Ctrl/⌘\\', 'keyboard.workbench'], ['D', 'keyboard.theme'], ['/', 'keyboard.search'], ['?', 'keyboard.help'],
+  ['Ctrl/⌘\\', 'keyboard.workbench'], ['Shift+F10', 'keyboard.menu'], ['D', 'keyboard.theme'], ['/', 'keyboard.search'], ['?', 'keyboard.help'],
 ] as const
 
 export function KeyboardHelp({ t, onClose }: { t: Translate; onClose: () => void }) {

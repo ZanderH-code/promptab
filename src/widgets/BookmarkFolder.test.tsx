@@ -71,7 +71,7 @@ describe('bookmark folders', () => {
     const opener = await screen.findByRole('button', { name: 'Open folder Empty with 0 websites' })
     fireEvent.click(opener)
     expect(screen.getByText('This folder is empty')).toBeVisible()
-    expect(screen.getByText('Right-click the page or long-press a website to add one.')).toBeVisible()
+    expect(screen.getByText('Right-click or long-press the page to add one.')).toBeVisible()
     expect(screen.getByRole('button', { name: 'Close folder' })).toHaveFocus()
     fireEvent.click(document.querySelector('[data-folder-backdrop]')!)
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
@@ -95,5 +95,17 @@ describe('bookmark folders', () => {
     expect(screen.queryByRole('link', { name: 'Beta' })).not.toBeInTheDocument()
     rerender(<ShortcutGrid {...makeProps([first])} />)
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
+  })
+
+  it('renders items of a collapsed group when group titles are hidden', () => {
+    const collapsed = { ...first, collapsed: true }
+    const { rerender } = render(<ShortcutGrid {...makeProps([collapsed, second])} groupDisplay="sections" showGroupTitles={false} />)
+    expect(screen.getByRole('link', { name: 'Alpha' })).toBeVisible()
+    expect(screen.getByRole('link', { name: 'Beta' })).toBeVisible()
+
+    const unnamed = { ...collapsed, showName: false }
+    rerender(<ShortcutGrid {...makeProps([unnamed, second])} groupDisplay="sections" showGroupTitles />)
+    expect(screen.getByRole('link', { name: 'Alpha' })).toBeVisible()
+    expect(screen.queryByRole('link', { name: 'Beta' })).not.toBeInTheDocument()
   })
 })

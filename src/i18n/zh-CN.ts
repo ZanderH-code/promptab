@@ -39,7 +39,6 @@ export const zhCN = {
   'groups.newFolder': '新文件夹',
   'groups.expand': '展开 {name}',
   'groups.collapse': '收起 {name}',
-  'groups.select': '选择 {name}',
   'shortcuts.add': '添加网站',
   'shortcuts.edit': '编辑网站',
   'shortcuts.deleteNamed': '删除 {name}',

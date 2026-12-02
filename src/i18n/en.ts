@@ -38,7 +38,6 @@ export const en: Record<BaseMessageKey, string> = {
   'groups.newFolder': 'New folder',
   'groups.expand': 'Expand {name}',
   'groups.collapse': 'Collapse {name}',
-  'groups.select': 'Select {name}',
   'shortcuts.add': 'Add website',
   'shortcuts.edit': 'Edit website',
   'shortcuts.deleteNamed': 'Delete {name}',

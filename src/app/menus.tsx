@@ -20,6 +20,7 @@ export type MenuActions = {
   openSettings: (section: string) => void
   addWebsite: () => void
   addGroup: () => void
+  showGroupTitles?: () => void
   editWebsite: (shortcut: Shortcut) => void
   placeWebsite: (shortcut: Shortcut, near?: HTMLElement) => void
   /** The selected websites: moving or removing one of them acts on them all. */
@@ -72,6 +73,7 @@ export function menuItems(state: MenuState, actions: MenuActions, t: Translate):
     { label: t('shortcuts.add'), onSelect: actions.addWebsite },
     { label: t('groups.add'), onSelect: actions.addGroup },
     { label: t('edit.addWidget'), onSelect: () => actions.openSettings('widgets') },
+    ...(actions.showGroupTitles ? [{ label: t('settings.bookmarkTitles'), onSelect: actions.showGroupTitles }] : []),
     { label: t('menu.desktopSettings'), separator: true, onSelect: () => actions.openSettings('wallpaper-settings') },
   ]
 }
