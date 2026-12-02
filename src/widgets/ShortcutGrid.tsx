@@ -55,7 +55,7 @@ function DisplayGrid({ groups, shortcuts, editing, onboarding, onOnboardingActio
   const find = (id: string) => names.get(id) ?? groups.flatMap(group => group.items).find(item => item.id === id)
   const binding = useRef<GridBinding>(null!)
   binding.current = {
-    root, groups, language, onGroups, onContextMenu, onCloseMenu, onEdit, newFolder: t('groups.newFolder'),
+    root, groups, source, language, onGroups, onContextMenu, onCloseMenu, onEdit, newFolder: t('groups.newFolder'),
     shortcut: id => { const item = find(id); return item && (item.builtinName === 'sample-website' ? { ...item, name: t('builtin.sampleWebsite') } : item) },
     groupName: id => { const group = groups.find(candidate => candidate.id === id); return group ? groupName(group) : id },
   }
@@ -108,7 +108,7 @@ function DisplayGrid({ groups, shortcuts, editing, onboarding, onOnboardingActio
   }
 
   return <div ref={root} className={`bookmarks mnt-group mnt-bookmark-${style}`} style={{ '--mnt-columns': maxColumns, '--mnt-grid-max-width': `${maxColumns * 192 - 12}px` } as CSSProperties} aria-busy={editing || undefined} data-display-drag={editing ? undefined : ''} data-reduce-motion={reducedMotion || undefined} onPointerOver={warm} onTouchStart={warm} onFocus={warm}>
-    {engine && selection.size > 0 && shown.some(group => group.items.some(item => selection.has(item.id as SiteId))) && <engine.SelectionBar language={language} count={selection.size} />}
+    {engine && selection.size > 0 && visibleGroups.some(group => group.items.some(item => selection.has(item.id as SiteId))) && <engine.SelectionBar grid={grid} language={language} count={selection.size} />}
     {onboarding && !hasItems && <OnboardingCard t={t} onAction={onOnboardingAction} />}
     {(folderMode ? visibleGroups.slice(0, 1) : visibleGroups).map(group => { const parts = headingParts(group, openAll, !!onOpenAll); return <div key={group.id} className="mnt-group-section" data-drop-group={group.id}>
       {(showGroupTitles || editing) && (parts.any || editing) && !(onboarding && group.items.length === 0) && <GroupMenuTrigger group={group} className={`shortcuts-heading mnt-group-title ${showGroupTitles ? '' : 'mnt-group-title-hidden'}`} ariaLabel={t('groups.menuLabel', { name: groupName(group) })} onGroupContextMenu={groupMenu}>

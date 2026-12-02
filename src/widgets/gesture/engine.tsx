@@ -152,15 +152,18 @@ function selectionChanged(selection: ReadonlySet<SiteId>, announce: boolean) {
   if (announce && live) live.textContent = selection.size ? selectionStrings[language].count(selection.size) : selectionStrings[language].cleared
   if (!selection.size) { unwatch?.(); unwatch = undefined; return }
   if (unwatch) return
-  const layered = () => !!document.querySelector('.context-menu, .modal-backdrop, [role="dialog"]')
+  const layered = () => !!document.querySelector('.context-menu, .modal-backdrop, [role="dialog"], .drawer.sd:not(.is-collapsed)')
   let closing = false
   const onKey = (event: KeyboardEvent) => {
     const typing = event.target instanceof Element && event.target.closest('input, textarea, select, [contenteditable]:not([contenteditable="false"])')
-    if (event.key === 'Escape' && !event.defaultPrevented && !typing && phase() === 'idle' && !layered()) dispatch({ type: 'clearSelection' })
+    if (event.key === 'Escape' && !event.defaultPrevented && !typing && phase() === 'idle' && !layered()) {
+      event.preventDefault()
+      dispatch({ type: 'clearSelection' })
+    }
   }
   const onDown = () => { closing = layered() }
   const onClick = (event: MouseEvent) => {
-    const bare = event.target instanceof Element && !event.target.closest('a, button, input, select, textarea, label, [role="menu"], [role="dialog"], [data-sortable-id], .mnt-selection')
+    const bare = event.target instanceof Element && !event.target.closest('a, button, input, select, textarea, label, [role="menu"], [role="dialog"], [data-sortable-id], .mnt-selection, .drawer.sd')
     if (bare && !closing && phase() === 'idle') dispatch({ type: 'clearSelection' })
   }
   window.addEventListener('keydown', onKey)
@@ -174,16 +177,37 @@ function selectionChanged(selection: ReadonlySet<SiteId>, announce: boolean) {
 }
 
 /** "3 selected" and Clear, at the top of the grid that holds the selection, in the flow so it covers nothing. */
-export function SelectionBar({ language, count }: { language: GridBinding['language']; count: number }) {
+export function SelectionBar({ grid, language, count }: { grid: GridId; language: GridBinding['language']; count: number }) {
   const copy = selectionStrings[language]
-  return <div className="mnt-selection"><span>{copy.count(count)}</span><button type="button" onClick={() => dispatch({ type: 'clearSelection' })}>{copy.clear}</button></div>
+  const label = copy.count(count)
+  const clear = () => {
+    const selected = [...gestureStore.getState().edit.selection]
+    const root = bindingOf(grid)?.root.current ?? null
+    const target = scopesOf(grid).map(scope => scope.querySelector<HTMLElement>('[data-sortable-id][data-selected] a')).find(Boolean)
+      ?? selected.map(id => linkOf(grid, id) ?? folderOf(grid, id)).find(Boolean)
+      ?? root
+    dispatch({ type: 'clearSelection' })
+    if (target) {
+      if (target === root && !target.hasAttribute('tabindex')) target.tabIndex = -1
+      target.focus({ preventScroll: true })
+    }
+  }
+  return <div className="mnt-selection" role="group" aria-label={label}><span>{label}</span><button type="button" onClick={clear}>{copy.clear}</button></div>
 }
 
-/** A grid that unmounts or stops taking gestures: end the gesture it owns and close its folder. */
+/** A grid that unmounts or stops taking gestures: end the gesture it owns, close its folder, and drop an orphaned selection. */
 export function release(grid: GridId) {
   if (gridOf(gestureStore.getState().edit.gesture) === grid) dispatch({ type: 'cancel' })
-  const { folder, parked } = gestureStore.getState()
+  const { folder, parked, edit: { selection } } = gestureStore.getState()
   if (folder?.grid === grid || parked?.grid === grid) gestureStore.setState({ folder: folder?.grid === grid ? null : folder, parked: parked?.grid === grid ? null : parked })
+  if (selection.size) {
+    const visible = gridIds().filter(id => id !== grid).flatMap(id => {
+      const b = bindingOf(id)!
+      const groups = b.source === 'all' ? b.groups : b.groups.filter(group => group.id === b.source)
+      return groups.flatMap(group => group.items.map(item => item.id as SiteId))
+    })
+    if (!visible.some(id => selection.has(id))) dispatch({ type: 'clearSelection' })
+  }
 }
 
 /** The saved groups changed (a delete, an undo, another tab): a website that is gone stops being carried or selected. */
@@ -241,9 +265,11 @@ function suppressClick() {
   const block = (event: MouseEvent) => { event.preventDefault(); event.stopPropagation(); if (released) cleanup() }
   const fresh = () => { if (released) cleanup() }
   const cleanup = () => {
-    document.removeEventListener('click', block, true)
-    document.removeEventListener('pointerdown', fresh, true)
-    window.clearTimeout(timer)
+    if (typeof document !== 'undefined') {
+      document.removeEventListener('click', block, true)
+      document.removeEventListener('pointerdown', fresh, true)
+    }
+    clearTimeout(timer)
   }
   document.addEventListener('click', block, true)
   document.addEventListener('pointerdown', fresh, true)
@@ -391,14 +417,14 @@ export function pickUp(grid: GridId, item: SiteId, rect: DOMRect) {
     event.preventDefault(); event.stopPropagation()
     dispatch({ type: 'key', key })
   }
-  const onPointer = () => dispatch({ type: 'cancel' })
+  const onPointer = () => { suppressClick()(); dispatch({ type: 'cancel' }) }
   window.addEventListener('keydown', onKey, true)
-  window.addEventListener('pointerdown', onPointer, true)
+  document.addEventListener('pointerdown', onPointer, true)
   const unsubscribe = gestureStore.subscribe(({ edit: { gesture } }) => {
     if (gesture.phase !== 'idle') return
     unsubscribe()
     window.removeEventListener('keydown', onKey, true)
-    window.removeEventListener('pointerdown', onPointer, true)
+    document.removeEventListener('pointerdown', onPointer, true)
     restoreFocus(grid, item)
   })
 }

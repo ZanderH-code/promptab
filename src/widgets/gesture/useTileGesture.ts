@@ -38,9 +38,9 @@ export function useTileGesture(binding: { current: GridBinding }, enabled: boole
       // Focus that moved on while the engine loaded took the keyboard with it.
       void loadEngine().then(engine => { if (document.activeElement === link) engine.pickUp(grid, item as SiteId, rect) }, () => {})
     },
-    // Shift, Ctrl or ⌘ selects or deselects instead of opening; while any website is selected, so does a plain click or tap.
+    // Shift, Ctrl or ⌘ selects or deselects instead of opening; while any website is selected, so does a plain pointer click or tap (Enter keeps opening the link).
     onClick: (event: ReactMouseEvent<HTMLElement>) => {
-      if (event.defaultPrevented || (!event.shiftKey && !event.ctrlKey && !event.metaKey && !gestureStore.getState().edit.selection.size)) return
+      if (event.defaultPrevented || event.detail === 0 || (!event.shiftKey && !event.ctrlKey && !event.metaKey && !gestureStore.getState().edit.selection.size)) return
       event.preventDefault()
       void loadEngine().then(engine => engine.dispatch({ type: 'toggleSelect', item: item as SiteId }), () => {})
     },

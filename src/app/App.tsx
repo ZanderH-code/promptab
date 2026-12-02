@@ -11,7 +11,7 @@ import type { ContextMenuEvent } from '../widgets/ShortcutGridContent'
 import { appLocalArea, appSessionArea } from '../platform/appStorage'
 import { hasWebRedirect, pendingWebIntent } from '../platform/webFlow'
 import type { SiteId } from '../core/gesture/types'
-import { gestureStore, loadEngine } from '../widgets/gesture/store'
+import { loadEngine } from '../widgets/gesture/store'
 import type { GroupDialogState } from '../widgets/GroupDialog'
 import type { MenuActions, MenuState, MenuTarget } from './menus'
 import { Banners, PreviewBanner, SafeModeBanner } from '../features/banners/Banners'
@@ -349,7 +349,7 @@ export default function App() {
     setEditing(null)
   }
 
-  const menuActions: MenuActions = {
+  const menuActions: Omit<MenuActions, 'selection'> = {
     groups: profile?.bookmarks.groups ?? [],
     language: s.language,
     shortcutName: item => { const live = s.shortcuts.find(candidate => candidate.id === item.id) ?? item; return live.builtinName === 'sample-website' ? t('builtin.sampleWebsite') : live.name },
@@ -359,7 +359,6 @@ export default function App() {
     addGroup: () => setGroupDialog({ kind: 'name', value: '' }),
     editWebsite: setEditing,
     placeWebsite,
-    selection: gestureStore.getState().edit.selection,
     toggleSelect: shortcut => { void loadEngine().then(engine => engine.dispatch({ type: 'toggleSelect', item: shortcut.id as SiteId }), () => {}) },
     removeWebsites,
     renameGroup: group => setGroupDialog({ kind: 'name', id: group.id, value: group.builtinName === 'quick-links' ? t('builtin.quickLinks') : group.name }),

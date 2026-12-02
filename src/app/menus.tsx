@@ -2,6 +2,7 @@ import type { Shortcut } from '../core/model'
 import type { ProfileV2 } from '../core/schema/profile'
 import type { Language, Translate } from '../i18n'
 import { ContextMenu, type ContextMenuItem } from '../ui/ContextMenu'
+import { useGesture } from '../widgets/gesture/store'
 import { reorderGroup, sortItemsByName } from '../widgets/groupOrder'
 import '../i18n/lazy'
 
@@ -75,6 +76,7 @@ export function menuItems(state: MenuState, actions: MenuActions, t: Translate):
   ]
 }
 
-export function AppMenu({ state, actions, t, onClose }: { state: MenuState; actions: MenuActions; t: Translate; onClose: () => void }) {
-  return <ContextMenu x={state.x} y={state.y} items={menuItems(state, actions, t)} onClose={onClose} returnFocus={state.focusTarget} />
+export function AppMenu({ state, actions, t, onClose }: { state: MenuState; actions: Omit<MenuActions, 'selection'>; t: Translate; onClose: () => void }) {
+  const selection = useGesture(current => current.edit.selection)
+  return <ContextMenu x={state.x} y={state.y} items={menuItems(state, { ...actions, selection }, t)} onClose={onClose} returnFocus={state.focusTarget} />
 }

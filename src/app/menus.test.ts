@@ -1,7 +1,11 @@
-import { describe, expect, it, vi } from 'vitest'
+import { createElement } from 'react'
+import { act, cleanup, render, screen } from '@testing-library/react'
+import { afterEach, describe, expect, it, vi } from 'vitest'
+import type { SiteId } from '../core/gesture/types'
 import type { Shortcut } from '../core/model'
 import { translate } from '../i18n'
-import { menuItems, type MenuActions, type MenuState } from './menus'
+import { gestureStore } from '../widgets/gesture/store'
+import { AppMenu, menuItems, type MenuActions, type MenuState } from './menus'
 
 const t = (key: Parameters<typeof translate>[1], params?: Parameters<typeof translate>[2]) => translate('en', key, params)
 const site = (id: string, name = id): Shortcut => ({ id, name, url: `https://example.com/${id}`, color: '#000000', icon: '' })
@@ -97,5 +101,28 @@ describe('menuItems', () => {
     const { at } = setup()
     expect(summary(at({ target: 'clock' }))).toEqual(['Time and date settings'])
     expect(summary(at({ target: 'search' }))).toEqual(['Search settings'])
+  })
+})
+
+describe('AppMenu', () => {
+  afterEach(() => {
+    cleanup()
+    act(() => gestureStore.setState({ edit: { gesture: { phase: 'idle' }, selection: new Set() } }))
+  })
+
+  it('subscribes to gesture selection reactively while open', () => {
+    const { actions } = setup()
+    render(createElement(AppMenu, {
+      state: { x: 0, y: 0, target: 'shortcut', shortcut: site('one') },
+      actions,
+      t,
+      onClose: vi.fn(),
+    }))
+    expect(screen.getByRole('menuitem', { name: 'Select' })).toBeTruthy()
+    expect(screen.getByRole('menuitem', { name: 'Move to…' })).toBeTruthy()
+    act(() => gestureStore.setState({ edit: { gesture: { phase: 'idle' }, selection: new Set(['one', 'z'] as SiteId[]) } }))
+    expect(screen.getByRole('menuitem', { name: 'Deselect' })).toBeTruthy()
+    expect(screen.getByRole('menuitem', { name: 'Move 2 websites to…' })).toBeTruthy()
+    expect(screen.getByRole('menuitem', { name: 'Remove 2 websites' })).toBeTruthy()
   })
 })
