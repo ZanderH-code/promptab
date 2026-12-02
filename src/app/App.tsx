@@ -11,7 +11,7 @@ import type { ContextMenuEvent } from '../widgets/ShortcutGridContent'
 import { appLocalArea, appSessionArea } from '../platform/appStorage'
 import { hasWebRedirect, pendingWebIntent } from '../platform/webFlow'
 import type { SiteId } from '../core/gesture/types'
-import { loadEngine } from '../widgets/gesture/store'
+import { gestureStore, loadEngine } from '../widgets/gesture/store'
 import type { GroupDialogState } from '../widgets/GroupDialog'
 import type { MenuActions, MenuState, MenuTarget } from './menus'
 import { Banners, PreviewBanner, SafeModeBanner } from '../features/banners/Banners'
@@ -328,10 +328,8 @@ export default function App() {
 
   const newShortcut = (color: string): Shortcut => ({ id: crypto.randomUUID(), name: '', url: 'https://', color, icon: '' })
 
-  const removeShortcut = (shortcut: Shortcut) => {
-    // No browser confirm box: the change is saved with an Undo button, like every other delete.
-    patch({ shortcuts: s.shortcuts.filter(item => item.id !== shortcut.id) })
-  }
+  /** One save, so one undo step. No browser confirm box: the change is saved with an Undo button, like every other delete. */
+  const removeWebsites = (ids: string[]) => patch({ shortcuts: s.shortcuts.filter(item => !ids.includes(item.id)) })
 
   /** "Move to…": tap or arrow to where the website goes. Edit mode has no gesture grid, so it ends first. */
   const placeWebsite = (shortcut: Shortcut, near?: HTMLElement) => {
@@ -361,7 +359,9 @@ export default function App() {
     addGroup: () => setGroupDialog({ kind: 'name', value: '' }),
     editWebsite: setEditing,
     placeWebsite,
-    removeWebsite: removeShortcut,
+    selection: gestureStore.getState().edit.selection,
+    toggleSelect: shortcut => { void loadEngine().then(engine => engine.dispatch({ type: 'toggleSelect', item: shortcut.id as SiteId }), () => {}) },
+    removeWebsites,
     renameGroup: group => setGroupDialog({ kind: 'name', id: group.id, value: group.builtinName === 'quick-links' ? t('builtin.quickLinks') : group.name }),
     deleteGroup: group => setGroupDialog({ kind: 'delete', id: group.id }),
     openAll: openGroupLinks,
@@ -390,7 +390,7 @@ export default function App() {
     onGroups: update => run((st, id) => st.getState().updateProfile(id, p => ({ ...p, meta: { ...p.meta, updatedAt: new Date().toISOString() }, bookmarks: { ...p.bookmarks, groups: update(p.bookmarks.groups) } }), undefined, true)),
     onGroupContextMenu: (event, group, options) => openMenu(event, 'group', { group, folders: options?.folders }),
     onOpenAll: openGroupLinks,
-    onRemove: removeShortcut,
+    onRemove: shortcut => removeWebsites([shortcut.id]),
     onMove: shortcut => placeWebsite(shortcut),
     onAdd: groupId => { addGroupId.current = groupId; setEditing(newShortcut('#b0a092')) },
     onBookmarkContextMenu: (event, shortcut) => openMenu(event, 'shortcut', { shortcut }),

@@ -12,17 +12,30 @@ import { bindingOf, bindings, gestureStore, gridIds, LIVE_ID, openFolder, string
  * effects through the grid's callbacks, and draws the drag. Loaded on first contact with a grid.
  */
 
-/** The pressed tile's size and where in it the pointer grabbed: the floating copy keeps both. */
-const lift = { width: 0, height: 0, grab: { x: 0, y: 0 } }
+/** The pressed tile: which website, its size and where in it the pointer grabbed. The floating copy shows that website and keeps both. */
+const lift = { id: '', width: 0, height: 0, grab: { x: 0, y: 0 } }
 /** Where the floating copy was when a drag ended: the grid slides the dropped tile in from there. */
 const dropped: { id: string; rect: DOMRect | null } = { id: '', rect: null }
 const LIFT = 1.06
 const KEYS: Record<string, Key> = { ' ': 'Space', Enter: 'Enter', Tab: 'Tab', Escape: 'Escape', ArrowUp: 'ArrowUp', ArrowDown: 'ArrowDown', ArrowLeft: 'ArrowLeft', ArrowRight: 'ArrowRight' }
 const phase = () => gestureStore.getState().edit.gesture.phase
 
-function message(binding: GridBinding, announcement: Announcement, layout: Layout, gesture: Gesture): string {
+/** Selection and multi-website copy; it ships with the engine, which is loaded whenever anything is selected. */
+export const selectionStrings = {
+  en: {
+    selected: 'Selected', count: (count: number) => `${count} selected`, clear: 'Clear', cleared: 'Selection cleared.',
+    websites: (count: number) => `${count} websites`,
+  },
+  'zh-CN': {
+    selected: '已选择', count: (count: number) => `已选择 ${count} 个`, clear: '清除', cleared: '已清除选择。',
+    websites: (count: number) => `${count} 个网站`,
+  },
+}
+
+/** `carried` is how many websites the gesture moves: several are announced by count, not by the first one's name. */
+function message(binding: GridBinding, announcement: Announcement, layout: Layout, gesture: Gesture, carried: number): string {
   const copy = strings[binding.language]
-  const name = (id: SiteId) => binding.shortcut(id)?.name ?? id
+  const name = (id: SiteId) => carried > 1 ? selectionStrings[binding.language].websites(carried) : binding.shortcut(id)?.name ?? id
   const over = (target: Target | undefined): string => {
     if (target?.kind === 'remove' || target?.kind === 'edit') return gesture.phase === 'dragging' ? copy[target.kind === 'remove' ? 'overRemove' : 'overEdit'](name(gesture.carry[0])) : ''
     if (target?.kind === 'into') return copy.overFolder(binding.groupName(target.group))
@@ -118,12 +131,52 @@ export function dispatch(event: GestureEvent, now = performance.now()) {
         break
       case 'announce': {
         const live = document.getElementById(LIVE_ID)
-        if (live && binding) live.textContent = message(binding, effect.message, before.layout, edit.gesture)
+        // A drop ends the gesture: what it carried is in the one before.
+        const carry = [edit.gesture, before.edit.gesture].find(gesture => 'carry' in gesture)
+        if (live && binding) live.textContent = message(binding, effect.message, before.layout, edit.gesture, carry && 'carry' in carry ? carry.carry.length : 1)
         break
       }
     }
   }
   gestureStore.setState(patch)
+  if (edit.selection !== before.edit.selection) selectionChanged(edit.selection, event.type !== 'sync' && before.edit.gesture.phase === 'idle')
+}
+
+let unwatch: (() => void) | undefined
+/**
+ * While websites are selected, Escape or a click on the bare page clears them. A click that closes a
+ * menu or a dialog only closes it. `announce` says the new count, for a change the person made.
+ */
+function selectionChanged(selection: ReadonlySet<SiteId>, announce: boolean) {
+  const live = document.getElementById(LIVE_ID), language = bindings()[0]?.language ?? 'en'
+  if (announce && live) live.textContent = selection.size ? selectionStrings[language].count(selection.size) : selectionStrings[language].cleared
+  if (!selection.size) { unwatch?.(); unwatch = undefined; return }
+  if (unwatch) return
+  const layered = () => !!document.querySelector('.context-menu, .modal-backdrop, [role="dialog"]')
+  let closing = false
+  const onKey = (event: KeyboardEvent) => {
+    const typing = event.target instanceof Element && event.target.closest('input, textarea, select, [contenteditable]:not([contenteditable="false"])')
+    if (event.key === 'Escape' && !event.defaultPrevented && !typing && phase() === 'idle' && !layered()) dispatch({ type: 'clearSelection' })
+  }
+  const onDown = () => { closing = layered() }
+  const onClick = (event: MouseEvent) => {
+    const bare = event.target instanceof Element && !event.target.closest('a, button, input, select, textarea, label, [role="menu"], [role="dialog"], [data-sortable-id], .mnt-selection')
+    if (bare && !closing && phase() === 'idle') dispatch({ type: 'clearSelection' })
+  }
+  window.addEventListener('keydown', onKey)
+  document.addEventListener('pointerdown', onDown, true)
+  document.addEventListener('click', onClick)
+  unwatch = () => {
+    window.removeEventListener('keydown', onKey)
+    document.removeEventListener('pointerdown', onDown, true)
+    document.removeEventListener('click', onClick)
+  }
+}
+
+/** "3 selected" and Clear, at the top of the grid that holds the selection, in the flow so it covers nothing. */
+export function SelectionBar({ language, count }: { language: GridBinding['language']; count: number }) {
+  const copy = selectionStrings[language]
+  return <div className="mnt-selection"><span>{copy.count(count)}</span><button type="button" onClick={() => dispatch({ type: 'clearSelection' })}>{copy.clear}</button></div>
 }
 
 /** A grid that unmounts or stops taking gestures: end the gesture it owns and close its folder. */
@@ -224,7 +277,7 @@ function scrollerOf(node: HTMLElement | null | undefined): HTMLElement {
   return document.scrollingElement as HTMLElement
 }
 
-const setLift = (rect: DOMRect, grab: Point) => Object.assign(lift, { width: rect.width, height: rect.height, grab })
+const setLift = (id: SiteId, rect: DOMRect, grab: Point) => Object.assign(lift, { id, width: rect.width, height: rect.height, grab })
 
 /**
  * Follows one pointer from press to release. Touch is read from touch events, which stay bound to the
@@ -233,7 +286,7 @@ const setLift = (rect: DOMRect, grab: Point) => Object.assign(lift, { width: rec
  */
 export function press(grid: GridId, item: SiteId, input: PointerInput, pointerId: number, start: Point, rect: DOMRect, at: number, touched: EventTarget = window) {
   if (phase() !== 'idle') return
-  setLift(rect, { x: start.x - rect.left, y: start.y - rect.top })
+  setLift(item, rect, { x: start.x - rect.left, y: start.y - rect.top })
   measure(grid)
   dispatch({ type: 'press', grid, item, input, point: start }, at)
   let point = start, longTimer = 0, dwellTimer = 0, frame = 0, scrolledAt = 0
@@ -328,7 +381,7 @@ export function press(grid: GridId, item: SiteId, input: PointerInput, pointerId
 /** Space on a focused tile: arrows move the insertion point, Space, Enter or Tab drop, Escape or a click cancels. */
 export function pickUp(grid: GridId, item: SiteId, rect: DOMRect) {
   if (phase() !== 'idle') return
-  setLift(rect, { x: rect.width / 2, y: rect.height / 2 })
+  setLift(item, rect, { x: rect.width / 2, y: rect.height / 2 })
   measure(grid)
   dispatch({ type: 'key', key: 'Space', focus: { grid, item } })
   if (phase() !== 'placing') return
@@ -562,9 +615,12 @@ export function DragLayer({ grid, reducedMotion, render }: { grid: GridId; reduc
   if (menu) return createPortal(<PlacingLayer grid={grid} />, document.querySelector('.mnt-root') ?? document.body)
   return createPortal(<>
     {view.mode === 'drag' && <DropTargets grid={grid} canEdit={view.carry.length === 1} />}
-    <div ref={float} className="mnt-drag-float" inert style={{ width: lift.width, height: lift.height }}>
+    <div ref={float} className="mnt-drag-float" inert style={{ width: lift.width, height: lift.height }} data-stack={view.carry.length > 1 || undefined}>
       <div className="shortcut-wrap mnt-drag-overlay" aria-hidden="true" data-lifted={reducedMotion ? undefined : 'true'}
-        style={reducedMotion ? undefined : { transform: `scale(${LIFT})`, transformOrigin: `${lift.grab.x}px ${lift.grab.y}px` }}>{render(view.carry[0])}</div>
+        style={reducedMotion ? undefined : { transform: `scale(${LIFT})`, transformOrigin: `${lift.grab.x}px ${lift.grab.y}px` }}>
+        {render(view.carry.find(id => id === lift.id) ?? view.carry[0])}
+        {view.carry.length > 1 && <span className="mnt-carry-count">{view.carry.length}</span>}
+      </div>
     </div>
     {view.mode === 'placing' && !view.into && <div ref={marker} className="mnt-drop-marker" aria-hidden="true" style={{ height: lift.height }} />}
   </>, document.body)

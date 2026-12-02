@@ -11,11 +11,12 @@ const groups = [
   { id: 'c', name: 'Empty', collapsed: true, items: [] },
 ]
 
-function setup() {
+function setup(selection: string[] = []) {
   const onGroups = vi.fn()
   const actions: MenuActions = {
     groups, language: 'en', shortcutName: item => item.name, onGroups,
-    openSettings: vi.fn(), addWebsite: vi.fn(), addGroup: vi.fn(), editWebsite: vi.fn(), placeWebsite: vi.fn(), removeWebsite: vi.fn(),
+    openSettings: vi.fn(), addWebsite: vi.fn(), addGroup: vi.fn(), editWebsite: vi.fn(), placeWebsite: vi.fn(),
+    selection: new Set(selection), toggleSelect: vi.fn(), removeWebsites: vi.fn(),
     renameGroup: vi.fn(), deleteGroup: vi.fn(), openAll: vi.fn(),
   }
   const at = (state: Omit<MenuState, 'x' | 'y'>) => menuItems({ x: 0, y: 0, ...state }, actions, t)
@@ -26,16 +27,35 @@ function setup() {
 const summary = (items: ReturnType<typeof menuItems>) => items.map(item => [item.label, item.disabled ? 'disabled' : item.danger ? 'danger' : ''].filter(Boolean).join(' '))
 
 describe('menuItems', () => {
-  it('offers a website open, edit, move and remove, and nothing that enters edit mode', () => {
+  it('offers a website open, edit, move, select and remove, and nothing that enters edit mode', () => {
     const { actions, at } = setup()
     const anchor = document.createElement('a')
     const items = at({ target: 'shortcut', shortcut: site('one'), focusTarget: anchor })
-    expect(summary(items)).toEqual(['Open in new tab', 'Edit website', 'Move to…', 'Remove danger'])
-    expect(items[3].separator).toBe(true)
+    expect(summary(items)).toEqual(['Open in new tab', 'Edit website', 'Move to…', 'Select', 'Remove danger'])
+    expect(items[4].separator).toBe(true)
     items[2].onSelect()
     expect(actions.placeWebsite).toHaveBeenCalledWith(site('one'), anchor)
     items[3].onSelect()
-    expect(actions.removeWebsite).toHaveBeenCalledWith(site('one'))
+    expect(actions.toggleSelect).toHaveBeenCalledWith(site('one'))
+    items[4].onSelect()
+    expect(actions.removeWebsites).toHaveBeenCalledWith(['one'])
+  })
+
+  it('on a selected website, deselects, and moves or removes the whole selection', () => {
+    const { actions, at } = setup(['z', 'one', 'p'])
+    const items = at({ target: 'shortcut', shortcut: site('one') })
+    expect(summary(items)).toEqual(['Open in new tab', 'Edit website', 'Move 3 websites to…', 'Deselect', 'Remove 3 websites danger'])
+    items[4].onSelect()
+    expect(actions.removeWebsites).toHaveBeenCalledWith(['z', 'one', 'p'])
+    expect(summary(setup(['one']).at({ target: 'shortcut', shortcut: site('one') }))).toEqual(['Open in new tab', 'Edit website', 'Move to…', 'Deselect', 'Remove danger'])
+  })
+
+  it('on a website outside the selection, acts on that website alone', () => {
+    const { actions, at } = setup(['z', 'p'])
+    const items = at({ target: 'shortcut', shortcut: site('one') })
+    expect(summary(items)).toEqual(['Open in new tab', 'Edit website', 'Move to…', 'Select', 'Remove danger'])
+    items[4].onSelect()
+    expect(actions.removeWebsites).toHaveBeenCalledWith(['one'])
   })
 
   it('offers a group every header action, disabling the ones that would do nothing', () => {

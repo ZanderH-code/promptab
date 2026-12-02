@@ -1,6 +1,6 @@
-import { useEffect, useId, type KeyboardEvent as ReactKeyboardEvent, type PointerEvent as ReactPointerEvent } from 'react'
+import { useEffect, useId, type KeyboardEvent as ReactKeyboardEvent, type MouseEvent as ReactMouseEvent, type PointerEvent as ReactPointerEvent } from 'react'
 import type { GridId, PointerInput, SiteId } from '../../core/gesture/types'
-import { ensureAnnouncer, loadEngine, registerGrid, type GridBinding } from './store'
+import { ensureAnnouncer, gestureStore, loadEngine, registerGrid, type GridBinding } from './store'
 
 /** A pointer that lifts before the engine has loaded was a tap: the press is dropped, not started late. */
 function untilReleased() {
@@ -37,6 +37,12 @@ export function useTileGesture(binding: { current: GridBinding }, enabled: boole
       const link = event.target, rect = event.currentTarget.getBoundingClientRect()
       // Focus that moved on while the engine loaded took the keyboard with it.
       void loadEngine().then(engine => { if (document.activeElement === link) engine.pickUp(grid, item as SiteId, rect) }, () => {})
+    },
+    // Shift, Ctrl or ⌘ selects or deselects instead of opening; while any website is selected, so does a plain click or tap.
+    onClick: (event: ReactMouseEvent<HTMLElement>) => {
+      if (event.defaultPrevented || (!event.shiftKey && !event.ctrlKey && !event.metaKey && !gestureStore.getState().edit.selection.size)) return
+      event.preventDefault()
+      void loadEngine().then(engine => engine.dispatch({ type: 'toggleSelect', item: item as SiteId }), () => {})
     },
   } : {}
   const warm = enabled ? () => { void loadEngine() } : undefined

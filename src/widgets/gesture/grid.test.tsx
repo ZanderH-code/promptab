@@ -144,3 +144,62 @@ describe('two website grids on one page', () => {
     expect(vi.mocked(second.onContextMenu).mock.calls[0][0].focusTarget).toBe(link)
   })
 })
+
+describe('selecting websites', () => {
+  const selected = () => [...gestureStore.getState().edit.selection]
+  const link = (scope: HTMLElement, name: RegExp) => within(scope).getByRole('link', { name })
+
+  it('Shift-, Ctrl- or ⌘-click selects without opening; a selected website says so and the grid counts it', async () => {
+    const view = render(<ShortcutGrid {...props(desk('A', 'B', 'C'))} />)
+    expect(fireEvent.click(link(view.container, /^A$/), { shiftKey: true })).toBe(false)
+    await waitFor(() => expect(selected()).toEqual(['A']))
+    expect(fireEvent.click(link(view.container, /^C$/), { ctrlKey: true })).toBe(false)
+    expect(fireEvent.click(link(view.container, /^B$/), { metaKey: true })).toBe(false)
+    await waitFor(() => expect(selected()).toEqual(['A', 'C', 'B']))
+    expect(link(view.container, /^Selected A$/).closest('[data-sortable-id]')).toHaveAttribute('data-selected')
+    expect(view.container.querySelector('.mnt-selection')).toHaveTextContent('3 selected')
+    expect(document.getElementById('mnt-gesture-live')).toHaveTextContent('3 selected')
+  })
+
+  it('while anything is selected a plain click toggles instead of opening, and with nothing selected it opens', async () => {
+    const view = render(<ShortcutGrid {...props(desk('A', 'B', 'C'))} />)
+    expect(fireEvent.click(link(view.container, /^A$/))).toBe(true)
+    fireEvent.click(link(view.container, /^A$/), { shiftKey: true })
+    await waitFor(() => expect(selected()).toEqual(['A']))
+    expect(fireEvent.click(link(view.container, /^B$/))).toBe(false)
+    await waitFor(() => expect(selected()).toEqual(['A', 'B']))
+    expect(fireEvent.click(link(view.container, /A$/))).toBe(false)
+    await waitFor(() => expect(selected()).toEqual(['B']))
+  })
+
+  it('Escape, Clear or a click on the bare page clears the selection', async () => {
+    const view = render(<ShortcutGrid {...props(desk('A', 'B', 'C'))} />)
+    const select = async (name: RegExp) => { fireEvent.click(link(view.container, name), { shiftKey: true }); await waitFor(() => expect(selected()).not.toEqual([])) }
+    await select(/^A$/)
+    fireEvent.keyDown(document.body, { key: 'Escape' })
+    expect(selected()).toEqual([])
+    expect(view.container.querySelector('[data-selected], .mnt-selection')).toBeNull()
+    await select(/^B$/)
+    fireEvent.click(within(view.container).getByRole('button', { name: 'Clear' }))
+    expect(selected()).toEqual([])
+    await select(/^C$/)
+    fireEvent.click(document.body)
+    expect(selected()).toEqual([])
+  })
+
+  it('picking up a selected website carries the selection in visual order, as one edit that clears it', async () => {
+    const onGroups = vi.fn()
+    const view = render(<ShortcutGrid {...props(desk('A', 'B', 'C', 'D'), { onGroups })} />)
+    fireEvent.click(link(view.container, /^D$/), { shiftKey: true })
+    await waitFor(() => expect(selected()).toEqual(['D']))
+    fireEvent.click(link(view.container, /^A$/), { shiftKey: true })
+    await waitFor(() => expect(selected()).toEqual(['D', 'A']))
+    await pickUp(view.container, 'Selected A')
+    const gesture = gestureStore.getState().edit.gesture
+    expect(gesture.phase === 'placing' && gesture.carry).toEqual(['A', 'D'])
+    key('ArrowRight'); key(' ')
+    expect(onGroups).toHaveBeenCalledTimes(1)
+    expect(order(view.container)).toEqual(['B', 'A', 'D', 'C'])
+    expect(selected()).toEqual([])
+  })
+})
