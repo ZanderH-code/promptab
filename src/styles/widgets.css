@@ -784,8 +784,8 @@
     background: var(--mnt-border);
   }
   .context-menu button:disabled { color: var(--mnt-text-muted); background: none; }
-  .context-menu button[data-danger] { color: var(--mnt-danger); }
-  /* On the hover background the plain danger colour falls under 4.5:1; leaning towards the text colour keeps it readable in both themes. */
+  /* The plain danger colour falls just under 4.5:1 on dark menus (more so on the hover background); leaning towards the text colour keeps it readable in both themes. */
+  .context-menu button[data-danger] { color: color-mix(in srgb, var(--mnt-danger) 80%, var(--mnt-text)); }
   .context-menu button[data-danger]:is(:hover, :focus) { color: color-mix(in srgb, var(--mnt-danger) 65%, var(--mnt-text)); }
   .context-menu [role="separator"] { height: 1px; margin: 4px 6px; background: var(--mnt-border); }
 
