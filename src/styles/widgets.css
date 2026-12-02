@@ -786,7 +786,7 @@
   .context-menu button:disabled { color: var(--mnt-text-muted); background: none; }
   .context-menu button[data-danger] { color: var(--mnt-danger); }
   /* On dark menus the danger colour sits just under 4.5:1, and the text colour of some presets is too dim to lift it; white is not. */
-  [data-theme-mode="dark"] .context-menu button[data-danger] { color: color-mix(in srgb, var(--mnt-danger) 70%, #fff); }
+  [data-theme-mode="dark"] .context-menu button[data-danger] { color: color-mix(in srgb, var(--mnt-danger) 70%, var(--mnt-white)); }
   .context-menu [role="separator"] { height: 1px; margin: 4px 6px; background: var(--mnt-border); }
 
   /* Website editor */
