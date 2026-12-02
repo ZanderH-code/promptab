@@ -12,6 +12,7 @@ import { Search } from './Search'
 import type { OnboardingAction } from './OnboardingCard'
 import { ShortcutGrid } from './ShortcutGrid'
 import type { ContextMenuEvent } from './ShortcutGridContent'
+import { loadedEngine } from './gesture/store'
 import type { WidgetUpdate } from './ProductivityWidgets'
 const WeatherWidget = lazy(() => import('./WeatherWidget').then(module => ({ default: module.WeatherWidget })))
 const ProductivityWidgetView = lazy(() => import('./ProductivityWidgets').then(module => ({ default: module.ProductivityWidgetView })))
@@ -134,6 +135,13 @@ export function ProfileWidgets(props: Props) {
   const [find, setFind] = useState('')
   // Edit mode hides the filter; clear the text too so the box and the grid agree again after editing.
   useEffect(() => { if (editing) setFind('') }, [editing])
+  // Profiles created by cloning share website ids; switching profiles clears any active selection.
+  const lastProfile = useRef(profile.meta.id)
+  useEffect(() => {
+    if (lastProfile.current === profile.meta.id) return
+    lastProfile.current = profile.meta.id
+    loadedEngine()?.dispatch({ type: 'clearSelection' })
+  }, [profile.meta.id])
   const clearFind = () => { setFind(''); document.querySelector<HTMLInputElement>('.mnt-search-input')?.focus() }
   const findText = editing ? '' : find
   const query = findText.trim().toLowerCase()

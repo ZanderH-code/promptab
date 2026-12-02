@@ -3,8 +3,12 @@ import '@testing-library/jest-dom/vitest'
 import { act, cleanup, fireEvent, render, waitFor, within } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { translate } from '../../i18n'
-import type { Shortcut } from '../../core/model'
+import { defaults, type Shortcut } from '../../core/model'
+import { migrateV1 } from '../../core/migrate/v1'
+import type { ProfileV2 } from '../../core/schema/profile'
 import type { GridId, SiteId } from '../../core/gesture/types'
+import { ProfileWidgets } from '../ProfileWidgets'
+import type { WidgetUpdate } from '../ProductivityWidgets'
 import { ShortcutGrid, type Group, type ShortcutGridProps } from '../ShortcutGrid'
 import { gestureStore, loadEngine } from './store'
 
@@ -142,5 +146,209 @@ describe('two website grids on one page', () => {
     await waitFor(() => expect(second.onContextMenu).toHaveBeenCalled())
     expect(first.onContextMenu).not.toHaveBeenCalled()
     expect(vi.mocked(second.onContextMenu).mock.calls[0][0].focusTarget).toBe(link)
+  })
+})
+
+describe('selecting websites', () => {
+  const selected = () => [...gestureStore.getState().edit.selection]
+  const link = (scope: HTMLElement, name: RegExp) => within(scope).getByRole('link', { name })
+
+  it('Shift-, Ctrl- or ⌘-click selects without opening; a selected website says so and the grid counts it', async () => {
+    const view = render(<ShortcutGrid {...props(desk('A', 'B', 'C'))} />)
+    expect(fireEvent.click(link(view.container, /^A$/), { shiftKey: true, detail: 1 })).toBe(false)
+    await waitFor(() => expect(selected()).toEqual(['A']))
+    expect(fireEvent.click(link(view.container, /^C$/), { ctrlKey: true, detail: 1 })).toBe(false)
+    expect(fireEvent.click(link(view.container, /^B$/), { metaKey: true, detail: 1 })).toBe(false)
+    await waitFor(() => expect(selected()).toEqual(['A', 'C', 'B']))
+    expect(link(view.container, /^Selected A$/).closest('[data-sortable-id]')).toHaveAttribute('data-selected')
+    expect(view.container.querySelector('.mnt-selection')).toHaveTextContent('3 selected')
+    expect(document.getElementById('mnt-gesture-live')).toHaveTextContent('3 selected')
+  })
+
+  it('while anything is selected a plain pointer click toggles instead of opening, and with nothing selected it opens', async () => {
+    const view = render(<ShortcutGrid {...props(desk('A', 'B', 'C'))} />)
+    expect(fireEvent.click(link(view.container, /^A$/), { detail: 1 })).toBe(true)
+    fireEvent.click(link(view.container, /^A$/), { shiftKey: true, detail: 1 })
+    await waitFor(() => expect(selected()).toEqual(['A']))
+    expect(fireEvent.click(link(view.container, /^B$/), { detail: 1 })).toBe(false)
+    await waitFor(() => expect(selected()).toEqual(['A', 'B']))
+    expect(fireEvent.click(link(view.container, /A$/), { detail: 1 })).toBe(false)
+    await waitFor(() => expect(selected()).toEqual(['B']))
+  })
+
+  it('keyboard Enter (detail === 0) on a focused link still opens it while websites are selected', async () => {
+    const view = render(<ShortcutGrid {...props(desk('A', 'B', 'C'))} />)
+    fireEvent.click(link(view.container, /^A$/), { shiftKey: true, detail: 1 })
+    await waitFor(() => expect(selected()).toEqual(['A']))
+    const linkB = link(view.container, /^B$/)
+    linkB.focus()
+    expect(fireEvent.click(linkB, { detail: 0 })).toBe(true)
+    expect(selected()).toEqual(['A'])
+  })
+
+  it('Escape, Clear or a click on the bare page clears the selection', async () => {
+    const view = render(<ShortcutGrid {...props(desk('A', 'B', 'C'))} />)
+    const select = async (name: RegExp) => { fireEvent.click(link(view.container, name), { shiftKey: true, detail: 1 }); await waitFor(() => expect(selected()).not.toEqual([])) }
+    await select(/^A$/)
+    fireEvent.keyDown(document.body, { key: 'Escape' })
+    expect(selected()).toEqual([])
+    expect(view.container.querySelector('[data-selected], .mnt-selection')).toBeNull()
+    await select(/^B$/)
+    fireEvent.click(within(view.container).getByRole('button', { name: 'Clear' }))
+    expect(selected()).toEqual([])
+    await select(/^C$/)
+    fireEvent.click(document.body)
+    expect(selected()).toEqual([])
+  })
+
+  it('picking up a selected website carries the selection in visual order, as one edit that clears it', async () => {
+    const onGroups = vi.fn()
+    const view = render(<ShortcutGrid {...props(desk('A', 'B', 'C', 'D'), { onGroups })} />)
+    fireEvent.click(link(view.container, /^D$/), { shiftKey: true, detail: 1 })
+    await waitFor(() => expect(selected()).toEqual(['D']))
+    fireEvent.click(link(view.container, /^A$/), { shiftKey: true, detail: 1 })
+    await waitFor(() => expect(selected()).toEqual(['D', 'A']))
+    await pickUp(view.container, 'Selected A')
+    const gesture = gestureStore.getState().edit.gesture
+    expect(gesture.phase === 'placing' && gesture.carry).toEqual(['A', 'D'])
+    key('ArrowRight'); key(' ')
+    expect(onGroups).toHaveBeenCalledTimes(1)
+    expect(order(view.container)).toEqual(['B', 'A', 'D', 'C'])
+    expect(selected()).toEqual([])
+  })
+
+  it('switching profiles clears selection even when both profiles share website ids', async () => {
+    vi.stubGlobal('matchMedia', vi.fn(() => ({ matches: false, media: '', addEventListener: vi.fn(), removeEventListener: vi.fn() })))
+    const first = await migrateV1({ ...defaults, language: 'en' }, { id: () => 'profile-a', now: () => '2026-01-01T00:00:00.000Z', add: vi.fn() })
+    first.widgets = first.widgets.filter(widget => widget.type === 'bookmarks')
+    first.bookmarks.groups[0]!.items = [shortcut('shared-1'), shortcut('shared-2')]
+    const second: ProfileV2 = structuredClone(first)
+    second.meta.id = 'profile-b'
+    const widgetProps = (profile: ProfileV2) => ({
+      profile, language: 'en' as const, shortcuts: profile.bookmarks.groups.flatMap(g => g.items), editing: false, onboarding: false,
+      onOnboardingAction: vi.fn(), t: (key: Parameters<typeof translate>[1], params?: Parameters<typeof translate>[2]) => translate('en', key, params),
+      onError: vi.fn(), onContextMenu: vi.fn(), onGroups: vi.fn(), onGroupContextMenu: vi.fn(), onEdit: vi.fn(), onRemove: vi.fn(), onMove: vi.fn(),
+      onAdd: vi.fn(), onBookmarkContextMenu: vi.fn(), onCloseMenu: vi.fn(), onOpenSettings: vi.fn(), onEnterEditMode: vi.fn(), onWidgetChange: vi.fn() as WidgetUpdate,
+    })
+    const view = render(<ProfileWidgets {...widgetProps(first)} />)
+    fireEvent.click(link(view.container, /^shared-1$/), { shiftKey: true, detail: 1 })
+    await waitFor(() => expect(selected()).toEqual(['shared-1']))
+    view.rerender(<ProfileWidgets {...widgetProps(second)} />)
+    await waitFor(() => expect(selected()).toEqual([]))
+  })
+
+  it('unmounting or disabling the last grid holding a selection clears selection and removes listeners', async () => {
+    const removeWindow = vi.spyOn(window, 'removeEventListener')
+    const removeDoc = vi.spyOn(document, 'removeEventListener')
+    const view = render(<ShortcutGrid {...props(desk('A', 'B'))} />)
+    fireEvent.click(link(view.container, /^A$/), { shiftKey: true, detail: 1 })
+    await waitFor(() => expect(selected()).toEqual(['A']))
+    view.unmount()
+    expect(selected()).toEqual([])
+    expect(removeWindow).toHaveBeenCalledWith('keydown', expect.any(Function))
+    expect(removeDoc).toHaveBeenCalledWith('click', expect.any(Function))
+
+    // Also when gestures are disabled by entering edit mode.
+    const view2 = render(<ShortcutGrid {...props(desk('A', 'B'))} />)
+    fireEvent.click(link(view2.container, /^A$/), { shiftKey: true, detail: 1 })
+    await waitFor(() => expect(selected()).toEqual(['A']))
+    view2.rerender(<ShortcutGrid {...props(desk('A', 'B'), { editing: true })} />)
+    expect(selected()).toEqual([])
+  })
+
+  it('open wide Settings drawer is layered: Escape and clicks inside it leave selection alone; Escape with no layer consumes the key', async () => {
+    const view = render(<>
+      <ShortcutGrid {...props(desk('A', 'B'))} />
+      <aside className="drawer sd" role="complementary"><div data-testid="drawer-empty" /></aside>
+    </>)
+    fireEvent.click(link(view.container, /^A$/), { shiftKey: true, detail: 1 })
+    await waitFor(() => expect(selected()).toEqual(['A']))
+    const escWithDrawer = new KeyboardEvent('keydown', { key: 'Escape', cancelable: true })
+    window.dispatchEvent(escWithDrawer)
+    expect(selected()).toEqual(['A'])
+    expect(escWithDrawer.defaultPrevented).toBe(false)
+    fireEvent.pointerDown(view.getByTestId('drawer-empty'))
+    fireEvent.click(view.getByTestId('drawer-empty'))
+    expect(selected()).toEqual(['A'])
+
+    // Once the drawer is collapsed, Escape clears selection and prevents other handlers from acting.
+    view.container.querySelector('.drawer.sd')!.classList.add('is-collapsed')
+    const escNoLayer = new KeyboardEvent('keydown', { key: 'Escape', cancelable: true })
+    window.dispatchEvent(escNoLayer)
+    expect(selected()).toEqual([])
+    expect(escNoLayer.defaultPrevented).toBe(true)
+  })
+
+  it('Clear moves focus to the first previously-selected tile link, or to the grid when none is visible', async () => {
+    const view = render(<ShortcutGrid {...props(desk('A', 'B', 'C'))} />)
+    fireEvent.click(link(view.container, /^C$/), { shiftKey: true, detail: 1 })
+    await waitFor(() => expect(selected()).toEqual(['C']))
+    fireEvent.click(link(view.container, /^B$/), { shiftKey: true, detail: 1 })
+    await waitFor(() => expect(selected()).toEqual(['C', 'B']))
+    const clear = within(view.container).getByRole('button', { name: 'Clear' })
+    clear.focus()
+    fireEvent.click(clear)
+    expect(selected()).toEqual([])
+    expect(document.activeElement).toBe(link(view.container, /^B$/))
+
+    // Fallback: when the selected item is inside a collapsed group (no tile link mounted), focus moves to the grid.
+    const collapsedGroups: Group[] = [{ id: 'desk', name: 'Desk', collapsed: true, items: [shortcut('A')] }]
+    view.rerender(<ShortcutGrid {...props(collapsedGroups)} />)
+    const { dispatch } = await loadEngine()
+    act(() => dispatch({ type: 'toggleSelect', item: 'A' as SiteId }))
+    const clearFallback = within(view.container).getByRole('button', { name: 'Clear' })
+    clearFallback.focus()
+    fireEvent.click(clearFallback)
+    expect(selected()).toEqual([])
+    expect(document.activeElement).toBe(view.container.querySelector('.bookmarks'))
+  })
+
+  it('cancelling a keyboard pick-up with pointerdown suppresses the following click', async () => {
+    const view = render(<ShortcutGrid {...props(desk('A', 'B', 'C'))} />)
+    await pickUp(view.container, 'A')
+    const linkB = link(view.container, /^B$/)
+    fireEvent.pointerDown(linkB)
+    expect(phase()).toBe('idle')
+    // Without suppressClick, a plain click on an unselected link would not be defaultPrevented.
+    expect(fireEvent.click(linkB, { detail: 1 })).toBe(false)
+
+    // With a selection active, cancelling via pointerdown must not toggle the clicked tile.
+    fireEvent.click(link(view.container, /^A$/), { shiftKey: true, detail: 1 })
+    await waitFor(() => expect(selected()).toEqual(['A']))
+    await pickUp(view.container, 'Selected A')
+    fireEvent.pointerDown(linkB)
+    expect(phase()).toBe('idle')
+    expect(fireEvent.click(linkB, { detail: 1 })).toBe(false)
+    await act(() => new Promise(resolve => setTimeout(resolve, 0)))
+    expect(selected()).toEqual(['A'])
+  })
+
+  it('only the widget whose visible groups hold a selected website shows the SelectionBar', async () => {
+    const groups: Group[] = [
+      { id: 'desk', name: 'Desk', collapsed: false, items: [shortcut('A')] },
+      { id: 'work', name: 'Work', collapsed: false, items: [shortcut('W1')] },
+    ]
+    const view = render(<>
+      <section data-testid="desk-grid"><ShortcutGrid {...props(groups, { source: 'desk' })} /></section>
+      <section data-testid="work-grid"><ShortcutGrid {...props(groups, { source: 'work' })} /></section>
+    </>)
+    fireEvent.click(link(view.getByTestId('desk-grid'), /^A$/), { shiftKey: true, detail: 1 })
+    await waitFor(() => expect(selected()).toEqual(['A']))
+    expect(view.getByTestId('desk-grid').querySelector('.mnt-selection')).not.toBeNull()
+    expect(view.getByTestId('work-grid').querySelector('.mnt-selection')).toBeNull()
+  })
+
+  it('SelectionBar exposes role="group" with the count as aria-label in English and zh-CN', async () => {
+    const view = render(<ShortcutGrid {...props(desk('A', 'B'))} />)
+    fireEvent.click(link(view.container, /^A$/), { shiftKey: true, detail: 1 })
+    await waitFor(() => expect(selected()).toEqual(['A']))
+    fireEvent.click(link(view.container, /^B$/), { shiftKey: true, detail: 1 })
+    await waitFor(() => expect(selected()).toEqual(['A', 'B']))
+    const enGroup = within(view.container).getByRole('group', { name: '2 selected' })
+    expect(within(enGroup).getByRole('button', { name: 'Clear' })).toBeInTheDocument()
+
+    view.rerender(<ShortcutGrid {...props(desk('A', 'B'), { language: 'zh-CN', t: (k, p) => translate('zh-CN', k, p) })} />)
+    const zhGroup = within(view.container).getByRole('group', { name: '已选择 2 个' })
+    expect(within(zhGroup).getByRole('button', { name: '清除' })).toBeInTheDocument()
   })
 })

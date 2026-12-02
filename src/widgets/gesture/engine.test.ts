@@ -13,7 +13,7 @@ let binding: GridBinding, groups: Group[], clock = 0, unregister = () => {}
 beforeEach(() => {
   groups = desk('a', 'b', 'c', 'd', 'e')
   binding = {
-    root: { current: null }, groups, language: 'en', newFolder: 'New folder',
+    root: { current: null }, groups, source: 'all', language: 'en', newFolder: 'New folder',
     shortcut: id => groups.flatMap(group => group.items).find(entry => entry.id === id), groupName: id => id,
     onGroups: vi.fn(update => { groups = update(groups) }), onContextMenu: vi.fn(), onCloseMenu: vi.fn(), onEdit: vi.fn(),
   }

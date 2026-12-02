@@ -12,17 +12,30 @@ import { bindingOf, bindings, gestureStore, gridIds, LIVE_ID, openFolder, string
  * effects through the grid's callbacks, and draws the drag. Loaded on first contact with a grid.
  */
 
-/** The pressed tile's size and where in it the pointer grabbed: the floating copy keeps both. */
-const lift = { width: 0, height: 0, grab: { x: 0, y: 0 } }
+/** The pressed tile: which website, its size and where in it the pointer grabbed. The floating copy shows that website and keeps both. */
+const lift = { id: '', width: 0, height: 0, grab: { x: 0, y: 0 } }
 /** Where the floating copy was when a drag ended: the grid slides the dropped tile in from there. */
 const dropped: { id: string; rect: DOMRect | null } = { id: '', rect: null }
 const LIFT = 1.06
 const KEYS: Record<string, Key> = { ' ': 'Space', Enter: 'Enter', Tab: 'Tab', Escape: 'Escape', ArrowUp: 'ArrowUp', ArrowDown: 'ArrowDown', ArrowLeft: 'ArrowLeft', ArrowRight: 'ArrowRight' }
 const phase = () => gestureStore.getState().edit.gesture.phase
 
-function message(binding: GridBinding, announcement: Announcement, layout: Layout, gesture: Gesture): string {
+/** Selection and multi-website copy; it ships with the engine, which is loaded whenever anything is selected. */
+export const selectionStrings = {
+  en: {
+    selected: 'Selected', count: (count: number) => `${count} selected`, clear: 'Clear', cleared: 'Selection cleared.',
+    websites: (count: number) => `${count} websites`,
+  },
+  'zh-CN': {
+    selected: '已选择', count: (count: number) => `已选择 ${count} 个`, clear: '清除', cleared: '已清除选择。',
+    websites: (count: number) => `${count} 个网站`,
+  },
+}
+
+/** `carried` is how many websites the gesture moves: several are announced by count, not by the first one's name. */
+function message(binding: GridBinding, announcement: Announcement, layout: Layout, gesture: Gesture, carried: number): string {
   const copy = strings[binding.language]
-  const name = (id: SiteId) => binding.shortcut(id)?.name ?? id
+  const name = (id: SiteId) => carried > 1 ? selectionStrings[binding.language].websites(carried) : binding.shortcut(id)?.name ?? id
   const over = (target: Target | undefined): string => {
     if (target?.kind === 'remove' || target?.kind === 'edit') return gesture.phase === 'dragging' ? copy[target.kind === 'remove' ? 'overRemove' : 'overEdit'](name(gesture.carry[0])) : ''
     if (target?.kind === 'into') return copy.overFolder(binding.groupName(target.group))
@@ -118,19 +131,83 @@ export function dispatch(event: GestureEvent, now = performance.now()) {
         break
       case 'announce': {
         const live = document.getElementById(LIVE_ID)
-        if (live && binding) live.textContent = message(binding, effect.message, before.layout, edit.gesture)
+        // A drop ends the gesture: what it carried is in the one before.
+        const carry = [edit.gesture, before.edit.gesture].find(gesture => 'carry' in gesture)
+        if (live && binding) live.textContent = message(binding, effect.message, before.layout, edit.gesture, carry && 'carry' in carry ? carry.carry.length : 1)
         break
       }
     }
   }
   gestureStore.setState(patch)
+  if (edit.selection !== before.edit.selection) selectionChanged(edit.selection, event.type !== 'sync' && before.edit.gesture.phase === 'idle')
 }
 
-/** A grid that unmounts or stops taking gestures: end the gesture it owns and close its folder. */
+let unwatch: (() => void) | undefined
+/**
+ * While websites are selected, Escape or a click on the bare page clears them. A click that closes a
+ * menu or a dialog only closes it. `announce` says the new count, for a change the person made.
+ */
+function selectionChanged(selection: ReadonlySet<SiteId>, announce: boolean) {
+  const live = document.getElementById(LIVE_ID), language = bindings()[0]?.language ?? 'en'
+  if (announce && live) live.textContent = selection.size ? selectionStrings[language].count(selection.size) : selectionStrings[language].cleared
+  if (!selection.size) { unwatch?.(); unwatch = undefined; return }
+  if (unwatch) return
+  const layered = () => !!document.querySelector('.context-menu, .modal-backdrop, [role="dialog"], .drawer.sd:not(.is-collapsed)')
+  let closing = false
+  const onKey = (event: KeyboardEvent) => {
+    const typing = event.target instanceof Element && event.target.closest('input, textarea, select, [contenteditable]:not([contenteditable="false"])')
+    if (event.key === 'Escape' && !event.defaultPrevented && !typing && phase() === 'idle' && !layered()) {
+      event.preventDefault()
+      dispatch({ type: 'clearSelection' })
+    }
+  }
+  const onDown = () => { closing = layered() }
+  const onClick = (event: MouseEvent) => {
+    const bare = event.target instanceof Element && !event.target.closest('a, button, input, select, textarea, label, [role="menu"], [role="dialog"], [data-sortable-id], .mnt-selection, .drawer.sd')
+    if (bare && !closing && phase() === 'idle') dispatch({ type: 'clearSelection' })
+  }
+  window.addEventListener('keydown', onKey)
+  document.addEventListener('pointerdown', onDown, true)
+  document.addEventListener('click', onClick)
+  unwatch = () => {
+    window.removeEventListener('keydown', onKey)
+    document.removeEventListener('pointerdown', onDown, true)
+    document.removeEventListener('click', onClick)
+  }
+}
+
+/** "3 selected" and Clear, at the top of the grid that holds the selection, in the flow so it covers nothing. */
+export function SelectionBar({ grid, language, count }: { grid: GridId; language: GridBinding['language']; count: number }) {
+  const copy = selectionStrings[language]
+  const label = copy.count(count)
+  const clear = () => {
+    const selected = [...gestureStore.getState().edit.selection]
+    const root = bindingOf(grid)?.root.current ?? null
+    const target = scopesOf(grid).map(scope => scope.querySelector<HTMLElement>('[data-sortable-id][data-selected] a')).find(Boolean)
+      ?? selected.map(id => linkOf(grid, id) ?? folderOf(grid, id)).find(Boolean)
+      ?? root
+    dispatch({ type: 'clearSelection' })
+    if (target) {
+      if (target === root && !target.hasAttribute('tabindex')) target.tabIndex = -1
+      target.focus({ preventScroll: true })
+    }
+  }
+  return <div className="mnt-selection" role="group" aria-label={label}><span>{label}</span><button type="button" onClick={clear}>{copy.clear}</button></div>
+}
+
+/** A grid that unmounts or stops taking gestures: end the gesture it owns, close its folder, and drop an orphaned selection. */
 export function release(grid: GridId) {
   if (gridOf(gestureStore.getState().edit.gesture) === grid) dispatch({ type: 'cancel' })
-  const { folder, parked } = gestureStore.getState()
+  const { folder, parked, edit: { selection } } = gestureStore.getState()
   if (folder?.grid === grid || parked?.grid === grid) gestureStore.setState({ folder: folder?.grid === grid ? null : folder, parked: parked?.grid === grid ? null : parked })
+  if (selection.size) {
+    const visible = gridIds().filter(id => id !== grid).flatMap(id => {
+      const b = bindingOf(id)!
+      const groups = b.source === 'all' ? b.groups : b.groups.filter(group => group.id === b.source)
+      return groups.flatMap(group => group.items.map(item => item.id as SiteId))
+    })
+    if (!visible.some(id => selection.has(id))) dispatch({ type: 'clearSelection' })
+  }
 }
 
 /** The saved groups changed (a delete, an undo, another tab): a website that is gone stops being carried or selected. */
@@ -188,9 +265,11 @@ function suppressClick() {
   const block = (event: MouseEvent) => { event.preventDefault(); event.stopPropagation(); if (released) cleanup() }
   const fresh = () => { if (released) cleanup() }
   const cleanup = () => {
-    document.removeEventListener('click', block, true)
-    document.removeEventListener('pointerdown', fresh, true)
-    window.clearTimeout(timer)
+    if (typeof document !== 'undefined') {
+      document.removeEventListener('click', block, true)
+      document.removeEventListener('pointerdown', fresh, true)
+    }
+    clearTimeout(timer)
   }
   document.addEventListener('click', block, true)
   document.addEventListener('pointerdown', fresh, true)
@@ -224,7 +303,7 @@ function scrollerOf(node: HTMLElement | null | undefined): HTMLElement {
   return document.scrollingElement as HTMLElement
 }
 
-const setLift = (rect: DOMRect, grab: Point) => Object.assign(lift, { width: rect.width, height: rect.height, grab })
+const setLift = (id: SiteId, rect: DOMRect, grab: Point) => Object.assign(lift, { id, width: rect.width, height: rect.height, grab })
 
 /**
  * Follows one pointer from press to release. Touch is read from touch events, which stay bound to the
@@ -233,7 +312,7 @@ const setLift = (rect: DOMRect, grab: Point) => Object.assign(lift, { width: rec
  */
 export function press(grid: GridId, item: SiteId, input: PointerInput, pointerId: number, start: Point, rect: DOMRect, at: number, touched: EventTarget = window) {
   if (phase() !== 'idle') return
-  setLift(rect, { x: start.x - rect.left, y: start.y - rect.top })
+  setLift(item, rect, { x: start.x - rect.left, y: start.y - rect.top })
   measure(grid)
   dispatch({ type: 'press', grid, item, input, point: start }, at)
   let point = start, longTimer = 0, dwellTimer = 0, frame = 0, scrolledAt = 0
@@ -328,7 +407,7 @@ export function press(grid: GridId, item: SiteId, input: PointerInput, pointerId
 /** Space on a focused tile: arrows move the insertion point, Space, Enter or Tab drop, Escape or a click cancels. */
 export function pickUp(grid: GridId, item: SiteId, rect: DOMRect) {
   if (phase() !== 'idle') return
-  setLift(rect, { x: rect.width / 2, y: rect.height / 2 })
+  setLift(item, rect, { x: rect.width / 2, y: rect.height / 2 })
   measure(grid)
   dispatch({ type: 'key', key: 'Space', focus: { grid, item } })
   if (phase() !== 'placing') return
@@ -338,14 +417,14 @@ export function pickUp(grid: GridId, item: SiteId, rect: DOMRect) {
     event.preventDefault(); event.stopPropagation()
     dispatch({ type: 'key', key })
   }
-  const onPointer = () => dispatch({ type: 'cancel' })
+  const onPointer = () => { suppressClick()(); dispatch({ type: 'cancel' }) }
   window.addEventListener('keydown', onKey, true)
-  window.addEventListener('pointerdown', onPointer, true)
+  document.addEventListener('pointerdown', onPointer, true)
   const unsubscribe = gestureStore.subscribe(({ edit: { gesture } }) => {
     if (gesture.phase !== 'idle') return
     unsubscribe()
     window.removeEventListener('keydown', onKey, true)
-    window.removeEventListener('pointerdown', onPointer, true)
+    document.removeEventListener('pointerdown', onPointer, true)
     restoreFocus(grid, item)
   })
 }
@@ -562,9 +641,12 @@ export function DragLayer({ grid, reducedMotion, render }: { grid: GridId; reduc
   if (menu) return createPortal(<PlacingLayer grid={grid} />, document.querySelector('.mnt-root') ?? document.body)
   return createPortal(<>
     {view.mode === 'drag' && <DropTargets grid={grid} canEdit={view.carry.length === 1} />}
-    <div ref={float} className="mnt-drag-float" inert style={{ width: lift.width, height: lift.height }}>
+    <div ref={float} className="mnt-drag-float" inert style={{ width: lift.width, height: lift.height }} data-stack={view.carry.length > 1 || undefined}>
       <div className="shortcut-wrap mnt-drag-overlay" aria-hidden="true" data-lifted={reducedMotion ? undefined : 'true'}
-        style={reducedMotion ? undefined : { transform: `scale(${LIFT})`, transformOrigin: `${lift.grab.x}px ${lift.grab.y}px` }}>{render(view.carry[0])}</div>
+        style={reducedMotion ? undefined : { transform: `scale(${LIFT})`, transformOrigin: `${lift.grab.x}px ${lift.grab.y}px` }}>
+        {render(view.carry.find(id => id === lift.id) ?? view.carry[0])}
+        {view.carry.length > 1 && <span className="mnt-carry-count">{view.carry.length}</span>}
+      </div>
     </div>
     {view.mode === 'placing' && !view.into && <div ref={marker} className="mnt-drop-marker" aria-hidden="true" style={{ height: lift.height }} />}
   </>, document.body)

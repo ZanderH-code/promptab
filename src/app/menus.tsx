@@ -2,6 +2,7 @@ import type { Shortcut } from '../core/model'
 import type { ProfileV2 } from '../core/schema/profile'
 import type { Language, Translate } from '../i18n'
 import { ContextMenu, type ContextMenuItem } from '../ui/ContextMenu'
+import { useGesture } from '../widgets/gesture/store'
 import { reorderGroup, sortItemsByName } from '../widgets/groupOrder'
 import '../i18n/lazy'
 
@@ -21,7 +22,10 @@ export type MenuActions = {
   addGroup: () => void
   editWebsite: (shortcut: Shortcut) => void
   placeWebsite: (shortcut: Shortcut, near?: HTMLElement) => void
-  removeWebsite: (shortcut: Shortcut) => void
+  /** The selected websites: moving or removing one of them acts on them all. */
+  selection: ReadonlySet<string>
+  toggleSelect: (shortcut: Shortcut) => void
+  removeWebsites: (ids: string[]) => void
   renameGroup: (group: Group) => void
   deleteGroup: (group: Group) => void
   openAll: (group: Group) => void
@@ -51,12 +55,17 @@ function groupItems(group: Group, folders: boolean, actions: MenuActions, t: Tra
 export function menuItems(state: MenuState, actions: MenuActions, t: Translate): ContextMenuItem[] {
   const { shortcut, group } = state
   if (state.target === 'group' && group) return groupItems(group, !!state.folders, actions, t)
-  if (state.target === 'shortcut' && shortcut) return [
-    { label: t('menu.openNewTab'), onSelect: () => { window.open(shortcut.url, '_blank', 'noopener') } },
-    { label: t('shortcuts.edit'), onSelect: () => actions.editWebsite(shortcut) },
-    { label: t('groups.moveTo'), onSelect: () => actions.placeWebsite(shortcut, state.focusTarget) },
-    { label: t('menu.remove'), danger: true, separator: true, onSelect: () => actions.removeWebsite(shortcut) },
-  ]
+  if (state.target === 'shortcut' && shortcut) {
+    const selected = actions.selection.has(shortcut.id), count = selected ? actions.selection.size : 1
+    return [
+      { label: t('menu.openNewTab'), onSelect: () => { window.open(shortcut.url, '_blank', 'noopener') } },
+      { label: t('shortcuts.edit'), onSelect: () => actions.editWebsite(shortcut) },
+      { label: count > 1 ? t('menu.moveCount', { count }) : t('groups.moveTo'), onSelect: () => actions.placeWebsite(shortcut, state.focusTarget) },
+      // The menu closes on the website it was opened from, so the keyboard carries on selecting from there.
+      { label: t(selected ? 'menu.deselect' : 'menu.select'), onSelect: () => { actions.toggleSelect(shortcut); state.focusTarget?.focus() } },
+      { label: count > 1 ? t('menu.removeCount', { count }) : t('menu.remove'), danger: true, separator: true, onSelect: () => actions.removeWebsites(count > 1 ? [...actions.selection] : [shortcut.id]) },
+    ]
+  }
   if (state.target === 'clock') return [{ label: t('menu.clockSettings'), onSelect: () => actions.openSettings('component-settings') }]
   if (state.target === 'search') return [{ label: t('menu.searchSettings'), onSelect: () => actions.openSettings('search-settings') }]
   return [
@@ -67,6 +76,7 @@ export function menuItems(state: MenuState, actions: MenuActions, t: Translate):
   ]
 }
 
-export function AppMenu({ state, actions, t, onClose }: { state: MenuState; actions: MenuActions; t: Translate; onClose: () => void }) {
-  return <ContextMenu x={state.x} y={state.y} items={menuItems(state, actions, t)} onClose={onClose} returnFocus={state.focusTarget} />
+export function AppMenu({ state, actions, t, onClose }: { state: MenuState; actions: Omit<MenuActions, 'selection'>; t: Translate; onClose: () => void }) {
+  const selection = useGesture(current => current.edit.selection)
+  return <ContextMenu x={state.x} y={state.y} items={menuItems(state, { ...actions, selection }, t)} onClose={onClose} returnFocus={state.focusTarget} />
 }

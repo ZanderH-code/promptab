@@ -784,9 +784,9 @@
     background: var(--mnt-border);
   }
   .context-menu button:disabled { color: var(--mnt-text-muted); background: none; }
-  /* The plain danger colour falls just under 4.5:1 on dark menus (more so on the hover background); leaning towards the text colour keeps it readable in both themes. */
-  .context-menu button[data-danger] { color: color-mix(in srgb, var(--mnt-danger) 80%, var(--mnt-text)); }
-  .context-menu button[data-danger]:is(:hover, :focus) { color: color-mix(in srgb, var(--mnt-danger) 65%, var(--mnt-text)); }
+  .context-menu button[data-danger] { color: var(--mnt-danger); }
+  /* On dark menus the danger colour sits just under 4.5:1, and the text colour of some presets is too dim to lift it; white is not. */
+  [data-theme-mode="dark"] .context-menu button[data-danger] { color: color-mix(in srgb, var(--mnt-danger) 70%, var(--mnt-white)); }
   .context-menu [role="separator"] { height: 1px; margin: 4px 6px; background: var(--mnt-border); }
 
   /* Website editor */
@@ -1374,6 +1374,23 @@
   [data-merge-target] .shortcut-icon { outline: 3px solid var(--mnt-accent-text); outline-offset: 3px; transform: scale(1.1); transition: transform 120ms ease; }
   .bookmarks[data-reduce-motion="true"] [data-merge-target] .shortcut-icon { transform: none; }
   @media (prefers-reduced-motion: reduce) { [data-merge-target] .shortcut-icon { transform: none; } }
+  /* Selected websites: a ring round the icon and a check on its top-right corner. */
+  [data-sortable-id][data-selected] { position: relative; }
+  [data-selected] .shortcut-icon { outline: 2px solid var(--mnt-accent-text); outline-offset: 3px; }
+  .mnt-select-mark {
+    position: absolute; top: -6px; left: calc(50% + var(--mnt-effective-icon, var(--mnt-icon-size)) / 2 - 12px); z-index: 2;
+    width: 20px; height: 20px; border-radius: 50%; background: var(--mnt-accent-text); box-shadow: 0 0 0 2px var(--mnt-bg); pointer-events: none;
+  }
+  .mnt-select-mark::after { content: ''; position: absolute; top: 4px; left: 7px; width: 5px; height: 9px; border: solid var(--mnt-bg); border-width: 0 2px 2px 0; rotate: 45deg; }
+  /* Several carried: the floating copy is a stack with their count on it. */
+  .mnt-drag-float[data-stack] .mnt-drag-overlay { position: relative; }
+  .mnt-drag-float[data-stack] .shortcut-icon { box-shadow: 5px 5px 0 -1px var(--mnt-bg-elevated), 5px 5px 0 0 var(--mnt-border-strong), var(--mnt-elev-2); }
+  .mnt-carry-count {
+    position: absolute; top: -8px; left: calc(50% + var(--mnt-effective-icon, var(--mnt-icon-size)) / 2 - 14px); min-width: 24px; height: 24px; padding: 0 6px; box-sizing: border-box;
+    border-radius: 12px; background: var(--mnt-accent-text); color: var(--mnt-bg); font: 600 var(--mnt-text-sm) / 24px system-ui, sans-serif; text-align: center;
+  }
+  .mnt-selection { display: flex; align-items: center; justify-content: center; gap: var(--mnt-space-3); margin: 0 auto var(--mnt-space-3); font-size: var(--mnt-text-sm); color: var(--mnt-text); }
+  .mnt-selection button { min-height: 32px; padding: 0 var(--mnt-space-3); border: 1px solid var(--mnt-border-strong); border-radius: calc(var(--mnt-radius) - 4px); background: none; color: inherit; font: inherit; cursor: pointer; }
 
   /* Edit mode: keep each tile readable. Actions sit in a slim row under the name instead of a pill that
      wrapped over the icon, and the select control is a small check in the corner, not a toggle switch. */

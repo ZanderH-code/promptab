@@ -131,10 +131,12 @@ const linkHost = (url: string) => { try { return new URL(url).hostname.replace(/
 /** The address without scheme, leading www. or trailing slashes, as shown in the hover strip. */
 export const displayUrl = (url: string) => url.replace(/^https?:\/\//i, '').replace(/^www\./i, '').replace(/\/+$/, '')
 
-export function ShortcutLink({ item, iconColor, openInNewTab, liftOnHover, t, onContextMenu, gesture = false }: {
+export function ShortcutLink({ item, iconColor, openInNewTab, liftOnHover, t, onContextMenu, gesture = false, selected }: {
   item: Shortcut; iconColor: 'per-site' | 'accent'; openInNewTab: boolean; liftOnHover: boolean; t: Translate; onContextMenu: (event: ContextMenuEvent, shortcut: Shortcut) => void
   /** The tile's gesture store owns the long press, the menu and the keyboard drag; the link only reports them. */
   gesture?: boolean
+  /** Said before the name of a selected website. */
+  selected?: string
 }) {
   const pressTimer = useRef<number | undefined>(undefined)
   const moveListener = useRef<((event: Event) => void) | undefined>(undefined)
@@ -203,5 +205,5 @@ export function ShortcutLink({ item, iconColor, openInNewTab, liftOnHover, t, on
     onContextMenu({ clientX: rect.left, clientY: rect.bottom, focusTarget: event.currentTarget, preventDefault() {}, stopPropagation() {} }, item)
   }
   const look = tileProps(item.tile)
-  return <a className={`shortcut mnt-link${liftOnHover ? ' mnt-lift-on-hover' : ''}`} data-link-host={linkHost(item.url)} data-link-id={item.id} data-link-url={displayUrl(item.url)} {...look.data} style={look.style} title={name} href={item.url} draggable={false} aria-describedby={gesture ? HELP_ID : undefined} {...(openInNewTab ? { target: '_blank', rel: 'noopener noreferrer' } : {})} onContextMenu={openContextMenu} onKeyDown={onKeyDown} onPointerDown={onPointerDown} onPointerMove={onPointerMove} onPointerUp={endPress} onPointerCancel={endPress} onClick={onClick}><span className="mnt-link-backdrop" aria-hidden="true">{item.tile?.image && <span className="mnt-link-backdrop-image" style={{ backgroundImage: `url("${item.tile.image}")`, opacity: (item.tile.imageOpacity ?? 100) / 100 }} />}</span><span className="shortcut-icon mnt-link-icon" {...(!item.builtinIcon && !item.image ? { 'data-user-content': true } : {})} style={{ '--tile': item.id === 'example' && item.color.toLowerCase() === '#90d5cd' ? 'var(--mnt-accent)' : item.color } as CSSProperties}><WebsiteIcon mono={iconColor === 'accent'} shortcut={{ ...item, icon, ...(iconColor === 'accent' ? { iconColorMode: 'accent' as const } : {}) }} /></span><span className="mnt-link-name" {...(item.builtinName ? {} : { 'data-user-content': true })}>{name}</span></a>
+  return <a className={`shortcut mnt-link${liftOnHover ? ' mnt-lift-on-hover' : ''}`} data-link-host={linkHost(item.url)} data-link-id={item.id} data-link-url={displayUrl(item.url)} {...look.data} style={look.style} title={name} href={item.url} draggable={false} aria-describedby={gesture ? HELP_ID : undefined} {...(openInNewTab ? { target: '_blank', rel: 'noopener noreferrer' } : {})} onContextMenu={openContextMenu} onKeyDown={onKeyDown} onPointerDown={onPointerDown} onPointerMove={onPointerMove} onPointerUp={endPress} onPointerCancel={endPress} onClick={onClick}>{selected && <span className="visually-hidden">{selected}</span>}<span className="mnt-link-backdrop" aria-hidden="true">{item.tile?.image && <span className="mnt-link-backdrop-image" style={{ backgroundImage: `url("${item.tile.image}")`, opacity: (item.tile.imageOpacity ?? 100) / 100 }} />}</span><span className="shortcut-icon mnt-link-icon" {...(!item.builtinIcon && !item.image ? { 'data-user-content': true } : {})} style={{ '--tile': item.id === 'example' && item.color.toLowerCase() === '#90d5cd' ? 'var(--mnt-accent)' : item.color } as CSSProperties}><WebsiteIcon mono={iconColor === 'accent'} shortcut={{ ...item, icon, ...(iconColor === 'accent' ? { iconColorMode: 'accent' as const } : {}) }} /></span><span className="mnt-link-name" {...(item.builtinName ? {} : { 'data-user-content': true })}>{name}</span></a>
 }

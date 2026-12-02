@@ -1,7 +1,11 @@
-import { describe, expect, it, vi } from 'vitest'
+import { createElement } from 'react'
+import { act, cleanup, render, screen } from '@testing-library/react'
+import { afterEach, describe, expect, it, vi } from 'vitest'
+import type { SiteId } from '../core/gesture/types'
 import type { Shortcut } from '../core/model'
 import { translate } from '../i18n'
-import { menuItems, type MenuActions, type MenuState } from './menus'
+import { gestureStore } from '../widgets/gesture/store'
+import { AppMenu, menuItems, type MenuActions, type MenuState } from './menus'
 
 const t = (key: Parameters<typeof translate>[1], params?: Parameters<typeof translate>[2]) => translate('en', key, params)
 const site = (id: string, name = id): Shortcut => ({ id, name, url: `https://example.com/${id}`, color: '#000000', icon: '' })
@@ -11,11 +15,12 @@ const groups = [
   { id: 'c', name: 'Empty', collapsed: true, items: [] },
 ]
 
-function setup() {
+function setup(selection: string[] = []) {
   const onGroups = vi.fn()
   const actions: MenuActions = {
     groups, language: 'en', shortcutName: item => item.name, onGroups,
-    openSettings: vi.fn(), addWebsite: vi.fn(), addGroup: vi.fn(), editWebsite: vi.fn(), placeWebsite: vi.fn(), removeWebsite: vi.fn(),
+    openSettings: vi.fn(), addWebsite: vi.fn(), addGroup: vi.fn(), editWebsite: vi.fn(), placeWebsite: vi.fn(),
+    selection: new Set(selection), toggleSelect: vi.fn(), removeWebsites: vi.fn(),
     renameGroup: vi.fn(), deleteGroup: vi.fn(), openAll: vi.fn(),
   }
   const at = (state: Omit<MenuState, 'x' | 'y'>) => menuItems({ x: 0, y: 0, ...state }, actions, t)
@@ -26,16 +31,35 @@ function setup() {
 const summary = (items: ReturnType<typeof menuItems>) => items.map(item => [item.label, item.disabled ? 'disabled' : item.danger ? 'danger' : ''].filter(Boolean).join(' '))
 
 describe('menuItems', () => {
-  it('offers a website open, edit, move and remove, and nothing that enters edit mode', () => {
+  it('offers a website open, edit, move, select and remove, and nothing that enters edit mode', () => {
     const { actions, at } = setup()
     const anchor = document.createElement('a')
     const items = at({ target: 'shortcut', shortcut: site('one'), focusTarget: anchor })
-    expect(summary(items)).toEqual(['Open in new tab', 'Edit website', 'Move to…', 'Remove danger'])
-    expect(items[3].separator).toBe(true)
+    expect(summary(items)).toEqual(['Open in new tab', 'Edit website', 'Move to…', 'Select', 'Remove danger'])
+    expect(items[4].separator).toBe(true)
     items[2].onSelect()
     expect(actions.placeWebsite).toHaveBeenCalledWith(site('one'), anchor)
     items[3].onSelect()
-    expect(actions.removeWebsite).toHaveBeenCalledWith(site('one'))
+    expect(actions.toggleSelect).toHaveBeenCalledWith(site('one'))
+    items[4].onSelect()
+    expect(actions.removeWebsites).toHaveBeenCalledWith(['one'])
+  })
+
+  it('on a selected website, deselects, and moves or removes the whole selection', () => {
+    const { actions, at } = setup(['z', 'one', 'p'])
+    const items = at({ target: 'shortcut', shortcut: site('one') })
+    expect(summary(items)).toEqual(['Open in new tab', 'Edit website', 'Move 3 websites to…', 'Deselect', 'Remove 3 websites danger'])
+    items[4].onSelect()
+    expect(actions.removeWebsites).toHaveBeenCalledWith(['z', 'one', 'p'])
+    expect(summary(setup(['one']).at({ target: 'shortcut', shortcut: site('one') }))).toEqual(['Open in new tab', 'Edit website', 'Move to…', 'Deselect', 'Remove danger'])
+  })
+
+  it('on a website outside the selection, acts on that website alone', () => {
+    const { actions, at } = setup(['z', 'p'])
+    const items = at({ target: 'shortcut', shortcut: site('one') })
+    expect(summary(items)).toEqual(['Open in new tab', 'Edit website', 'Move to…', 'Select', 'Remove danger'])
+    items[4].onSelect()
+    expect(actions.removeWebsites).toHaveBeenCalledWith(['one'])
   })
 
   it('offers a group every header action, disabling the ones that would do nothing', () => {
@@ -77,5 +101,28 @@ describe('menuItems', () => {
     const { at } = setup()
     expect(summary(at({ target: 'clock' }))).toEqual(['Time and date settings'])
     expect(summary(at({ target: 'search' }))).toEqual(['Search settings'])
+  })
+})
+
+describe('AppMenu', () => {
+  afterEach(() => {
+    cleanup()
+    act(() => gestureStore.setState({ edit: { gesture: { phase: 'idle' }, selection: new Set() } }))
+  })
+
+  it('subscribes to gesture selection reactively while open', () => {
+    const { actions } = setup()
+    render(createElement(AppMenu, {
+      state: { x: 0, y: 0, target: 'shortcut', shortcut: site('one') },
+      actions,
+      t,
+      onClose: vi.fn(),
+    }))
+    expect(screen.getByRole('menuitem', { name: 'Select' })).toBeTruthy()
+    expect(screen.getByRole('menuitem', { name: 'Move to…' })).toBeTruthy()
+    act(() => gestureStore.setState({ edit: { gesture: { phase: 'idle' }, selection: new Set(['one', 'z'] as SiteId[]) } }))
+    expect(screen.getByRole('menuitem', { name: 'Deselect' })).toBeTruthy()
+    expect(screen.getByRole('menuitem', { name: 'Move 2 websites to…' })).toBeTruthy()
+    expect(screen.getByRole('menuitem', { name: 'Remove 2 websites' })).toBeTruthy()
   })
 })

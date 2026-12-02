@@ -14,6 +14,7 @@ import type { ContextMenuEvent } from '../ShortcutGridContent'
 export type GridBinding = {
   root: { readonly current: HTMLElement | null }
   groups: Group[]
+  source: string
   language: 'en' | 'zh-CN'
   newFolder: string
   shortcut: (id: string) => Shortcut | undefined

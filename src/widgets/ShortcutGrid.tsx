@@ -55,12 +55,14 @@ function DisplayGrid({ groups, shortcuts, editing, onboarding, onOnboardingActio
   const find = (id: string) => names.get(id) ?? groups.flatMap(group => group.items).find(item => item.id === id)
   const binding = useRef<GridBinding>(null!)
   binding.current = {
-    root, groups, language, onGroups, onContextMenu, onCloseMenu, onEdit, newFolder: t('groups.newFolder'),
+    root, groups, source, language, onGroups, onContextMenu, onCloseMenu, onEdit, newFolder: t('groups.newFolder'),
     shortcut: id => { const item = find(id); return item && (item.builtinName === 'sample-website' ? { ...item, name: t('builtin.sampleWebsite') } : item) },
     groupName: id => { const group = groups.find(candidate => candidate.id === id); return group ? groupName(group) : id },
   }
   const { grid, bind, warm } = useTileGesture(binding, !editing)
   const view = useGesture(state => state.view?.grid === grid ? state.view : null)
+  const selection = useGesture(state => state.edit.selection)
+  // Only the engine selects, so a selection means it has loaded.
   const engine = loadedEngine()
   // A committed edit shows at once, over whatever the saved groups become, until they hold it. An edit
   // whose save never lands stops being shown after a while.
@@ -83,11 +85,13 @@ function DisplayGrid({ groups, shortcuts, editing, onboarding, onOnboardingActio
     const carried = view?.carry.includes(item.id as SiteId)
     const name = item.builtinName === 'sample-website' ? t('builtin.sampleWebsite') : item.name
     const mode = carried ? view!.mode : undefined
+    const selected = selection.has(item.id as SiteId)
     return <div key={item.id} className={className} data-sortable-id={item.id} style={mode === 'drag' ? { display: 'none' } : undefined}
-      data-dragging={mode && { held: 'held', drag: 'hidden', placing: 'true' }[mode]}
+      data-dragging={mode && { held: 'held', drag: 'hidden', placing: 'true' }[mode]} data-selected={selected || undefined}
       data-merge-target={view?.merge === item.id || undefined} {...bind(item.id)}>
+      {selected && <span className="mnt-select-mark" aria-hidden="true" />}
       {editing && <input type="checkbox" aria-label={t('groups.select', { name })} checked={false} disabled />}
-      <ShortcutLink item={item} iconColor={iconColor} openInNewTab={openInNewTab} liftOnHover={liftOnHover} t={t} onContextMenu={editing ? onContextMenu : (event, item) => contextMenu(grid, event, item)} gesture={!editing} />
+      <ShortcutLink item={item} iconColor={iconColor} openInNewTab={openInNewTab} liftOnHover={liftOnHover} t={t} onContextMenu={editing ? onContextMenu : (event, item) => contextMenu(grid, event, item)} gesture={!editing} selected={selected && engine ? engine.selectionStrings[language].selected : undefined} />
       {editing && <div className="shortcut-actions"><button aria-label={t('shortcuts.editNamed', { name })} onClick={() => onEdit(item)}><span className="visually-hidden">{t('common.edit')}</span><Pencil size={16} aria-hidden="true" /></button><button aria-label={t('shortcuts.moveToGroupNamed', { name })} onClick={() => onMove(item)}><span className="visually-hidden">{t('shortcuts.moveToGroup')}</span><ArrowRight size={16} aria-hidden="true" /></button><button aria-label={t('shortcuts.deleteNamed', { name })} onClick={() => onRemove(item)}><span className="visually-hidden">{t('shortcuts.delete')}</span><X size={16} aria-hidden="true" /></button></div>}
       {editing && <button className="drag-handle" disabled aria-label={t('shortcuts.drag')}><GripVertical size={20} strokeWidth={1.5} aria-hidden="true" /></button>}
     </div>
@@ -104,6 +108,7 @@ function DisplayGrid({ groups, shortcuts, editing, onboarding, onOnboardingActio
   }
 
   return <div ref={root} className={`bookmarks mnt-group mnt-bookmark-${style}`} style={{ '--mnt-columns': maxColumns, '--mnt-grid-max-width': `${maxColumns * 192 - 12}px` } as CSSProperties} aria-busy={editing || undefined} data-display-drag={editing ? undefined : ''} data-reduce-motion={reducedMotion || undefined} onPointerOver={warm} onTouchStart={warm} onFocus={warm}>
+    {engine && selection.size > 0 && visibleGroups.some(group => group.items.some(item => selection.has(item.id as SiteId))) && <engine.SelectionBar grid={grid} language={language} count={selection.size} />}
     {onboarding && !hasItems && <OnboardingCard t={t} onAction={onOnboardingAction} />}
     {(folderMode ? visibleGroups.slice(0, 1) : visibleGroups).map(group => { const parts = headingParts(group, openAll, !!onOpenAll); return <div key={group.id} className="mnt-group-section" data-drop-group={group.id}>
       {(showGroupTitles || editing) && (parts.any || editing) && !(onboarding && group.items.length === 0) && <GroupMenuTrigger group={group} className={`shortcuts-heading mnt-group-title ${showGroupTitles ? '' : 'mnt-group-title-hidden'}`} ariaLabel={t('groups.menuLabel', { name: groupName(group) })} onGroupContextMenu={groupMenu}>
