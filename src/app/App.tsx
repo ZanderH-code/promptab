@@ -1,4 +1,4 @@
-import { Check, PanelRight, Plus, Shield, X } from 'lucide-react'
+import { PanelRight, Shield, X } from 'lucide-react'
 import { lazy, memo, Suspense, useCallback, useEffect, useMemo, useRef, useState, type ComponentProps, type CSSProperties, type FormEvent } from 'react'
 import type { ProfileV2 } from '../core/schema/profile'
 import { backgroundStyle, useThemeTokens, wallpaperStyle } from './useTheme'
@@ -34,7 +34,7 @@ const WallpaperVideo = lazy(() => import('../features/wallpaper/WallpaperVideo')
 
 /** Widgets re-render only when their data changes, not whenever a menu, dialog or banner in App does. */
 const Widgets = memo(ProfileWidgets)
-const WIDGET_HANDLERS = ['onOnboardingAction', 'onContextMenu', 'onGroups', 'onGroupContextMenu', 'onOpenAll', 'onRemove', 'onMove', 'onAdd', 'onBookmarkContextMenu', 'onCloseMenu', 'onOpenSettings', 'onEnterEditMode', 'onAccent', 'onWidgetChange'] as const
+const WIDGET_HANDLERS = ['onOnboardingAction', 'onContextMenu', 'onGroups', 'onGroupContextMenu', 'onOpenAll', 'onAdd', 'onBookmarkContextMenu', 'onCloseMenu', 'onOpenSettings', 'onAccent', 'onWidgetChange'] as const
 type WidgetHandlers = Required<Pick<ComponentProps<typeof ProfileWidgets>, typeof WIDGET_HANDLERS[number]>>
 
 const ICON_RADIUS = { circle: '50%', rounded: '24%', square: '4px' } as const
@@ -105,17 +105,9 @@ export default function App() {
         return
       }
       if (document.querySelector('.drawer.sd:not(.is-collapsed)')) return
-      // Esc leaves edit mode when no layer above owns it. The context menu closes itself on the
-      // same key, and safe mode's own 3×Esc listener is separate, so this does not swallow the
-      // presses it counts.
-      if (event.key === 'Escape' && !typing && !event.repeat && !event.ctrlKey && !event.metaKey && !event.altKey && !document.querySelector('.context-menu')) {
-        setEditMode(false)
-        return
-      }
       if (!profile?.prefs.keyboardShortcuts || typing || event.repeat || event.ctrlKey || event.metaKey || event.altKey || (event.shiftKey && event.key !== '?')) return
       const key = event.key.toLowerCase()
       if (key === '/') { event.preventDefault(); document.querySelector<HTMLInputElement>('#search')?.focus() }
-      else if (key === 'e') setEditMode(value => !value)
       else if (key === 'a') { addGroupId.current = undefined; setEditing(newShortcut('#90d5cd')) }
       else if (key === ',') { event.preventDefault(); openSettings() }
       else if (key === 'd') patch({ theme: settings?.theme === 'light' ? 'dark' : 'light' })
@@ -140,7 +132,6 @@ export default function App() {
     update()
     return store.subscribe(update)
   }, [store])
-  const [editMode, setEditMode] = useState(false)
   const [onboardingEligible, setOnboardingEligible] = useState(() => localStorage.getItem('mnt:onboarding:eligible') === 'true')
   const [onboardingDismissed, setOnboardingDismissed] = useState(() => localStorage.getItem('mnt:onboarding:dismissed') === 'true')
   useEffect(() => {
@@ -282,7 +273,6 @@ export default function App() {
 
   const openSettings = (section?: string) => {
     clearTimeout(closeTimer.current)
-    setEditMode(false)
     setDrawerSection(section)
     setSectionRequest(value => value + 1)
     setDrawerClosing(false)
@@ -331,9 +321,8 @@ export default function App() {
   /** One save, so one undo step. No browser confirm box: the change is saved with an Undo button, like every other delete. */
   const removeWebsites = (ids: string[]) => patch({ shortcuts: s.shortcuts.filter(item => !ids.includes(item.id)) })
 
-  /** "Move to…": tap or arrow to where the website goes. Edit mode has no gesture grid, so it ends first. */
+  /** "Move to…": tap or arrow to where the website goes. */
   const placeWebsite = (shortcut: Shortcut, near?: HTMLElement) => {
-    setEditMode(false)
     void loadEngine().then(engine => engine.placeItem(shortcut.id as SiteId, near), () => {})
   }
 
@@ -389,13 +378,10 @@ export default function App() {
     onGroups: update => run((st, id) => st.getState().updateProfile(id, p => ({ ...p, meta: { ...p.meta, updatedAt: new Date().toISOString() }, bookmarks: { ...p.bookmarks, groups: update(p.bookmarks.groups) } }), undefined, true)),
     onGroupContextMenu: (event, group, options) => openMenu(event, 'group', { group, folders: options?.folders }),
     onOpenAll: openGroupLinks,
-    onRemove: shortcut => removeWebsites([shortcut.id]),
-    onMove: shortcut => placeWebsite(shortcut),
     onAdd: groupId => { addGroupId.current = groupId; setEditing(newShortcut('#b0a092')) },
     onBookmarkContextMenu: (event, shortcut) => openMenu(event, 'shortcut', { shortcut }),
     onCloseMenu: closeMenu,
     onOpenSettings: section => openSettings(section),
-    onEnterEditMode: () => setEditMode(true),
     onAccent: accent => patch({ accent }),
     onWidgetChange: (widgetId, update) => run((st, id) => st.getState().updateProfile(id, p => ({ ...p, meta: { ...p.meta, updatedAt: new Date().toISOString() }, widgets: p.widgets.map(item => item.id === widgetId ? update(item as never) : item) }))),
   }
@@ -487,17 +473,10 @@ export default function App() {
               </div>
             </header>
           )}
-          {editMode && <nav className="edit-toolbar" aria-label={t('edit.toolbar')}>
-            <button type="button" onClick={() => setEditing(newShortcut('#b0a092'))}><Plus size={18} aria-hidden="true" />{t('shortcuts.add')}</button>
-            <button type="button" onClick={() => setGroupDialog({ kind: 'name', value: '' })}><Plus size={18} aria-hidden="true" />{t('groups.add')}</button>
-            <button type="button" onClick={() => openSettings('widgets')}><Plus size={18} aria-hidden="true" />{t('edit.addWidget')}</button>
-            <button type="button" onClick={() => setEditMode(false)}><Check size={18} aria-hidden="true" />{t('groups.done')}</button>
-          </nav>}
           {profile && <Widgets
             profile={profile}
             language={s.language}
             shortcuts={s.shortcuts}
-            editing={editMode}
             onboarding={!!profile && !onboardingDismissed && profile.meta.builtinName === 'default-profile' && (onboardingEligible || profile.bookmarks.groups.every(group => group.items.length === 0))}
             {...widgetCallbacks}
             t={t}
@@ -559,7 +538,6 @@ export default function App() {
               onQuickBackup={() => void quickBackup()}
               onToggleSafeMode={() => safe ? exitSafe() : enterSafe()}
               onApplyPreview={applyPreview}
-              onEnterEditMode={() => { setEditMode(true); closeDrawer() }}
               onProfileChange={(update, kind) => run((store, id) => store.getState().updateProfile(id, p => ({ ...update(p), meta: { ...p.meta, updatedAt: new Date().toISOString() } }), kind))}
               t={t}
               onPatch={patch}

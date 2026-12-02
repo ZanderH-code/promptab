@@ -18,7 +18,7 @@ The `mnt` prefix is historical and will remain stable long-term. Removing or ren
 | `.mnt-root` | The page root. Theme variables and the background live here. |
 | `.mnt-header` | The top bar with the settings button. Protected. |
 | `.mnt-settings-entry` | The settings button. Protected: custom CSS cannot hide, move or cover it. |
-| `.mnt-layout` | The responsive layout grid; carries template, breakpoint and edit-mode attributes. |
+| `.mnt-layout` | The responsive layout grid; carries template and breakpoint attributes. |
 | `.mnt-area` | One named layout area. Carries `data-area` with its area name. Transparent by default. |
 | `.mnt-widget` | Every widget block. Combine with `data-widget` to pick one. |
 | `.mnt-widget-frame` | The same element as `.mnt-widget`: the transparent frame around one widget, carrying its type and ID. |
@@ -86,7 +86,6 @@ The `mnt` prefix is historical and will remain stable long-term. Removing or ren
 | `[data-breakpoint="wide"]` | The wide viewport breakpoint. |
 | `[data-breakpoint="medium"]` | The medium viewport breakpoint. |
 | `[data-breakpoint="narrow"]` | The narrow viewport breakpoint. |
-| `[data-edit-mode]` | Present on the layout while editing bookmarks. |
 | `[data-widget-id="clock"]` | A widget frame by ID; replace `clock` with the configured ID. |
 | `[data-widget="clock"]` | The clock widget. |
 | `[data-widget="date"]` | The date widget. |

@@ -35,7 +35,6 @@ export type Ctx = {
   onToggleSafeMode?: () => void
   onQuickBackup?: () => void
   onApplyPreview: () => void
-  onEnterEditMode?: () => void
   layoutDrafts?: Partial<Record<'base' | 'narrow', Partial<Record<'areas' | 'columns' | 'rows', string>>>>
   onLayoutDraftsChange?: (drafts: NonNullable<Ctx['layoutDrafts']>) => void
   onGridCommit?: (profile: ProfileV2) => void

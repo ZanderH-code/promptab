@@ -1,15 +1,4 @@
 @layer widgets {
-  .edit-toolbar {
-    position: fixed; top: 16px; left: 50%; transform: translateX(-50%); z-index: 12;
-    display: flex; gap: 6px; padding: 6px; border: 1px solid var(--mnt-border); border-radius: 999px;
-    background: var(--mnt-surface); box-shadow: var(--mnt-elev-2);
-  }
-  .edit-toolbar button {
-    display: inline-flex; align-items: center; justify-content: center; gap: 6px;
-    min-height: 36px; padding: 0 12px; border: 0; border-radius: 999px;
-    background: transparent; color: var(--mnt-text); cursor: pointer;
-  }
-  .edit-toolbar button:hover { background: var(--mnt-accent-soft); }
   .onboarding-card {
     display: flex; flex-direction: row; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px 16px; width: 100%;
     margin-top: calc(24px * var(--mnt-density)); padding: 12px 16px; border: 1px solid var(--mnt-border); border-radius: var(--mnt-radius);
@@ -23,14 +12,6 @@
   .onboarding-actions button[data-primary] { border-color: var(--mnt-accent); background: var(--mnt-accent); color: var(--mnt-on-accent); }
   .onboarding-actions button:hover, .onboarding-actions button:focus-visible { border-color: var(--mnt-accent); background: var(--mnt-accent-soft); }
   .onboarding-actions button[data-primary]:hover, .onboarding-actions button[data-primary]:focus-visible { background: var(--mnt-accent-strong); color: var(--mnt-on-accent); }
-  .mnt-layout[data-edit-mode] .mnt-area { position: relative; }
-  .shortcut-actions { position: absolute; top: 4px; right: 4px; z-index: 2; gap: 2px; padding: 3px; border-radius: 999px; background: var(--mnt-surface); box-shadow: var(--mnt-elev-1); opacity: 0; }
-  .shortcut-wrap:hover .shortcut-actions, .shortcut-wrap:focus-within .shortcut-actions, .mnt-layout[data-edit-mode] .shortcut-actions { opacity: 1; }
-  [data-edit-mode] .shortcut-wrap { position: relative; }
-  [data-edit-mode] .shortcut-actions button { width: 28px; height: 28px; border-radius: 50%; }
-  .bookmark-edit-tools { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin-bottom: 12px; }
-  /* Areas and widgets get a dashed outline only; the raw internal names (overview, search…) overlapped and meant nothing to people. */
-  .mnt-layout[data-edit-mode] .mnt-widget-frame { outline: 1px dashed var(--mnt-border-strong); outline-offset: -1px; }
   /* Cards sit in the middle like the weather card unless the widget's own alignment says otherwise. */
   .mnt-productivity { width: min(100%, 420px); margin-inline: auto; padding: var(--mnt-space-4); border: 1px solid var(--mnt-border); border-radius: var(--mnt-radius); background: color-mix(in oklch, var(--mnt-surface) 72%, transparent); color: var(--mnt-text); text-align: left; }
   .mnt-widget-frame[data-align="left"] :is(.mnt-productivity, .mnt-weather) { margin-inline: 0 auto; }
@@ -461,24 +442,6 @@
     cursor: pointer;
   }
 
-  .shortcut-actions {
-    display: flex;
-    justify-content: center;
-    margin-top: 8px;
-  }
-
-  .shortcut-actions button {
-    border: 0;
-    background: none;
-    color: var(--mnt-text-muted);
-    font-size: 10px;
-    padding: 3px;
-  }
-
-  .shortcut-actions button:disabled {
-    opacity: .3;
-  }
-
   footer {
     padding: 28px 6%;
     display: flex;
@@ -742,20 +705,6 @@
 
   .scrim {
     pointer-events: none;
-  }
-
-  .drag-handle {
-    margin: 4px auto 0;
-    background: none;
-    border: 0;
-    color: var(--mnt-text-muted);
-    cursor: grab;
-    touch-action: none;
-    font-size: 18px;
-  }
-
-  .drag-handle:focus-visible {
-    outline: 2px solid var(--mnt-accent);
   }
 
   .context-menu {
@@ -1392,46 +1341,14 @@
   .mnt-selection { display: flex; align-items: center; justify-content: center; gap: var(--mnt-space-3); margin: 0 auto var(--mnt-space-3); font-size: var(--mnt-text-sm); color: var(--mnt-text); }
   .mnt-selection button { min-height: 32px; padding: 0 var(--mnt-space-3); border: 1px solid var(--mnt-border-strong); border-radius: calc(var(--mnt-radius) - 4px); background: none; color: inherit; font: inherit; cursor: pointer; }
 
-  /* Edit mode: keep each tile readable. Actions sit in a slim row under the name instead of a pill that
-     wrapped over the icon, and the select control is a small check in the corner, not a toggle switch. */
-  .mnt-layout[data-edit-mode] .shortcut-wrap { display: flex; flex-wrap: wrap; justify-content: center; align-items: center; column-gap: 0; }
-  .mnt-layout[data-edit-mode] .shortcut-wrap > .shortcut { flex: 0 0 100%; }
-  .mnt-layout[data-edit-mode] .shortcut-actions { position: static; display: inline-flex; flex-wrap: nowrap; gap: 0; margin: 4px 0 0; padding: 0; background: none; box-shadow: none; opacity: 1; }
-  .mnt-layout[data-edit-mode] .shortcut-actions button, .mnt-layout[data-edit-mode] .shortcut-wrap > .drag-handle {
-    width: 24px; height: 24px; min-width: 24px; min-height: 24px; margin: 4px 0 0; padding: 0; border: 0; border-radius: 50%;
-    background: transparent; color: var(--mnt-text-muted); cursor: pointer;
-  }
-  .mnt-layout[data-edit-mode] .shortcut-actions button { margin: 0; }
-  .mnt-layout[data-edit-mode] .shortcut-wrap > .drag-handle { cursor: grab; }
-  .mnt-layout[data-edit-mode] .shortcut-actions button:hover, .mnt-layout[data-edit-mode] .shortcut-actions button:focus-visible,
-  .mnt-layout[data-edit-mode] .shortcut-wrap > .drag-handle:hover, .mnt-layout[data-edit-mode] .shortcut-wrap > .drag-handle:focus-visible { background: var(--mnt-accent-soft); color: var(--mnt-text); }
-  .mnt-layout[data-edit-mode] .shortcut-actions button:last-child:hover { color: var(--mnt-danger); }
-  .shortcut-wrap > input[type=checkbox] {
-    position: absolute; top: 0; left: calc(50% - var(--mnt-effective-icon, var(--mnt-icon-size)) / 2 - 6px); z-index: 2;
-    width: 20px; height: 20px; border-radius: 50%; border-width: 1.5px; background: var(--mnt-surface); box-shadow: var(--mnt-elev-1);
-  }
-  .shortcut-wrap > input[type=checkbox]::after { top: 3px; left: 6px; width: 5px; height: 9px; border: solid var(--mnt-on-accent); border-width: 0 2px 2px 0; border-radius: 0; background: none; transform: rotate(45deg); opacity: 0; }
-  .shortcut-wrap > input[type=checkbox]:checked { background: var(--mnt-accent); }
-  .shortcut-wrap > input[type=checkbox]:checked::after { transform: rotate(45deg); background: none; opacity: 1; }
   @media (pointer: coarse) {
-    .mnt-layout[data-edit-mode] .shortcut-actions button, .mnt-layout[data-edit-mode] .shortcut-wrap > .drag-handle,
-    .mnt-group-title > button, .mnt-group-title .group-actions button, .bookmark-edit-tools button, .bookmark-edit-tools select { width: 44px; height: 44px; min-width: 44px; min-height: 44px; }
-    .bookmark-edit-tools button, .bookmark-edit-tools select { width: auto; }
-    .mnt-layout[data-edit-mode] .shortcut-actions { flex-wrap: wrap; justify-content: center; }
-    .shortcut-wrap > input[type=checkbox] { width: 28px; height: 28px; }
-    .shortcut-wrap > input[type=checkbox]::after { top: 5px; left: 9px; width: 6px; height: 11px; }
+    .mnt-group-title > button { width: 44px; height: 44px; min-width: 44px; min-height: 44px; }
   }
 
-  /* Group headers and the selection bar in edit mode use the same quiet buttons as the rest of the page. */
-  .mnt-group-title > button, .mnt-group-title .group-actions button, .bookmark-edit-tools button, .bookmark-edit-tools select {
-    display: inline-flex; align-items: center; justify-content: center; min-width: 28px; height: 28px; padding: 0 8px; border: 1px solid transparent; border-radius: 999px;
+  /* Group headers use the same quiet button as the rest of the page. */
+  .mnt-group-title > button {
+    display: inline-flex; align-items: center; justify-content: center; min-width: 28px; height: 28px; padding: 0; border: 1px solid transparent; border-radius: 999px;
     background: transparent; color: var(--mnt-text-muted); font: inherit; font-size: 12px; letter-spacing: normal; cursor: pointer;
   }
-  .mnt-group-title > button, .mnt-group-title .group-actions button { padding: 0; }
-  .mnt-group-title .group-actions { display: inline-flex; gap: 2px; }
-  .mnt-group-title .group-actions button:disabled { opacity: .3; cursor: default; }
-  .bookmark-edit-tools button, .bookmark-edit-tools select { border-color: var(--mnt-border-strong); color: var(--mnt-text); }
-  .mnt-group-title > button:hover:not(:disabled), .mnt-group-title .group-actions button:hover:not(:disabled), .bookmark-edit-tools button:hover,
-  .mnt-group-title > button:focus-visible, .mnt-group-title .group-actions button:focus-visible, .bookmark-edit-tools button:focus-visible { background: var(--mnt-accent-soft); color: var(--mnt-text); }
-  .bookmark-edit-tools { justify-content: center; font-size: 12px; color: var(--mnt-text-muted); }
+  .mnt-group-title > button:hover:not(:disabled), .mnt-group-title > button:focus-visible { background: var(--mnt-accent-soft); color: var(--mnt-text); }
 }

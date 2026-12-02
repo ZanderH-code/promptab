@@ -14,8 +14,8 @@ const placeholders = (text: string) => [...text.matchAll(/\{(\w+)\}/g)].map(matc
 
 describe('i18n', () => {
   it('fills named placeholders', () => {
-    expect(translate('en', 'shortcuts.editNamed', { name: 'GitHub' })).toBe('Edit GitHub')
-    expect(translate('zh-CN', 'shortcuts.editNamed', { name: 'GitHub' })).toBe('编辑 GitHub')
+    expect(translate('en', 'shortcuts.deleteNamed', { name: 'GitHub' })).toBe('Delete GitHub')
+    expect(translate('zh-CN', 'shortcuts.deleteNamed', { name: 'GitHub' })).toBe('删除 GitHub')
   })
 
   it('keeps placeholders that have no value', () => {

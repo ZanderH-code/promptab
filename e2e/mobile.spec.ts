@@ -205,24 +205,7 @@ test('touch controls meet the 44 pixel target size', async ({ page }) => {
     expect(box!.height, (await target.textContent()) ?? undefined).toBeGreaterThanOrEqual(44)
   }
   await openTab(page, 'shortcuts')
-  await page.getByRole('dialog', { name: 'Settings' }).getByRole('button', { name: 'Edit websites' }).click()
-  await page.mouse.move(0, 0)
-  await expect(page.locator('.shortcut-actions').first()).toHaveCSS('opacity', '1')
-  await expect(page.locator('.drag-handle').first()).toBeEnabled()
-  const shortcutControls = page.locator('.shortcut-actions button, .drag-handle')
-  const controlCount = await shortcutControls.count()
-  let visibleControlCount = 0
-  for (let index = 0; index < controlCount; index++) {
-    const target = shortcutControls.nth(index)
-    if (!(await target.isVisible())) continue
-    visibleControlCount++
-    await expect(target).toBeVisible()
-    const box = await target.boundingBox()
-    expect(box).not.toBeNull()
-    expect(box!.width).toBeGreaterThanOrEqual(44)
-    expect(box!.height).toBeGreaterThanOrEqual(44)
-  }
-  expect(visibleControlCount).toBeGreaterThan(0)
+  await expect(page.getByRole('dialog', { name: 'Settings' }).getByRole('button', { name: 'Edit websites' })).toHaveCount(0)
 })
 
 test('a long press opens a shortcut menu and reaches its edit action', async ({ page }) => {
@@ -252,29 +235,6 @@ test('a long press on a group title opens its menu', async ({ page }) => {
   await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] })
   await expect(page.getByRole('menu')).toBeVisible()
   await expect(page.getByRole('menuitem', { name: 'Open all' })).toBeVisible()
-})
-
-test('touch drag sorts shortcuts after a long press on the drag handle', async ({ page }) => {
-  await launch(page)
-  await openSettings(page)
-  await openTab(page, 'shortcuts')
-  await page.getByRole('button', { name: 'Edit websites' }).click()
-  const before = await page.locator('[data-sortable-id]').evaluateAll(nodes => nodes.map(node => node.getAttribute('data-sortable-id')))
-  const handles = page.locator('.drag-handle:not([disabled])')
-  const source = await handles.nth(0).boundingBox()
-  const target = await handles.nth(1).boundingBox()
-  expect(source).not.toBeNull()
-  expect(target).not.toBeNull()
-  const cdp = await page.context().newCDPSession(page)
-  const start = { x: source!.x + source!.width / 2, y: source!.y + source!.height / 2 }
-  const end = { x: target!.x + target!.width / 2, y: target!.y + target!.height / 2 }
-  await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ ...start, id: 1 }] })
-  await page.waitForTimeout(400)
-  for (let i = 1; i <= 4; i++) {
-    await cdp.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [{ x: start.x + (end.x - start.x) * i / 4, y: start.y + (end.y - start.y) * i / 4, id: 1 }] })
-  }
-  await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] })
-  await expect.poll(() => page.locator('[data-sortable-id]').evaluateAll(nodes => nodes.map(node => node.getAttribute('data-sortable-id')))).not.toEqual(before)
 })
 
 test('AI workbench and CSS editor remain usable on a narrow screen', async ({ page }) => {

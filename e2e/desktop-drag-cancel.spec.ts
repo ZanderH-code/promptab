@@ -145,7 +145,7 @@ test('drags the last item out of a folder, leaving the empty hint', async () => 
     await page.waitForTimeout(500)
     await folderTile(page, 'folder-solo').click()
     await expect(page.getByRole('dialog', { name: 'Solo' })).toContainText('This folder is empty')
-    await expect(page.getByRole('dialog', { name: 'Solo' })).toContainText('Switch to edit mode to add websites.')
+    await expect(page.getByRole('dialog', { name: 'Solo' })).toContainText('Right-click the page or long-press a website to add one.')
   } finally { await session.close() }
 })
 

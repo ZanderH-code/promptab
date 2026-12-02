@@ -65,12 +65,6 @@
     pointer-events: auto !important;
   }
 
-  .edit-toolbar {
-    position: fixed !important;
-    z-index: 2147483002 !important;
-    pointer-events: auto !important;
-  }
-
   .mnt-settings-entry {
     display: inline-flex !important;
     position: relative !important;

@@ -15,9 +15,9 @@ import { gestureStore, loadEngine } from './store'
 const shortcut = (id: string): Shortcut => ({ id, name: id, url: `https://example.com/${id}`, icon: id[0], color: '#123456' } as Shortcut)
 const desk = (...ids: string[]): Group[] => [{ id: 'desk', name: 'Desk', collapsed: false, items: ids.map(shortcut) }]
 const props = (groups: Group[], extra: Partial<ShortcutGridProps> = {}): ShortcutGridProps => ({
-  groups, shortcuts: groups.flatMap(group => group.items) as Shortcut[], editing: false, t: (key, params) => translate('en', key, params), language: 'en',
+  groups, shortcuts: groups.flatMap(group => group.items) as Shortcut[], t: (key, params) => translate('en', key, params), language: 'en',
   style: 'tile', source: 'all', showGroupTitles: true, maxColumns: 6, showAdd: false, iconColor: 'per-site', openInNewTab: true, liftOnHover: false,
-  onGroups: vi.fn(), onEdit: vi.fn(), onRemove: vi.fn(), onMove: vi.fn(), onAdd: vi.fn(), onContextMenu: vi.fn(), onCloseMenu: vi.fn(), onGroupContextMenu: vi.fn(), onboarding: false, onOnboardingAction: vi.fn(),
+  onGroups: vi.fn(), onEdit: vi.fn(), onAdd: vi.fn(), onContextMenu: vi.fn(), onCloseMenu: vi.fn(), onGroupContextMenu: vi.fn(), onboarding: false, onOnboardingAction: vi.fn(),
   ...extra,
 })
 
@@ -62,13 +62,6 @@ describe('a grid leaving mid-gesture', () => {
     expect(phase()).toBe('idle')
     expect(gestureStore.getState().view).toBeNull()
     expect(reachesPage('ArrowRight')).toBe(true)
-  })
-
-  it('switching the grid to edit mode ends its gesture', async () => {
-    const view = render(<ShortcutGrid {...props(desk('A', 'B', 'C'))} />)
-    await pickUp(view.container, 'A')
-    view.rerender(<ShortcutGrid {...props(desk('A', 'B', 'C'), { editing: true })} />)
-    expect(phase()).toBe('idle')
   })
 
   it('Space does not pick a website up once focus has left it', async () => {
@@ -225,10 +218,10 @@ describe('selecting websites', () => {
     const second: ProfileV2 = structuredClone(first)
     second.meta.id = 'profile-b'
     const widgetProps = (profile: ProfileV2) => ({
-      profile, language: 'en' as const, shortcuts: profile.bookmarks.groups.flatMap(g => g.items), editing: false, onboarding: false,
+      profile, language: 'en' as const, shortcuts: profile.bookmarks.groups.flatMap(g => g.items), onboarding: false,
       onOnboardingAction: vi.fn(), t: (key: Parameters<typeof translate>[1], params?: Parameters<typeof translate>[2]) => translate('en', key, params),
-      onError: vi.fn(), onContextMenu: vi.fn(), onGroups: vi.fn(), onGroupContextMenu: vi.fn(), onEdit: vi.fn(), onRemove: vi.fn(), onMove: vi.fn(),
-      onAdd: vi.fn(), onBookmarkContextMenu: vi.fn(), onCloseMenu: vi.fn(), onOpenSettings: vi.fn(), onEnterEditMode: vi.fn(), onWidgetChange: vi.fn() as WidgetUpdate,
+      onError: vi.fn(), onContextMenu: vi.fn(), onGroups: vi.fn(), onGroupContextMenu: vi.fn(), onEdit: vi.fn(),
+      onAdd: vi.fn(), onBookmarkContextMenu: vi.fn(), onCloseMenu: vi.fn(), onOpenSettings: vi.fn(), onWidgetChange: vi.fn() as WidgetUpdate,
     })
     const view = render(<ProfileWidgets {...widgetProps(first)} />)
     fireEvent.click(link(view.container, /^shared-1$/), { shiftKey: true, detail: 1 })
@@ -237,7 +230,7 @@ describe('selecting websites', () => {
     await waitFor(() => expect(selected()).toEqual([]))
   })
 
-  it('unmounting or disabling the last grid holding a selection clears selection and removes listeners', async () => {
+  it('unmounting the last grid holding a selection clears it and removes listeners', async () => {
     const removeWindow = vi.spyOn(window, 'removeEventListener')
     const removeDoc = vi.spyOn(document, 'removeEventListener')
     const view = render(<ShortcutGrid {...props(desk('A', 'B'))} />)
@@ -247,13 +240,6 @@ describe('selecting websites', () => {
     expect(selected()).toEqual([])
     expect(removeWindow).toHaveBeenCalledWith('keydown', expect.any(Function))
     expect(removeDoc).toHaveBeenCalledWith('click', expect.any(Function))
-
-    // Also when gestures are disabled by entering edit mode.
-    const view2 = render(<ShortcutGrid {...props(desk('A', 'B'))} />)
-    fireEvent.click(link(view2.container, /^A$/), { shiftKey: true, detail: 1 })
-    await waitFor(() => expect(selected()).toEqual(['A']))
-    view2.rerender(<ShortcutGrid {...props(desk('A', 'B'), { editing: true })} />)
-    expect(selected()).toEqual([])
   })
 
   it('open wide Settings drawer is layered: Escape and clicks inside it leave selection alone; Escape with no layer consumes the key', async () => {

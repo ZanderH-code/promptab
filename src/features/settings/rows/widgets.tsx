@@ -148,11 +148,11 @@ export function widgetsItems(ctx: Ctx): Item[] {
   for (const widget of ctx.profile.widgets) {
     if (widget.type !== 'toolbar') continue
     const patchToolbar = (updates: PropsPatch<typeof widget.props>) => change(profile => touch({ ...profile, widgets: profile.widgets.map(item => item.id === widget.id ? { ...item, props: { ...item.props, ...resolvePatch(updates, item.props) } } : item) as typeof profile.widgets }))
-    const defaultActions = ['add', 'edit', 'settings'] as const
+    const defaultActions = ['add', 'settings'] as const
     const actions: readonly string[] = widget.props.actions ?? defaultActions
-    const toggleAction = (action: 'accent' | 'add' | 'edit', on: boolean) => patchToolbar(props => {
+    const toggleAction = (action: 'accent' | 'add', on: boolean) => patchToolbar(props => {
       const current: readonly string[] = props.actions ?? defaultActions
-      return { actions: (['accent', 'add', 'edit', 'settings'] as const).filter(item => item === action ? on : current.includes(item)) }
+      return { actions: (['accent', 'add', 'settings'] as const).filter(item => item === action ? on : current.includes(item)) }
     })
     const cornerOptions = [['', 'settings.toolbarInArea'], ['top-left', 'settings.posTopLeft'], ['top-right', 'settings.posTopRight'], ['bottom-left', 'settings.posBottomLeft'], ['bottom-right', 'settings.posBottomRight']] as const
     items.push(card(`widget-toolbar-${widget.id}`, t('widgets.toolbar'), !widget.hidden, visible => setHidden(widget.id, visible), false, ['widgets.toolbar', 'settings.toolbarStyle', 'settings.toolbarPlace', 'settings.toolbarAccent', ...PLACEMENT_KEYS], <>
@@ -160,7 +160,6 @@ export function widgetsItems(ctx: Ctx): Item[] {
       <Row label={t('settings.toolbarPlace')}><Select ctx={ctx} label={t('settings.toolbarPlace')} value={widget.props.corner ?? ''} options={cornerOptions.map(([value, key]) => ({ value, label: t(key) }))} onChange={corner => patchToolbar({ corner: corner || undefined })} /></Row>
       <Toggle label={t('settings.toolbarAccent')} checked={actions.includes('accent')} onChange={on => toggleAction('accent', on)} />
       <Toggle label={t('shortcuts.add')} checked={actions.includes('add')} onChange={on => toggleAction('add', on)} />
-      <Toggle label={t('edit.enter')} checked={actions.includes('edit')} onChange={on => toggleAction('edit', on)} />
       <WidgetPlacement ctx={ctx} widget={widget} />
     </>))
   }

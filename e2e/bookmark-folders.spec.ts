@@ -25,8 +25,6 @@ test('folders preserve bookmarks and support keyboard, backdrop, links, menus an
   await expect(third).toBeFocused()
   await page.keyboard.press('Tab')
   await expect(close).toBeFocused()
-  await page.keyboard.press('e')
-  await expect(page.locator('.edit-toolbar')).toHaveCount(0)
   const results = await new AxeBuilder({ page }).include('.mnt-folder-dialog').analyze()
   expect(results.violations.filter(item => item.impact === 'serious' || item.impact === 'critical')).toEqual([])
   await dialog.locator('h2').click()

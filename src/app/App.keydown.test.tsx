@@ -25,7 +25,6 @@ function press(init: KeyboardEventInit) {
   act(() => { document.body.dispatchEvent(new KeyboardEvent('keydown', { bubbles: true, ...init })) })
 }
 
-const toolbar = () => document.querySelector('.edit-toolbar')
 const safeBanner = () => document.querySelector('.mnt-banner[data-kind="safe"]')
 
 afterEach(() => {
@@ -76,45 +75,22 @@ describe('App undo guard', () => {
   })
 })
 
-describe('App edit mode', () => {
-  it('leaves edit mode on a single Escape', () => {
+describe('App without edit mode', () => {
+  it('does nothing when E is pressed', () => {
     renderLoaded()
     press({ key: 'e' })
-    expect(toolbar()).not.toBeNull()
-    press({ key: 'Escape' })
-    expect(toolbar()).toBeNull()
+    press({ key: 'E' })
+    expect(document.querySelector('nav[aria-label="Desktop editing tools"]')).toBeNull()
+    expect(document.querySelector('.bookmarks[aria-busy]')).toBeNull()
+    expect(location.hash).toBe('')
   })
 
-  it('keeps edit mode when a dialog or drawer is open, and leaves once it closes', () => {
+  it('still enters safe mode on three Escape presses', () => {
     renderLoaded()
-    press({ key: 'e' })
-    document.body.insertAdjacentHTML('beforeend', '<div class="modal-backdrop"></div>')
-    press({ key: 'Escape' })
-    expect(toolbar()).not.toBeNull()
-    document.body.querySelector('.modal-backdrop')!.remove()
-    press({ key: 'Escape' })
-    expect(toolbar()).toBeNull()
-  })
-
-  it('lets the context menu close on Escape without leaving edit mode at the same time', () => {
-    renderLoaded()
-    press({ key: 'e' })
-    document.body.insertAdjacentHTML('beforeend', '<div class="context-menu"></div>')
-    press({ key: 'Escape' })
-    expect(toolbar()).not.toBeNull()
-    document.body.querySelector('.context-menu')!.remove()
-    press({ key: 'Escape' })
-    expect(toolbar()).toBeNull()
-  })
-
-  it('still counts the Esc presses that leave edit mode towards 3×Esc safe mode', () => {
-    renderLoaded()
-    press({ key: 'e' })
-    expect(toolbar()).not.toBeNull()
     press({ key: 'Escape' })
     press({ key: 'Escape' })
+    expect(location.hash).toBe('')
     press({ key: 'Escape' })
-    expect(toolbar()).toBeNull()
     expect(safeBanner()).not.toBeNull()
     expect(location.hash).toBe('#safe')
   })

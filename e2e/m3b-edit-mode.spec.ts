@@ -1,6 +1,6 @@
 import { test, expect } from '@playwright/test'
 
-test('desktop edit mode is separate from settings and can be toggled with E', async ({ page }) => {
+test('the fresh desktop stays as it is when E is pressed: there is no edit mode', async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 900 })
   await page.clock.install({ time: new Date('2026-10-31T10:24:00Z') })
   await page.goto('/')
@@ -11,20 +11,20 @@ test('desktop edit mode is separate from settings and can be toggled with E', as
   await expect(page.locator('.shortcut')).toHaveCount(8)
   await expect(page.locator('.onboarding-actions button[data-primary]')).toHaveText('用 AI 创建')
   await expect(page.locator('.onboarding-actions button').filter({ hasText: '添加网站' })).not.toHaveAttribute('data-primary')
-  await expect(page).toHaveScreenshot('onboarding-fresh-1440x900.png')
 
+  // E used to enter a separate editing mode. Nothing on the page changes now.
+  const before = await page.locator('.bookmarks').innerHTML()
+  await page.locator('.settings-button').focus()
   await page.keyboard.press('e')
-  await expect(page.locator('.edit-toolbar')).toBeVisible()
-  await expect(page.locator('.mnt-layout')).toHaveAttribute('data-edit-mode', '')
-  await expect(page.locator('.mnt-widget-frame').first()).toHaveCSS('outline-style', 'dashed')
+  await expect(page.getByRole('navigation', { name: 'Desktop editing tools' })).toHaveCount(0)
+  await expect.poll(() => page.locator('.bookmarks').innerHTML()).toBe(before)
+  await expect(page.locator('.bookmarks')).not.toHaveAttribute('aria-busy')
 
-  await page.getByRole('navigation', { name: '桌面编辑工具' }).getByRole('button', { name: '完成', exact: true }).click()
-  await expect(page.locator('.edit-toolbar')).toHaveCount(0)
+  // Settings offers no button that sends the page into another mode either.
   await page.getByRole('button', { name: '设置' }).click()
-  await expect(page.locator('.edit-toolbar')).toHaveCount(0)
   await page.locator('#workbench-pane').getByRole('tab', { name: '画布与组件', exact: true }).click()
-  await page.locator('#workbench-pane').getByRole('button', { name: '编辑网站', exact: true }).click()
-  await expect(page.locator('.edit-toolbar')).toBeVisible()
+  await expect(page.locator('#workbench-pane').getByRole('button', { name: '编辑网站', exact: true })).toHaveCount(0)
+  await expect(page.locator('.bookmarks .add-shortcut')).toHaveCount(1)
 })
 
 test('onboarding card disappears after the user chooses an action', async ({ page }) => {

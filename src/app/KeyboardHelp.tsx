@@ -3,7 +3,7 @@ import type { Translate } from '../i18n'
 import '../i18n/lazy'
 
 const shortcuts = [
-  ['E', 'keyboard.edit'], ['A', 'keyboard.add'], [',', 'keyboard.settings'],
+  ['A', 'keyboard.add'], [',', 'keyboard.settings'],
   ['Ctrl/⌘\\', 'keyboard.workbench'], ['D', 'keyboard.theme'], ['/', 'keyboard.search'], ['?', 'keyboard.help'],
 ] as const
 

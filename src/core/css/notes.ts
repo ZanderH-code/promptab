@@ -15,7 +15,7 @@ export const CLASS_NOTES: Record<(typeof CSS_API_CLASSES)[number], Note> = {
   'mnt-root': { en: 'The page root. Theme variables and the background live here.', zh: '页面根容器；主题变量和背景在这里。' },
   'mnt-header': { en: 'The top bar with the settings button. Protected.', zh: '顶部栏，放着设置按钮；受保护。' },
   'mnt-settings-entry': { en: 'The settings button. Protected: custom CSS cannot hide, move or cover it.', zh: '设置按钮；受保护，CSS 无法隐藏、移动或遮挡它。' },
-  'mnt-layout': { en: 'The responsive layout grid; carries template, breakpoint and edit-mode attributes.', zh: '响应式布局网格，带模板、断点和编辑模式属性。' },
+  'mnt-layout': { en: 'The responsive layout grid; carries template and breakpoint attributes.', zh: '响应式布局网格，带模板和断点属性。' },
   'mnt-area': { en: 'One named layout area. Carries `data-area` with its area name. Transparent by default.', zh: '一个具名布局区域，带 data-area；默认透明。' },
   'mnt-widget': { en: 'Every widget block. Combine with `data-widget` to pick one.', zh: '每个组件块；配合 data-widget 选中某一种组件。' },
   'mnt-widget-frame': { en: 'The same element as `.mnt-widget`: the transparent frame around one widget, carrying its type and ID.', zh: '与 .mnt-widget 是同一元素：组件外层的透明框，带组件类型和 ID。' },

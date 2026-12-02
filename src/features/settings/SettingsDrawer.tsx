@@ -45,7 +45,6 @@ type Props = {
   onQuickBackup?: () => void
   onToggleSafeMode?: () => void
   onApplyPreview?: () => void
-  onEnterEditMode?: () => void
 }
 
 const TAB_LABELS: Record<TabId, MessageKey> = {
@@ -155,7 +154,6 @@ export function SettingsDrawer({
   onQuickBackup,
   onToggleSafeMode,
   onApplyPreview = () => {},
-  onEnterEditMode = () => {},
 }: Props) {
   const [tab, setTab] = useState<TabId>(() => initialTab(initialSection))
   const [query, setQuery] = useState('')
@@ -258,8 +256,8 @@ export function SettingsDrawer({
     return () => window.removeEventListener('keydown', onKey)
   }, [onClose])
 
-  const handlers = useRef({ onPatch, onProfileChange, onWallpaperFile, onWallpaperFiles, onWallpaperVideoFile, onWallpaperRemove, onReset, onError, onApplyPreview, onEnterEditMode, onQuickBackup, onToggleSafeMode })
-  handlers.current = { onPatch, onProfileChange, onWallpaperFile, onWallpaperFiles, onWallpaperVideoFile, onWallpaperRemove, onReset, onError, onApplyPreview, onEnterEditMode, onQuickBackup, onToggleSafeMode }
+  const handlers = useRef({ onPatch, onProfileChange, onWallpaperFile, onWallpaperFiles, onWallpaperVideoFile, onWallpaperRemove, onReset, onError, onApplyPreview, onQuickBackup, onToggleSafeMode })
+  handlers.current = { onPatch, onProfileChange, onWallpaperFile, onWallpaperFiles, onWallpaperVideoFile, onWallpaperRemove, onReset, onError, onApplyPreview, onQuickBackup, onToggleSafeMode }
 
   const ctx: Ctx = {
     t, s, searching, initialAnchor: initialSection, wallpaperUrl, profile, mode: s.theme, store, safe: safeMode,
@@ -274,7 +272,7 @@ export function SettingsDrawer({
     onQuickBackup: () => handlers.current.onQuickBackup?.(),
     onToggleSafeMode: () => handlers.current.onToggleSafeMode?.(),
     change: (update, kind) => handlers.current.onProfileChange(update, kind),
-    layoutDrafts, onLayoutDraftsChange: setLayoutDrafts, onGridCommit: value => { ownGrid.current = gridSignature(value) }, movedWidgets, onMovedWidgets: setMovedWidgets, widgetCards, onWidgetCardsChange: setWidgetCards, defaults: defaultsProfile, onEnterEditMode: () => handlers.current.onEnterEditMode(),
+    layoutDrafts, onLayoutDraftsChange: setLayoutDrafts, onGridCommit: value => { ownGrid.current = gridSignature(value) }, movedWidgets, onMovedWidgets: setMovedWidgets, widgetCards, onWidgetCardsChange: setWidgetCards, defaults: defaultsProfile,
   }
 
   const sections = useMemo(() => {
