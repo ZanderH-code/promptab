@@ -12,6 +12,7 @@ A customizable new tab for themes, bookmarks, search, and daily tools.
 
 - Arrange clocks, dates, week numbers, search, shortcuts, bookmark groups, and widgets in flexible layouts.
 - Open bookmark groups in folder dialogs, with keyboard navigation and focus restoration.
+- Rearrange websites directly, with no edit mode: drag to reorder, drop on another website to make a folder, drag to Remove or Edit at the top, or use "Move to…" from the menu with one tap or the keyboard. Select several websites to move or remove them together; every change can be undone.
 - Browse the public theme gallery, preview themes, and try them in the hosted web app. Install the web app as a PWA.
 - Customize colors, fonts, shapes, and CSS; export theme packs or save themes locally.
 - Use local image and video wallpapers, and rotate selected wallpapers.
@@ -60,6 +61,7 @@ Promptab stores data in browser-managed extension storage. It has no Promptab ac
 
 - 灵活安排时钟、日期、周数、搜索、快捷方式、书签分组和组件。
 - 在文件夹弹窗中打开书签分组，支持键盘操作并在关闭后恢复焦点。
+- 无需进入编辑模式即可直接整理网站：拖动排序，拖到另一个网站上合成文件夹，拖到顶部的“移除”或“编辑”，也可在菜单里用“移动到…”一点即放或用键盘放置。可多选网站一起移动或移除；每次改动都能撤销。
 - 浏览公开主题画廊并预览主题，也可在网页版试用；网页版支持安装为 PWA。
 - 自定义颜色、字体、形状和 CSS；导出主题包，或在本地保存主题。
 - 使用本地图片或视频壁纸，并轮换所选壁纸。

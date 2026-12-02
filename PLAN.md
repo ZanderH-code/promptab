@@ -1,5 +1,9 @@
 # Promptab：产品与实施计划 v2
 
+## Release status — 0.30.0
+
+0.30.0 replaces the website-grid edit mode with direct editing (docs/plans/modeless-edit.md, PRs #57–#62): one state-machine drag for mouse, touch and pen with live reflow, merge-into-folder, top Remove/Edit drop targets, "Move to…" one-tap and keyboard placing, website/group/page menus that cover every former edit-mode action, multi-select with one-step undo, and the deletion of edit mode and @dnd-kit. Startup JS is 453,120 B against a 453,027 B baseline, so the new editing costs about 100 B net once @dnd-kit and edit mode are gone. Permissions and data use are unchanged. 0.29.1 is live in Edge Add-ons and the Chrome Web Store.
+
 ## Release status — 0.29.1
 
 0.29.1 makes Google Drive sync reach pages that are already open: a visible page re-checks Drive every 30 seconds and on window focus, and an unchanged state file is answered from the last download, so polling costs one metadata listing. Permissions and data use are unchanged. 0.29.0 is live in Edge Add-ons and the Chrome Web Store.
