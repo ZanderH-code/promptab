@@ -20,7 +20,8 @@ export type ShortcutGridProps = {
   onEdit: (shortcut: Shortcut) => void; onRemove: (shortcut: Shortcut) => void; onMove: (shortcut: Shortcut) => void; onAdd: (groupId?: string) => void
   onContextMenu: (event: ContextMenuEvent, shortcut: Shortcut) => void
   onCloseMenu: () => void
-  onGroupContextMenu: (event: ContextMenuEvent, group: Group) => void
+  /** `folders` is true in folder display: the first group is the page's grid and the rest are folder tiles. */
+  onGroupContextMenu: (event: ContextMenuEvent, group: Group, options?: { folders: boolean }) => void
   onboarding: boolean; onOnboardingAction: (action: OnboardingAction) => void
   /** Folders (default) keep extra groups behind a folder tile; sections show every group under its heading. */
   groupDisplay?: 'folders' | 'sections'; openAll?: boolean; onOpenAll?: (group: Group) => void
@@ -70,6 +71,7 @@ function DisplayGrid({ groups, shortcuts, editing, onboarding, onOnboardingActio
   const visibleGroups = source === 'all' ? shown : shown.filter(group => group.id === source)
   const folderMode = !editing && source === 'all' && visibleGroups.length >= 2 && groupDisplay !== 'sections'
   const hasItems = visibleGroups.some(group => group.items.length > 0)
+  const groupMenu = (event: ContextMenuEvent, group: Group) => onGroupContextMenu(event, group, { folders: folderMode })
 
   // Slide tiles to where a reflow put them; the engine also re-measures the targets for the gesture.
   const placed = useRef(new Map<string, { x: number; y: number }>())
@@ -104,13 +106,13 @@ function DisplayGrid({ groups, shortcuts, editing, onboarding, onOnboardingActio
   return <div ref={root} className={`bookmarks mnt-group mnt-bookmark-${style}`} style={{ '--mnt-columns': maxColumns, '--mnt-grid-max-width': `${maxColumns * 192 - 12}px` } as CSSProperties} aria-busy={editing || undefined} data-display-drag={editing ? undefined : ''} data-reduce-motion={reducedMotion || undefined} onPointerOver={warm} onTouchStart={warm} onFocus={warm}>
     {onboarding && !hasItems && <OnboardingCard t={t} onAction={onOnboardingAction} />}
     {(folderMode ? visibleGroups.slice(0, 1) : visibleGroups).map(group => { const parts = headingParts(group, openAll, !!onOpenAll); return <div key={group.id} className="mnt-group-section" data-drop-group={group.id}>
-      {(showGroupTitles || editing) && (parts.any || editing) && !(onboarding && group.items.length === 0) && <GroupMenuTrigger group={group} className={`shortcuts-heading mnt-group-title ${showGroupTitles ? '' : 'mnt-group-title-hidden'}`} ariaLabel={t('groups.menuLabel', { name: groupName(group) })} onGroupContextMenu={onGroupContextMenu}>
+      {(showGroupTitles || editing) && (parts.any || editing) && !(onboarding && group.items.length === 0) && <GroupMenuTrigger group={group} className={`shortcuts-heading mnt-group-title ${showGroupTitles ? '' : 'mnt-group-title-hidden'}`} ariaLabel={t('groups.menuLabel', { name: groupName(group) })} onGroupContextMenu={groupMenu}>
         {!folderMode && (editing || group.collapsed || groups.length > 1) ? <button type="button" className={editing ? undefined : 'mnt-group-toggle'} aria-expanded={!group.collapsed} aria-label={t(group.collapsed ? 'groups.expand' : 'groups.collapse', { name: groupName(group) })} onClick={() => onGroups(current => current.map(g => g.id === group.id ? { ...g, collapsed: !g.collapsed } : g))}>{group.collapsed ? '▸' : '▾'}</button> : null}
         {(parts.name || editing) && <span className="mnt-group-name">{groupName(group)}</span>}{!editing && parts.open && onOpenAll && <OpenAllButton group={group} label={t('groups.openAllNamed', { name: groupName(group) })} text={t('groups.openAll')} onOpenAll={onOpenAll} />}<span className="line" /><span className="count">{String(group.items.length).padStart(2, '0')}</span>        {editing && <div className="group-actions"><button type="button" aria-label={t('groups.rename')} disabled><Pencil size={15} aria-hidden="true" /></button><button type="button" aria-label={t('groups.delete')} disabled><X size={15} aria-hidden="true" /></button></div>}
       </GroupMenuTrigger>}
       {(folderMode || !group.collapsed) && <div className="grid" data-group={group.id} style={{ '--mnt-item-count': group.items.length + (folderMode ? visibleGroups.length - 1 : 0) + (showAdd && group === visibleGroups[0] ? 1 : 0), '--mnt-columns': maxColumns, '--mnt-grid-max-width': `${maxColumns * 192 - 12}px` } as CSSProperties}>
         {tiles(group, group.items.map(stored => names.get(stored.id) ?? stored), 'shortcut-wrap')}
-        {folderMode && <Suspense fallback={null}>{visibleGroups.slice(1).map(folder => <BookmarkFolder key={folder.id} grid={grid} group={folder} name={groupName(folder)} shortcuts={shortcuts} style={style} iconColor={iconColor} reduceMotion={reduceMotion} reduceTransparency={reduceTransparency} t={t} onContextMenu={onGroupContextMenu} renderItems={items => tiles(folder, items, 'mnt-folder-dialog-item')} />)}</Suspense>}
+        {folderMode && <Suspense fallback={null}>{visibleGroups.slice(1).map(folder => <BookmarkFolder key={folder.id} grid={grid} group={folder} name={groupName(folder)} shortcuts={shortcuts} style={style} iconColor={iconColor} reduceMotion={reduceMotion} reduceTransparency={reduceTransparency} t={t} onContextMenu={groupMenu} renderItems={items => tiles(folder, items, 'mnt-folder-dialog-item')} />)}</Suspense>}
         {(editing || (showAdd && group === visibleGroups[0])) && !(onboarding && group.items.length === 0) && <button className="add-shortcut" onClick={() => onAdd(group.id)}><span><Plus size={24} strokeWidth={1.5} aria-hidden="true" /></span>{t('shortcuts.add')}</button>}
       </div>}
     </div> })}

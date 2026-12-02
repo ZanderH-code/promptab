@@ -40,6 +40,28 @@ test('edit mode has no serious accessibility violations', async ({ page }) => {
   await audit(page, 'edit mode')
 })
 
+test('menus and placing a website have no serious accessibility violations', async ({ page }) => {
+  await seedExistingUser(page)
+  await page.goto('/')
+  await expect(page.locator('.clock')).toBeVisible()
+  const website = page.locator('.bookmarks [data-sortable-id] a').first()
+  await website.click({ button: 'right' })
+  await expect(page.getByRole('menu')).toBeVisible()
+  await audit(page, 'website menu')
+  await page.getByRole('menuitem', { name: '移动到…' }).click()
+  await expect(page.locator('.mnt-placing-banner')).toBeVisible()
+  await audit(page, 'placing')
+  await page.keyboard.press('Escape')
+  await expect(page.locator('.mnt-placing-banner')).toHaveCount(0)
+  await page.locator('.bookmarks .mnt-group-title').first().click({ button: 'right' })
+  await expect(page.getByRole('menu')).toBeVisible()
+  await audit(page, 'group menu')
+  await page.keyboard.press('Escape')
+  await page.locator('.app').click({ button: 'right', position: { x: 10, y: 10 } })
+  await expect(page.getByRole('menu')).toBeVisible()
+  await audit(page, 'background menu')
+})
+
 for (const tab of tabs) {
   test(`settings ${tab} has no serious accessibility violations`, async ({ page }) => {
     await seedExistingUser(page)

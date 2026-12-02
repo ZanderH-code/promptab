@@ -71,6 +71,7 @@ export function registerGrid(grid: GridId, binding: { current: GridBinding }) {
 }
 export const bindingOf = (grid: GridId | undefined) => grid ? grids.get(grid)?.current : undefined
 export const bindings = () => [...grids.values()].map(binding => binding.current)
+export const gridIds = () => [...grids.keys()]
 
 export const openFolder = (grid: GridId, group: GroupId | null) => gestureStore.setState({ folder: group ? { grid, group } : null })
 export const clearPending = () => { if (gestureStore.getState().pending.length) gestureStore.setState({ pending: [] }) }

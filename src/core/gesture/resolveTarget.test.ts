@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { placeableTargets, resolveTarget } from './resolveTarget'
 import type { Point, SiteId, Target } from './types'
-import { DESK, EDIT, FOLD, FOLDER, HEADER, PAGE, REMOVE, SECT, dialogLayout, iconCentre, layout, leftOf, rightOf, site } from './testLayout'
+import { DESK, EDIT, FOLD, FOLDER, HEADER, PAGE, REMOVE, SECT, cellAt, dialogLayout, iconCentre, layout, leftOf, rightOf, site } from './testLayout'
 
 const slot = (before: string | null, group = DESK): Target => ({ kind: 'slot', slot: { group, before: before === null ? null : site(before) } })
 const carry = (...ids: string[]) => ids.map(site) as SiteId[]
@@ -50,6 +50,15 @@ describe('placeableTargets', () => {
     expect(placeableTargets(layout, carry('b'))).toEqual([
       slot('a'), slot('c'), slot('d'), slot('e'), slot(null), { kind: 'into', group: FOLD }, { kind: 'into', group: SECT },
     ])
+  })
+  it('walks sections top to bottom: a shown group is reached through its slots, not its header', () => {
+    const sections = {
+      ...layout,
+      cells: [cellAt('a', DESK, 0, 0), cellAt('b', DESK, 1, 0), cellAt('s1', SECT, 0, 2), cellAt('s2', SECT, 1, 2)],
+      folders: [],
+      headers: [{ group: DESK, rect: { left: 0, top: 60, right: 400, bottom: 90 } }, { group: SECT, rect: { left: 0, top: 360, right: 400, bottom: 390 } }],
+    }
+    expect(placeableTargets(sections, carry('a'))).toEqual([slot('b'), slot(null), slot('s1', SECT), slot('s2', SECT), slot(null, SECT)])
   })
   it('lists only the dialog while it is open', () => {
     expect(placeableTargets(dialogLayout, carry('f1'))).toEqual([slot('f2', FOLD), slot(null, FOLD)])

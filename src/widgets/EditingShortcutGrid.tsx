@@ -1,5 +1,5 @@
 import { ArrowDown, ArrowDownAZ, ArrowRight, ArrowUp, Pencil, Plus, X } from 'lucide-react'
-import { useEffect, useRef, useState, type CSSProperties } from 'react'
+import { useRef, useState, type CSSProperties } from 'react'
 import { DndContext, KeyboardSensor, MouseSensor, TouchSensor, closestCorners, pointerWithin, useDroppable, useSensor, useSensors, type CollisionDetection, type DragEndEvent, type DragMoveEvent } from '@dnd-kit/core'
 import { SortableContext, rectSortingStrategy, sortableKeyboardCoordinates } from '@dnd-kit/sortable'
 import type { Group, ShortcutGridProps } from './ShortcutGrid'
@@ -9,6 +9,7 @@ import { OnboardingCard } from './OnboardingCard'
 import { moveBookmarks } from '../core/gesture/moveBookmarks'
 import { reorderGroup, sortItemsByName } from './groupOrder'
 import { FormDialog } from '../ui/FormDialog'
+import { GroupDialog, type GroupDialogState } from './GroupDialog'
 import '../i18n/lazy'
 
 type Props = ShortcutGridProps
@@ -28,7 +29,7 @@ export function EditingShortcutGrid({ groups, shortcuts, onboarding, onOnboardin
   const present = new Set(groups.flatMap(group => group.items.map(item => item.id)))
   const selected = picked.filter(id => present.has(id))
   const visibleGroups = source === 'all' ? groups : groups.filter(group => group.id === source)
-  const [dialog, setDialog] = useState<{ kind: 'name'; id?: string; value: string; invalid?: boolean } | { kind: 'delete-group'; id: string } | { kind: 'delete-selected' } | null>(null)
+  const [dialog, setDialog] = useState<GroupDialogState | { kind: 'delete-selected' } | null>(null)
   const sensors = useSensors(
     useSensor(MouseSensor, { activationConstraint: { distance: 6 } }),
     useSensor(TouchSensor, { activationConstraint: { delay: 350, tolerance: 8 } }),
@@ -36,16 +37,6 @@ export function EditingShortcutGrid({ groups, shortcuts, onboarding, onOnboardin
   )
   const dragTarget = useRef<{ id: string; startX: number; startY: number; x: number; y: number } | null>(null)
   const names = new Map(shortcuts.map(item => [item.id, item]))
-  // The edit toolbar's "Add group" asks the first bookmarks grid on the page to open its name dialog.
-  useEffect(() => {
-    const addGroup = (event: Event) => {
-      if (event.defaultPrevented) return
-      event.preventDefault()
-      setDialog({ kind: 'name', value: '' })
-    }
-    window.addEventListener('mnt:add-group', addGroup)
-    return () => window.removeEventListener('mnt:add-group', addGroup)
-  }, [])
   const update = (fn: (groups: Group[]) => Group[]) => onGroups(fn)
   const move = (ids: string[], group: string, before?: string) => update(current => moveBookmarks(current, ids, group, before))
   function dragStart({ active }: import('@dnd-kit/core').DragStartEvent) {
@@ -119,7 +110,7 @@ export function EditingShortcutGrid({ groups, shortcuts, onboarding, onOnboardin
             <button type="button" aria-label={t('groups.moveUpNamed', { name: groupName(group) })} disabled={groupIndex(group.id) <= 0} onClick={() => reorder(group.id, -1)}><ArrowUp size={15} aria-hidden="true" /></button>
             <button type="button" aria-label={t('groups.moveDownNamed', { name: groupName(group) })} disabled={groupIndex(group.id) >= groups.length - 1} onClick={() => reorder(group.id, 1)}><ArrowDown size={15} aria-hidden="true" /></button>
             <button type="button" aria-label={t('groups.sortAZNamed', { name: groupName(group) })} disabled={group.items.length < 2} onClick={() => sortGroup(group)}><ArrowDownAZ size={15} aria-hidden="true" /></button>
-            <button type="button" aria-label={t('groups.rename')} onClick={() => setDialog({ kind: 'name', id: group.id, value: groupName(group) })}><Pencil size={15} aria-hidden="true" /></button><button type="button" aria-label={t('groups.delete')} onClick={() => setDialog({ kind: 'delete-group', id: group.id })}><X size={15} aria-hidden="true" /></button>
+            <button type="button" aria-label={t('groups.rename')} onClick={() => setDialog({ kind: 'name', id: group.id, value: groupName(group) })}><Pencil size={15} aria-hidden="true" /></button><button type="button" aria-label={t('groups.delete')} onClick={() => setDialog({ kind: 'delete', id: group.id })}><X size={15} aria-hidden="true" /></button>
           </div>
         </GroupMenuTrigger>}
         {!group.collapsed && <div className="grid" style={{ '--mnt-item-count': group.items.length + (showAdd && group === visibleGroups[0] ? 1 : 0), '--mnt-columns': maxColumns, '--mnt-grid-max-width': `${maxColumns * 192 - 12}px` } as CSSProperties}>
@@ -134,25 +125,11 @@ export function EditingShortcutGrid({ groups, shortcuts, onboarding, onOnboardin
       </DropGroup>)}
       </SortableContext>
     </DndContext>
-    {dialog && <FormDialog
-      title={dialog.kind === 'name' ? t(dialog.id ? 'groups.rename' : 'groups.add') : t(dialog.kind === 'delete-group' ? 'groups.delete' : 'groups.deleteSelected')}
-      cancelLabel={t('common.cancel')} submitLabel={t(dialog.kind === 'name' ? 'groups.save' : 'groups.confirm')} danger={dialog.kind !== 'name'} focusSubmit={dialog.kind !== 'name'}
-      onCancel={() => setDialog(null)}
-      onSubmit={() => {
-        if (dialog.kind === 'name') {
-          const name = dialog.value.trim()
-          if (!name) { setDialog({ ...dialog, invalid: true }); return }
-          if (dialog.id) update(current => current.map(g => { if (g.id !== dialog.id) return g; const { builtinName: _builtinName, ...rest } = g; return { ...rest, name } }))
-          else update(current => [...current, { id: crypto.randomUUID(), name, collapsed: false, items: [] }])
-        } else if (dialog.kind === 'delete-group') { update(current => current.filter(g => g.id !== dialog.id)); setSelected([]) }
-        else { update(current => current.map(g => ({ ...g, items: g.items.filter(item => !selected.includes(item.id)) }))); setSelected([]) }
-        setDialog(null)
-      }}>
-      {dialog.kind === 'name'
-        ? <><label className="stack">{t('groups.name')}<input autoFocus maxLength={60} value={dialog.value} aria-invalid={dialog.invalid || undefined} aria-describedby={dialog.invalid ? 'group-name-error' : undefined} onChange={event => setDialog({ ...dialog, value: event.target.value, invalid: false })} /></label>
-        {dialog.invalid && <small id="group-name-error" role="alert" className="mnt-form-error">{t('groups.nameRequired')}</small>}</>
-        : <p>{t(dialog.kind === 'delete-group' ? 'groups.confirmDelete' : 'groups.confirmSelected')}</p>}
+    {dialog?.kind === 'delete-selected' && <FormDialog title={t('groups.deleteSelected')} cancelLabel={t('common.cancel')} submitLabel={t('groups.confirm')} danger focusSubmit onCancel={() => setDialog(null)}
+      onSubmit={() => { update(current => current.map(g => ({ ...g, items: g.items.filter(item => !selected.includes(item.id)) }))); setSelected([]); setDialog(null) }}>
+      <p>{t('groups.confirmSelected')}</p>
     </FormDialog>}
+    {dialog && dialog.kind !== 'delete-selected' && <GroupDialog dialog={dialog} t={t} onChange={setDialog} onGroups={update} />}
     {!groups.length && !onboarding && <button className="add-shortcut" onClick={() => onAdd()}><span><Plus size={24} aria-hidden="true" /></span>{t('shortcuts.add')}</button>}
     {onboarding && hasItems && <OnboardingCard t={t} onAction={onOnboardingAction} hasWebsites />}
   </div>
