@@ -55,7 +55,12 @@ function SearchControls({ ctx }: { ctx: Ctx }) {
               }
             }}
             onKeyDown={event => {
-              if (event.key === 'Enter' || event.key === 'Escape') event.currentTarget.blur()
+              if (event.key === 'Enter') { event.currentTarget.blur(); return }
+              if (event.key !== 'Escape') return
+              // Escape drops an unsaved edit without committing it and keeps the drawer open; restore before blur so onBlur sees no change.
+              if (event.currentTarget.value !== s.searchTemplate) event.stopPropagation()
+              event.currentTarget.value = s.searchTemplate
+              event.currentTarget.blur()
             }}
           />
         </Row>

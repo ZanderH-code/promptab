@@ -1,4 +1,4 @@
-import { Search as SearchIcon, ArrowUpRight } from 'lucide-react'
+import { Search as SearchIcon, ArrowUpRight, X } from 'lucide-react'
 import { useRef, useState, type FormEvent, type KeyboardEvent, type MouseEvent } from 'react'
 import { searchUrl } from '../core/model'
 import { toMessageRef, type MessageRef, type Translate } from '../i18n'
@@ -12,12 +12,14 @@ type Props = {
   /** Page-owned text while finding, so the page can clear the box and the filter together. */
   findQuery?: string
   openInNewTab: boolean
+  /** The `/` hint shows only while the shortcut that focuses this box is on. */
+  shortcutsEnabled?: boolean
   t: Translate
   onContextMenu: (event: MouseEvent) => void
   onError: (error: MessageRef) => void
 }
 
-export function Search({ template, engineName, onFind, findQuery, openInNewTab, t, onContextMenu, onError }: Props) {
+export function Search({ template, engineName, onFind, findQuery, openInNewTab, shortcutsEnabled = true, t, onContextMenu, onError }: Props) {
   const [typed, setTyped] = useState('')
   const query = findQuery ?? typed
   const input = useRef<HTMLInputElement>(null)
@@ -51,8 +53,10 @@ export function Search({ template, engineName, onFind, findQuery, openInNewTab, 
   return (
     <form className="search mnt-search" onContextMenu={onContextMenu} onSubmit={submit}>
       <SearchIcon className="search-icon" size={20} strokeWidth={1.5} aria-hidden="true" />
-      <input ref={input} id="search" className="mnt-search-input" value={query} onChange={event => change(event.target.value)} onKeyDown={event => { if (event.key === 'Enter') remember(event); if (event.key === 'Escape' && query) { event.stopPropagation(); change('') } }} placeholder={onFind ? t(engineName ? 'search.placeholderFindEngine' : 'search.placeholderFind', { engine: engineName ?? '' }) : engineName ? t('search.placeholderEngine', { engine: engineName }) : t('search.placeholder')} aria-label={t('search.label')} />
-      <kbd>/</kbd>
+      <input ref={input} id="search" className="mnt-search-input" value={query} onChange={event => change(event.target.value)} onKeyDown={event => { if (event.key === 'Enter') remember(event); if (event.key === 'Escape') { event.stopPropagation(); if (query) change(''); else input.current?.blur() } }} placeholder={onFind ? t(engineName ? 'search.placeholderFindEngine' : 'search.placeholderFind', { engine: engineName ?? '' }) : engineName ? t('search.placeholderEngine', { engine: engineName }) : t('search.placeholder')} aria-label={t('search.label')} />
+      {query
+        ? <button type="button" className="search-clear" aria-label={t('search.clear')} title={t('search.clear')} onClick={() => { change(''); input.current?.focus() }}><X size={18} strokeWidth={1.5} aria-hidden="true" /></button>
+        : shortcutsEnabled && <kbd>/</kbd>}
       <button aria-label={t('search.submit')} title={t('search.submit')} onClick={remember} onAuxClick={event => { if (event.button === 1) { event.preventDefault(); go(true) } }}><ArrowUpRight size={20} strokeWidth={1.5} aria-hidden="true" /></button>
     </form>
   )

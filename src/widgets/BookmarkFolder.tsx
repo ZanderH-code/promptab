@@ -66,7 +66,7 @@ export function BookmarkFolder({ grid, group, name, shortcuts, style, iconColor,
   }, [open])
 
   useEffect(() => {
-    if (open && dialog.current && !dialog.current.contains(document.activeElement) && !document.querySelector('.context-menu')) {
+    if (open && dialog.current && !dialog.current.contains(document.activeElement) && !document.querySelector('.context-menu') && !document.querySelector('.modal-backdrop')) {
       ;(dialog.current.querySelector<HTMLElement>('.mnt-folder-dialog-grid a[href]') ?? closeButton.current)?.focus()
     }
   }, [items, open])
@@ -87,7 +87,7 @@ export function BookmarkFolder({ grid, group, name, shortcuts, style, iconColor,
       }
     }
     const keepFocusInsideModal = (event: FocusEvent) => {
-      if (!(event.target instanceof HTMLElement) || dialog.current?.contains(event.target) || event.target.closest('.context-menu')) return
+      if (!(event.target instanceof HTMLElement) || dialog.current?.contains(event.target) || event.target.closest('.context-menu, .modal-backdrop')) return
       ;(dialog.current?.querySelector<HTMLElement>('.mnt-folder-dialog-grid a[href]') ?? closeButton.current)?.focus()
     }
     document.addEventListener('keydown', keepMenuTabInsideDialog, true)

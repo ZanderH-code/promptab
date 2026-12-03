@@ -21,6 +21,7 @@ export const en: Record<BaseMessageKey, string> = {
   'search.submit': 'Submit search',
   'search.findNone': 'No websites match “{query}”',
   'search.findClear': 'Clear',
+  'search.clear': 'Clear search',
 
   'edit.addWidget': 'Add widget',
   'greeting.transition.morning': "It's a quiet {weekday} morning",

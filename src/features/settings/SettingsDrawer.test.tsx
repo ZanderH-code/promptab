@@ -272,6 +272,19 @@ describe('SettingsDrawer search', () => {
     expect(screen.getByRole('textbox', { name: /Custom URL/ })).toBeInTheDocument()
   })
 
+  it('reverts an edited custom URL on Escape without saving it or closing the drawer', () => {
+    const template = 'https://www.baidu.com/s?wd={query}'
+    const props = setup({ initialSection: 'search', settings: { searchTemplate: template } })
+    const field = screen.getByRole('textbox', { name: /Custom URL/ })
+    field.focus()
+    fireEvent.change(field, { target: { value: 'https://example.com/?q={query}' } })
+    fireEvent.keyDown(field, { key: 'Escape' })
+    expect(field).toHaveValue(template)
+    expect(field).not.toHaveFocus()
+    expect(props.onPatch).not.toHaveBeenCalled()
+    expect(props.onClose).not.toHaveBeenCalled()
+  })
+
   it('keeps a saved Baidu template as a Custom setting', () => {
     setup({ initialSection: 'search', settings: { searchTemplate: 'https://www.baidu.com/s?wd={query}' } })
     expect(screen.getByRole('textbox', { name: /Custom URL/ })).toBeInTheDocument()
@@ -381,6 +394,20 @@ describe('SettingsDrawer appearance', () => {
     fireEvent.blur(radius)
     expect(props.onProfileChange).not.toHaveBeenCalled()
     expect(radius).toHaveValue(14)
+  })
+
+  it('reverts an edited hex value on Escape without saving it or closing the drawer', () => {
+    const props = setup({ initialSection: 'appearance' })
+    const hex = screen.getByRole('textbox', { name: 'Accent color hex value' })
+    const saved = (hex as HTMLInputElement).value
+    fireEvent.change(hex, { target: { value: '#12' } })
+    fireEvent.keyDown(hex, { key: 'Escape' })
+    expect(hex).toHaveValue(saved)
+    expect(props.onClose).not.toHaveBeenCalled()
+    fireEvent.blur(hex)
+    expect(props.onProfileChange).not.toHaveBeenCalled()
+    fireEvent.keyDown(hex, { key: 'Escape' })
+    expect(props.onClose).toHaveBeenCalledTimes(1)
   })
 
   it('applies a preset as one preset change', () => {

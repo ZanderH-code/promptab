@@ -141,7 +141,11 @@ export function ColorField({ label, value, t, onChange, changed, onReset, resetL
         <input
           className="sd-hex" value={text} spellCheck={false} maxLength={7} aria-label={t('settings.hexOf', { label })}
           onChange={event => setText(event.target.value)} onBlur={commit}
-          onKeyDown={event => { if (event.key === 'Enter') { event.preventDefault(); commit() } }}
+          onKeyDown={event => {
+            if (event.key === 'Enter') { event.preventDefault(); commit() }
+            // Escape drops an unsaved edit first; with nothing to drop it falls through and closes the drawer.
+            else if (event.key === 'Escape' && text !== value) { event.stopPropagation(); setText(value) }
+          }}
         />
       </span>
     </Row>

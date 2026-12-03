@@ -109,6 +109,7 @@ export function BackupSection({ settings, t, onError, recovery = false, embedded
     if (!folderHandle) return
     setBusy(true)
     setStatus(null)
+    setUndoState(null)
     try {
       const granted = await ensureFolderPermission(folderHandle, 'readwrite')
       if (!granted) {
@@ -134,6 +135,7 @@ export function BackupSection({ settings, t, onError, recovery = false, embedded
   async function exportFile() {
     setBusy(true)
     setStatus(null)
+    setUndoState(null)
     try {
       const { persistence } = createAppProfileStorage()
       const json = await createBackupV2Service({ profiles: persistence, assets, themes: createAppThemeLibrary() }).exportBackup()
@@ -153,6 +155,7 @@ export function BackupSection({ settings, t, onError, recovery = false, embedded
   async function analyze(read: () => Promise<string>, fileName?: string) {
     setBusy(true)
     setStatus(null)
+    setUndoState(null)
     setPending(null)
     let fallback: MessageKey = 'error.backupFile'
     try {
@@ -400,7 +403,7 @@ export function BackupSection({ settings, t, onError, recovery = false, embedded
             <button type="button" className="reset" disabled={busy} onClick={() => setPending(null)}>{t('backup.cancel')}</button>
           </div>
         </div>}
-        {status && <p role="status">{t(status)} {undoState && <button type="button" disabled={busy} onClick={() => void undoRestore()}>{t('undo.action')}</button>}</p>}
+        {status && <p role="status">{t(status)} {undoState && <button type="button" className="sd-button" disabled={busy} onClick={() => void undoRestore()}>{t('undo.action')}</button>}</p>}
       </section>
       {!recovery && <SyncSection settings={settings} store={store} />}
       {dialog}

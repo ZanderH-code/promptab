@@ -60,6 +60,8 @@ export function useAiConnection() {
   const [saved, setSaved] = useState(readSaved)
   const [rememberSession, setRememberSessionState] = useState(readSessionRemember)
   const [key, setKeyState] = useState(readSessionKey)
+  // Each provider keeps its own key, so switching never sends one provider's key to another.
+  const keys = useRef<Partial<Record<ByokProvider, string>>>({ [saved.provider]: key })
   const [sending, setSending] = useState(false)
   const [error, setError] = useState<ByokErrorState | null>(null)
   const pending = useRef<AbortController | null>(null)
@@ -72,9 +74,23 @@ export function useAiConnection() {
   })
 
   const setKey = (nextKey: string) => {
+    keys.current[saved.provider] = nextKey
     setKeyState(nextKey)
     if (rememberSession) {
       try { sessionStorage.setItem(SESSION_KEY, nextKey) } catch { /* Ignore session storage errors. */ }
+    }
+  }
+
+  const setProvider = (provider: ByokProvider) => {
+    const nextKey = keys.current[provider] ?? ''
+    setError(null)
+    setKeyState(nextKey)
+    save({ provider })
+    if (rememberSession) {
+      try {
+        if (nextKey) sessionStorage.setItem(SESSION_KEY, nextKey)
+        else sessionStorage.removeItem(SESSION_KEY)
+      } catch { /* Ignore session storage errors. */ }
     }
   }
 
@@ -136,7 +152,7 @@ export function useAiConnection() {
 
   return {
     method: saved.method, setMethod: (method: AiMethod) => { cancel(); setError(null); save({ method }) },
-    provider: saved.provider, setProvider: (provider: ByokProvider) => { setError(null); save({ provider }) },
+    provider: saved.provider, setProvider,
     baseUrl: saved.baseUrl, setBaseUrl: (baseUrl: string) => { setError(null); save({ baseUrl }) },
     baseCheck,
     model, setModel: (value: string) => save({ models: { ...saved.models, [saved.provider]: value } }),

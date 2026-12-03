@@ -22,6 +22,7 @@ export const zhCN = {
   'search.submit': '提交搜索',
   'search.findNone': '没有与“{query}”匹配的网站',
   'search.findClear': '清除',
+  'search.clear': '清除搜索',
 
   'edit.addWidget': '添加组件',
   'greeting.transition.morning': '现在是{weekday}早晨',
