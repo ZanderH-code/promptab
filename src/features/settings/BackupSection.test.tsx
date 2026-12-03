@@ -1,5 +1,6 @@
 // @vitest-environment jsdom
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
+import type { ComponentProps } from 'react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { defaults } from '../../core/model'
 import { translate } from '../../i18n'
@@ -17,6 +18,8 @@ vi.mock('../../storage/backup-v2', () => ({
     importFullIntoStore: vi.fn(),
   }),
 }))
+
+vi.mock('../../ui/download', () => ({ downloadJson: vi.fn() }))
 
 vi.mock('../../app/useSettings', () => ({
   assets: {},
@@ -154,5 +157,26 @@ describe('BackupSection', () => {
     expect(screen.queryByRole('heading', { name: 'Backup & import' })).toBeNull()
     expect(screen.queryByRole('button', { name: 'Export backup' })).toBeNull()
     expect(screen.getByRole('button', { name: 'Import backup' })).toBeTruthy()
+  })
+
+  it('drops the Undo for a restore once a later export replaces the status', async () => {
+    const t = (key: Parameters<typeof translate>[1], params?: Parameters<typeof translate>[2]) => translate('en', key, params)
+    const backupJson = JSON.stringify({ kind: 'promptab-backup', format: 2, exportedAt: '2026-11-01T10:00:00.000Z', profiles: [{ meta: { id: 'p1' }, background: { type: 'color' }, bookmarks: { groups: [] } }] })
+    analyzeBackup.mockResolvedValue({ format: 2, activeProfileId: 'p1', incoming: [{ id: 'p1', name: 'Main' }], retained: [], archived: [], restored: [], assetCount: 0 })
+    exportBackup.mockResolvedValue(backupJson)
+    const store = { getState: () => ({ activeProfileId: 'p1', revision: 3 }) } as unknown as NonNullable<ComponentProps<typeof BackupSection>['store']>
+    render(<BackupSection settings={{ ...defaults, language: 'en' }} t={t} onError={vi.fn()} store={store} />)
+
+    const file = new File([backupJson], 'promptab-2026-11-01.json', { type: 'application/json' })
+    Object.defineProperty(file, 'text', { value: async () => backupJson })
+    fireEvent.drop(screen.getByRole('group', { name: translate('en', 'backup.dropLabel') }), { dataTransfer: { types: ['Files'], files: [file] } })
+    fireEvent.click(await screen.findByRole('button', { name: translate('en', 'backup.restore') }))
+    fireEvent.click(await screen.findByRole('button', { name: translate('en', 'common.continue') }))
+    const undo = await screen.findByRole('button', { name: translate('en', 'undo.action') })
+    expect(undo.className).toBe('sd-button')
+
+    fireEvent.click(screen.getByRole('button', { name: translate('en', 'settings.export') }))
+    await waitFor(() => expect(screen.getByRole('status').textContent).toContain(translate('en', 'backup.exported')))
+    expect(screen.queryByRole('button', { name: translate('en', 'undo.action') })).toBeNull()
   })
 })

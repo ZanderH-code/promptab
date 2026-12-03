@@ -1,5 +1,9 @@
 # Promptab：产品与实施计划 v2
 
+## Release status — 0.30.1
+
+0.30.1 ships 10 independently triaged UX and accessibility fixes: editing a website inside an open folder keeps modal focus; right-clicking Search opens Search settings and Date gets the clock menu; light-mode danger confirm buttons and dark-mode form errors meet readable contrast; the search box gains a focus ring, a clear button, shortcut-aware `/` hint and Safe-Mode-safe Escape blur; list/minimal/card multi-select checkmarks anchor to the icon; context menus dismiss on outside press and Tab, stop Escape propagation, and use 44px touch targets; undo and error toasts stack in one safe-area container with desktop Workbench offset; backup inline Undo is styled and clears on export/analyze; BYOK API keys stay scoped per provider; and Escape in ColorField hex and custom search URL fields reverts without committing or closing Settings. Startup JS is 455,291 B (under the 480,000 B budget). Permissions and data use are unchanged. 0.30.0 is live in Edge Add-ons and the Chrome Web Store.
+
 ## Release status — 0.30.0
 
 0.30.0 replaces the website-grid edit mode with direct editing (docs/plans/modeless-edit.md, PRs #57–#62): one state-machine drag for mouse, touch and pen with live reflow, merge-into-folder, top Remove/Edit drop targets, "Move to…" one-tap and keyboard placing, website/group/page menus that cover every former edit-mode action, multi-select with one-step undo, and the deletion of edit mode and @dnd-kit. Startup JS is 453,120 B against a 453,027 B baseline, so the new editing costs about 100 B net once @dnd-kit and edit mode are gone. Permissions and data use are unchanged. 0.29.1 is live in Edge Add-ons and the Chrome Web Store.

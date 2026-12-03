@@ -65,6 +65,20 @@ describe('bookmark folders', () => {
     expect(opener).toHaveAttribute('aria-expanded', 'false')
   })
 
+  it('lets a modal opened over the folder keep focus', async () => {
+    render(<ShortcutGrid {...makeProps([first, second])} />)
+    fireEvent.click(await screen.findByRole('button', { name: `Open folder ${second.name.trim()} with 2 websites` }))
+    const dialog = screen.getByRole('dialog', { name: second.name.trim() })
+    const backdrop = document.body.appendChild(document.createElement('div'))
+    backdrop.className = 'modal-backdrop'
+    const field = backdrop.appendChild(document.createElement('input'))
+    field.focus()
+    fireEvent.focusIn(field)
+    expect(field).toHaveFocus()
+    expect(dialog).toBeVisible()
+    backdrop.remove()
+  })
+
   it('closes on backdrop and displays a localized empty state', async () => {
     const empty = { ...second, name: 'Empty', items: [] }
     render(<ShortcutGrid {...makeProps([first, empty])} />)

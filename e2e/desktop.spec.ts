@@ -74,7 +74,7 @@ test('searches through the selected DuckDuckGo preset', async ({ page }) => {
   await page.getByRole('button', { name: '关闭设置' }).click()
   await page.locator('.mnt-search-input').fill('cats & dogs')
   const navigation = page.waitForURL('https://duckduckgo.com/?q=cats%20%26%20dogs')
-  await page.locator('.mnt-search button').click()
+  await page.getByRole('button', { name: '提交搜索' }).click()
   await navigation
   await expect(page).toHaveTitle('Intercepted search')
 })

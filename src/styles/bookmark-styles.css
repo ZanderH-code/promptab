@@ -46,6 +46,10 @@
     flex: none;
   }
   .mnt-bookmark-card .shortcut:hover .shortcut-icon { transform: none; }
+  /* Left-aligned icons: the selection check sits on the icon's top-right corner, not the centre of the row. */
+  .mnt-bookmark-list .mnt-select-mark { top: 2px; left: calc(8px + 40px - 14px); }
+  .mnt-bookmark-minimal .mnt-select-mark { top: 2px; left: calc(8px + 28px - 14px); }
+  .mnt-bookmark-card .mnt-select-mark { top: 6px; left: calc(12px + 32px - 14px); }
   .mnt-bookmark-card .shortcut .mnt-link-name {
     grid-column: 2;
     grid-row: 1;

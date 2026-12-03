@@ -42,7 +42,7 @@ const WB_WIDTH_KEY = 'promptab.workbench.width'
 const WB_DEFAULT_WIDTH = 430
 const WB_MIN_WIDTH = 360
 const WB_MAX_WIDTH = 560
-const BG_LONG_PRESS_EXCLUDED = 'a, button, input, textarea, select, [contenteditable]:not([contenteditable="false"]), [role="menu"], [role="dialog"], [data-sortable-id], .mnt-group-title, .mnt-folder-menu-trigger, [data-widget="clock"], [data-widget="search"]'
+const BG_LONG_PRESS_EXCLUDED = 'a, button, input, textarea, select, [contenteditable]:not([contenteditable="false"]), [role="menu"], [role="dialog"], [data-sortable-id], .mnt-group-title, .mnt-folder-menu-trigger, [data-widget="clock"], [data-widget="search"], [data-widget="date"]'
 
 function readWorkbenchWidth(): number {
   try {
@@ -445,7 +445,7 @@ export default function App() {
       if (action === 'add') setEditing(newShortcut('#b0a092'))
       else openSettings(action === 'import' || action === 'restore' ? 'data' : action === 'theme' ? 'appearance' : 'ai')
     },
-    onContextMenu: event => openMenu(event, 'clock'),
+    onContextMenu: (event, target) => openMenu(event, target),
     onGroups: update => run((st, id) => st.getState().updateProfile(id, p => ({ ...p, meta: { ...p.meta, updatedAt: new Date().toISOString() }, bookmarks: { ...p.bookmarks, groups: update(p.bookmarks.groups) } }), undefined, true)),
     onGroupContextMenu: (event, group, options) => openMenu(event, 'group', { group, folders: options?.folders }),
     onOpenAll: openGroupLinks,
@@ -576,8 +576,10 @@ export default function App() {
               launchGroupLinks(target)
             }}
           /></Suspense>}
-          {undoNotice && <div className="undo-toast" role="status"><span>{t('undo.saved')}</span><button type="button" onClick={undo}>{t('undo.action')}</button></div>}
-          {error && <div className="error" role="alert">{t(error.key, error.params)}<button aria-label={t('common.close')} onClick={() => setError(null)}><X size={20} strokeWidth={1.5} aria-hidden="true" /></button></div>}
+          {(undoNotice || error) && <div className="mnt-toasts">
+            {undoNotice && <div className="undo-toast" role="status"><span>{t('undo.saved')}</span><button type="button" onClick={undo}>{t('undo.action')}</button></div>}
+            {error && <div className="error" role="alert">{t(error.key, error.params)}<button aria-label={t('common.close')} onClick={() => setError(null)}><X size={20} strokeWidth={1.5} aria-hidden="true" /></button></div>}
+          </div>}
           <Suspense fallback={null}>
             {editing && <ShortcutEditor
               key={editing.id}

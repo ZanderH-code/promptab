@@ -55,8 +55,10 @@
   .mnt-form-dialog label.stack { gap: 8px; margin-bottom: 0; }
   .mnt-form-dialog select { padding: 10px; border: 1px solid var(--mnt-border-strong); border-radius: 6px; background: var(--mnt-surface-hover); color: var(--mnt-text); font: inherit; }
   .mnt-form-dialog .editor-actions { margin-top: 24px; }
-  .mnt-form-dialog .primary.is-danger { background: var(--mnt-danger); color: var(--mnt-text); }
+  .mnt-form-dialog .primary.is-danger { background: var(--mnt-danger); color: var(--mnt-on-danger); }
   .mnt-form-error { display: block; margin-top: 6px; color: var(--mnt-danger); font-size: 12px; }
+  /* Form dialogs portal to body, outside [data-theme-mode], so the root theme attribute picks the lifted red. */
+  :root[data-theme="dark"] .mnt-form-error { color: color-mix(in srgb, var(--mnt-danger) 60%, var(--mnt-white)); }
   /* A card never touches the widget above it; the weather card uses the same gap (layout.css). */
   .mnt-widget-frame + .mnt-widget-frame > .mnt-productivity { margin-top: var(--mnt-space-5); }
   .mnt-widget-frame:has(> :is(.mnt-productivity, .mnt-weather)) + .mnt-widget-frame:not(:has(> :is(.mnt-productivity, .mnt-weather))) { margin-top: var(--mnt-space-3); }
@@ -316,6 +318,11 @@
     gap: 14px;
   }
 
+  .search:focus-within {
+    outline: 2px solid var(--mnt-accent-text);
+    outline-offset: 2px;
+  }
+
   .search-icon {
     font-size: 28px;
     color: var(--mnt-accent-text);
@@ -350,6 +357,9 @@
     background: none;
     font-size: 19px;
   }
+
+  .search-clear { cursor: pointer; }
+  .search-clear:hover { color: var(--mnt-text); }
 
   .shortcuts-heading {
     margin: 58px 0 22px;
@@ -577,16 +587,26 @@
     color: var(--mnt-on-accent);
   }
 
-  .error {
+  /* Undo and error toasts stack in one container so they never overlap, clear of the home indicator. */
+  .mnt-toasts {
     position: fixed;
-    bottom: 25px;
+    bottom: calc(var(--mnt-space-5) + env(safe-area-inset-bottom, 0px));
     left: 50%;
     transform: translateX(-50%);
+    z-index: var(--mnt-z-toast);
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: var(--mnt-space-2);
+    max-width: calc(100% - 32px);
+  }
+
+  .error {
+    max-width: 100%;
     background: var(--mnt-danger);
     color: var(--mnt-on-danger);
     padding: 12px 18px;
     border-radius: 6px;
-    z-index: var(--mnt-z-toast);
     font-size: 13px;
   }
 
@@ -598,12 +618,7 @@
   }
 
   .undo-toast {
-    position: fixed;
-    bottom: var(--mnt-space-5);
-    left: 50%;
-    transform: translateX(-50%);
-    max-width: calc(100% - 32px);
-    z-index: var(--mnt-z-toast);
+    max-width: 100%;
     display: flex;
     align-items: center;
     gap: var(--mnt-space-3);
@@ -617,7 +632,7 @@
   }
 
   @media (min-width: 1024px) {
-    #app-shell.is-workbench-open .undo-toast {
+    #app-shell.is-workbench-open .mnt-toasts {
       left: calc((100% - var(--wb-width, 430px)) / 2);
     }
   }
@@ -737,6 +752,7 @@
   /* On dark menus the danger colour sits just under 4.5:1, and the text colour of some presets is too dim to lift it; white is not. */
   [data-theme-mode="dark"] .context-menu button[data-danger] { color: color-mix(in srgb, var(--mnt-danger) 70%, var(--mnt-white)); }
   .context-menu [role="separator"] { height: 1px; margin: 4px 6px; background: var(--mnt-border); }
+  @media (pointer: coarse) { .context-menu button { min-height: 44px; } }
 
   /* Website editor */
   .shortcut-editor {

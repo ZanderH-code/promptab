@@ -4,6 +4,17 @@ All notable changes to Promptab are documented here. This project follows [Keep 
 
 ## [Unreleased]
 
+## [0.30.1]
+
+### Fixed
+
+- **Editing a website inside an open folder**: the folder focus trap no longer pulls focus back out of the editor modal.
+- **Search and date context menus**: right-clicking the search box opens Search settings, right-clicking the date opens Time & date settings, and long-pressing the date no longer opens the page background menu.
+- **Search box polish**: added a visible focus ring, a Clear button while typing, hiding the `/` hint when keyboard shortcuts are off, and blurring on Escape when empty without counting toward Safe Mode.
+- **Context menu dismissal & touch targets**: clicking outside or pressing Tab (outside a folder dialog) closes the menu, Escape stops at the menu instead of closing underlying dialogs or arming Safe Mode, and menu items meet 44px height on touch screens.
+- **Contrast & layout details**: fixed light-mode danger confirm button contrast and dark-mode form error contrast, anchored multi-select checkmarks to icons in list/minimal/card layouts, and stacked error and Undo toasts cleanly above mobile safe areas with desktop Workbench offset.
+- **Settings, backup & BYOK safety**: styled the backup inline Undo button and cleared stale Undo on export/analyze, kept BYOK API keys scoped per provider when switching providers, and made Escape in hex color and custom search URL inputs revert instead of committing or closing the drawer.
+
 ## [0.30.0]
 
 ### Changed

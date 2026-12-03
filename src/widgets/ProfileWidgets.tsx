@@ -17,7 +17,7 @@ import type { WidgetUpdate } from './ProductivityWidgets'
 const WeatherWidget = lazy(() => import('./WeatherWidget').then(module => ({ default: module.WeatherWidget })))
 const ProductivityWidgetView = lazy(() => import('./ProductivityWidgets').then(module => ({ default: module.ProductivityWidgetView })))
 
-type Props = { profile: ProfileV2; language: Settings['language']; shortcuts: Settings['shortcuts']; onboarding: boolean; onOnboardingAction: (action: OnboardingAction) => void; t: Translate; onError: (error: MessageRef) => void; onContextMenu: (event: ContextMenuEvent) => void; onGroups: (update: (groups: ProfileV2['bookmarks']['groups']) => ProfileV2['bookmarks']['groups']) => void; onGroupContextMenu: (event: ContextMenuEvent, group: ProfileV2['bookmarks']['groups'][number], options?: { folders: boolean }) => void; onEdit: (shortcut: Shortcut) => void; onAdd: (groupId?: string) => void; onBookmarkContextMenu: (event: ContextMenuEvent, shortcut: Shortcut) => void; onCloseMenu: () => void; onOpenSettings: (section?: string) => void; onWidgetChange: WidgetUpdate; onAccent?: (accent: string) => void; onOpenAll?: (group: ProfileV2['bookmarks']['groups'][number]) => void }
+type Props = { profile: ProfileV2; language: Settings['language']; shortcuts: Settings['shortcuts']; onboarding: boolean; onOnboardingAction: (action: OnboardingAction) => void; t: Translate; onError: (error: MessageRef) => void; onContextMenu: (event: ContextMenuEvent, target: 'clock' | 'search') => void; onGroups: (update: (groups: ProfileV2['bookmarks']['groups']) => ProfileV2['bookmarks']['groups']) => void; onGroupContextMenu: (event: ContextMenuEvent, group: ProfileV2['bookmarks']['groups'][number], options?: { folders: boolean }) => void; onEdit: (shortcut: Shortcut) => void; onAdd: (groupId?: string) => void; onBookmarkContextMenu: (event: ContextMenuEvent, shortcut: Shortcut) => void; onCloseMenu: () => void; onOpenSettings: (section?: string) => void; onWidgetChange: WidgetUpdate; onAccent?: (accent: string) => void; onOpenAll?: (group: ProfileV2['bookmarks']['groups'][number]) => void }
 
 function useBreakpoint() {
   const [breakpoint, setBreakpoint] = useState(() => {
@@ -106,9 +106,9 @@ function ClockBlock({ widget, language, onContextMenu, theme, custom, t }: { wid
   return <div className="intro" onContextMenu={onContextMenu}>{p.eyebrow === true && <div className="eyebrow"><span className="dot" /> {t('clock.eyebrow')}</div>}<div ref={clock} className="clock mnt-clock" data-separator-accent={p.separatorAccent ? '' : undefined}><span style={{ whiteSpace: 'nowrap' }}><Tokens tokens={tokens} kind="clock" /></span></div></div>
 }
 
-function DateBlock({ widget, language }: { widget: Extract<Widget, {type:'date'}>; language: Settings['language'] }) {
+function DateBlock({ widget, language, onContextMenu }: { widget: Extract<Widget, {type:'date'}>; language: Settings['language']; onContextMenu: (event: ContextMenuEvent) => void }) {
   const p = widget.props, now = useNow('minute')
-  return <div className="date mnt-date" data-separator-accent={p.separatorAccent ? '' : undefined}><Tokens tokens={dateTokens(now, language, p)} kind="date" /></div>
+  return <div className="date mnt-date" onContextMenu={onContextMenu} data-separator-accent={p.separatorAccent ? '' : undefined}><Tokens tokens={dateTokens(now, language, p)} kind="date" /></div>
 }
 
 /** Owns the minute tick, so only the greeting re-renders each minute, not the layout and every tile. */
@@ -164,11 +164,11 @@ export function ProfileWidgets(props: Props) {
         const common = { '--mnt-widget-size': widget.props.size ?? 1, ...(widget.props.align ? { textAlign: widget.props.align } : {}) } as CSSProperties
         const frame = (child: ReactNode) => <div key={widget.id} className="mnt-widget mnt-widget-frame" data-widget-id={widget.id} data-widget={widget.type} data-show-url={widget.type === 'bookmarks' && widget.props.showUrl ? '' : undefined} data-align={widget.props.align} style={common}>{child}</div>
         switch (widget.type) {
-          case 'clock': return frame(<ClockBlock widget={widget} language={language} onContextMenu={props.onContextMenu} theme={profile.theme} custom={profile.custom} t={t} />)
-          case 'date': return frame(<DateBlock widget={widget} language={language} />)
+          case 'clock': return frame(<ClockBlock widget={widget} language={language} onContextMenu={event => props.onContextMenu(event, 'clock')} theme={profile.theme} custom={profile.custom} t={t} />)
+          case 'date': return frame(<DateBlock widget={widget} language={language} onContextMenu={event => props.onContextMenu(event, 'clock')} />)
           case 'search': {
             const finds = !!widget.props.findBookmarks && findsBookmarks
-            return frame(<Search template={searchTemplate} engineName={widget.props.namePlaceholder ? searchEngine?.name : undefined} onFind={finds ? setFind : undefined} findQuery={finds ? find : undefined} openInNewTab={profile.prefs.openSearchInNewTab} t={t} onError={props.onError} onContextMenu={props.onContextMenu} />)
+            return frame(<Search template={searchTemplate} engineName={widget.props.namePlaceholder ? searchEngine?.name : undefined} onFind={finds ? setFind : undefined} findQuery={finds ? find : undefined} openInNewTab={profile.prefs.openSearchInNewTab} shortcutsEnabled={profile.prefs.keyboardShortcuts} t={t} onError={props.onError} onContextMenu={event => props.onContextMenu(event, 'search')} />)
           }
           case 'bookmarks': {
             const source = widget.props.source ?? 'all'
