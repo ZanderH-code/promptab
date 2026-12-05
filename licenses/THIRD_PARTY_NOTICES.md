@@ -6,7 +6,6 @@ This file records the runtime packages bundled into the extension. Versions are 
 | --- | ---: | --- |
 | React / React DOM | 19.1.1 | MIT |
 | `@radix-ui/react-select` | 2.4.1 | MIT |
-| `@dnd-kit/core`, `@dnd-kit/sortable`, `@dnd-kit/utilities` | 6.3.1 / 10.0.0 / 3.2.2 | MIT |
 | `@codemirror/autocomplete` | 6.20.4 | MIT |
 | `@codemirror/commands` | 6.11.1 | MIT |
 | `@codemirror/lang-css` | 6.3.1 | MIT |

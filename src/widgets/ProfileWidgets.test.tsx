@@ -1,12 +1,13 @@
 // @vitest-environment jsdom
 import '@testing-library/jest-dom/vitest'
-import { cleanup, fireEvent, render, screen } from '@testing-library/react'
+import { act, cleanup, fireEvent, render, renderHook, screen } from '@testing-library/react'
 import type { ComponentProps } from 'react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { defaults } from '../core/model'
 import { migrateV1 } from '../core/migrate/v1'
 import type { ProfileV2 } from '../core/schema/profile'
 import { translate } from '../i18n'
+import { useSafeMode } from '../app/safeMode'
 import { ProfileWidgets } from './ProfileWidgets'
 import type { WidgetUpdate } from './ProductivityWidgets'
 
@@ -21,12 +22,12 @@ async function profile(): Promise<ProfileV2> {
   return migrated
 }
 
-function props(profile: ProfileV2, editing = false): ComponentProps<typeof ProfileWidgets> {
+function props(profile: ProfileV2): ComponentProps<typeof ProfileWidgets> {
   return {
-    profile, language: 'en', shortcuts: profile.bookmarks.groups.flatMap(group => group.items), editing, onboarding: false,
+    profile, language: 'en', shortcuts: profile.bookmarks.groups.flatMap(group => group.items), onboarding: false,
     onOnboardingAction: vi.fn(), t, onError: vi.fn(), onContextMenu: vi.fn(), onGroups: vi.fn(), onGroupContextMenu: vi.fn(),
-    onEdit: vi.fn(), onRemove: vi.fn(), onMove: vi.fn(), onAdd: vi.fn(), onBookmarkContextMenu: vi.fn(), onOpenSettings: vi.fn(),
-    onEnterEditMode: vi.fn(), onWidgetChange: vi.fn() as WidgetUpdate,
+    onEdit: vi.fn(), onAdd: vi.fn(), onBookmarkContextMenu: vi.fn(), onCloseMenu: vi.fn(), onOpenSettings: vi.fn(),
+    onWidgetChange: vi.fn() as WidgetUpdate,
   }
 }
 
@@ -58,18 +59,51 @@ describe('bookmark find-as-you-type', () => {
     expect(screen.queryByRole('status')).not.toBeInTheDocument()
   })
 
-  it('clears the box when edit mode starts and does not restore the old filter afterwards', async () => {
-    const base = await profile()
-    const { rerender } = render(<ProfileWidgets {...props(base)} />)
+})
+
+describe('search box', () => {
+  it('drops focus on Escape when empty, without counting towards safe mode', async () => {
+    const safe = renderHook(() => useSafeMode())
+    render(<ProfileWidgets {...props(await profile())} />)
     const input = screen.getByRole('textbox', { name: 'Search' })
-    fireEvent.change(input, { target: { value: 'zzz' } })
-    expect(screen.getByRole('status')).toBeInTheDocument()
-    rerender(<ProfileWidgets {...props(base, true)} />)
+    for (let press = 0; press < 3; press++) {
+      input.focus()
+      act(() => { input.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })) })
+      expect(input).not.toHaveFocus()
+    }
+    expect(safe.result.current.safe).toBe(false)
+    safe.unmount()
+  })
+
+  it('shows a clear button while there is text, which empties and refocuses the box', async () => {
+    render(<ProfileWidgets {...props(await profile())} />)
+    const input = screen.getByRole('textbox', { name: 'Search' })
+    expect(screen.queryByRole('button', { name: 'Clear search' })).not.toBeInTheDocument()
+    expect(document.querySelector('.search kbd')).toHaveTextContent('/')
+    fireEvent.change(input, { target: { value: 'git' } })
+    expect(document.querySelector('.search kbd')).not.toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: 'Clear search' }))
     expect(input).toHaveValue('')
-    // Typing while editing is a plain web search, not a filter to restore afterwards.
-    fireEvent.change(input, { target: { value: 'github' } })
-    rerender(<ProfileWidgets {...props(base)} />)
-    expect(input).toHaveValue('')
-    expect(screen.getByRole('link', { name: 'GitHub' })).toBeVisible()
+    expect(input).toHaveFocus()
+  })
+
+  it('hides the / hint when keyboard shortcuts are off', async () => {
+    const value = await profile()
+    value.prefs.keyboardShortcuts = false
+    render(<ProfileWidgets {...props(value)} />)
+    expect(document.querySelector('.search kbd')).not.toBeInTheDocument()
+  })
+})
+
+describe('widget context menus', () => {
+  it('opens the search menu on the search box and the clock menu on the date', async () => {
+    const value = await profile()
+    value.widgets.push({ id: 'date', type: 'date', area: value.widgets[0]!.area, props: {} } as ProfileV2['widgets'][number])
+    const all = props(value)
+    render(<ProfileWidgets {...all} />)
+    fireEvent.contextMenu(screen.getByRole('textbox', { name: 'Search' }))
+    expect(all.onContextMenu).toHaveBeenLastCalledWith(expect.anything(), 'search')
+    fireEvent.contextMenu(document.querySelector('.mnt-date')!)
+    expect(all.onContextMenu).toHaveBeenLastCalledWith(expect.anything(), 'clock')
   })
 })

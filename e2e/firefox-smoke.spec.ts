@@ -22,7 +22,7 @@ test('Firefox build opens, settings work and AI replies preview', async ({ page 
   await openTab(page, 'ai')
   await page.getByRole('textbox', { name: "The AI's reply" }).fill(`\`\`\`json\n${JSON.stringify(pack)}\n\`\`\``)
   await expect(page.locator('.sd-ai-ok')).toBeVisible()
-  await page.locator('.sd-ai .sd-button', { hasText: /^(Preview|预览)$/ }).click()
+  await expect(page.getByRole('button', { name: /^(AI preview|AI 预览)$/ })).toHaveAttribute('aria-pressed', 'true')
   const banner = page.locator('.mnt-banner[data-kind="preview"]')
   await expect(banner).toBeVisible()
   await expect(banner).toContainText('Firefox smoke theme')

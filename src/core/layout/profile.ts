@@ -11,6 +11,9 @@ export function detectTemplate(profile: ProfileV2): LayoutTemplate {
   if (areas === 'overview overview|bookmarks bookmarks') return 'top-grid'
   if (areas === 'bookmarks divider overview') return 'icon-split'
   if (areas === 'banner|websites' || areas === '.|banner|websites') return 'banner'
+  if (areas === 'overview bookmarks') return 'left-sidebar'
+  if (areas === 'overview|.|bookmarks') return 'bottom-dock'
+  if (areas === 'overview search|bookmarks bookmarks') return 'editorial-cards'
   return 'stacked'
 }
 
@@ -38,6 +41,20 @@ export function applyTemplate(profile: ProfileV2, template: LayoutTemplate): Pro
 
   if (template === 'dashboard') {
     for (const [type, area, order] of [['clock', 'clock', 0], ['date', 'clock', 1], ['search', 'search', 0], ['bookmarks', 'bookmarks', 0], ['toolbar', 'clock', 2]] as const) {
+      const item = widget(type)
+      if (item) { item.area = area; item.order = order }
+    }
+  }
+
+  if (template === 'editorial-cards') {
+    for (const [type, area, order] of [['clock', 'overview', 0], ['date', 'overview', 1], ['search', 'search', 0], ['bookmarks', 'bookmarks', 0]] as const) {
+      const item = widget(type)
+      if (item) { item.area = area; item.order = order }
+    }
+  }
+
+  if (template === 'left-sidebar' || template === 'bottom-dock') {
+    for (const [type, area, order] of [['clock', 'overview', 0], ['date', 'overview', 1], ['search', 'overview', 2], ['bookmarks', 'bookmarks', 0]] as const) {
       const item = widget(type)
       if (item) { item.area = area; item.order = order }
     }

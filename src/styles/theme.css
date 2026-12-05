@@ -29,6 +29,16 @@
     z-index: 0;
     overflow: hidden;
     pointer-events: none;
+    transition: right 240ms var(--wb-ease);
+  }
+
+  @media (min-width: 1024px) {
+    #app-shell.is-workbench-open .wallpaper {
+      right: var(--wb-width, 430px);
+    }
+    #app-shell.is-workbench-resizing .wallpaper {
+      transition: none;
+    }
   }
 
   .wallpaper-image {
@@ -71,13 +81,13 @@
   }
 
   /* Glass: translucent, blurred panels once the theme asks for it. */
-  :root[data-glass=on] :is(.drawer, .modal, .context-menu, .dropdown-content) {
+  :root[data-glass=on] :is(.drawer:not(.sd), .modal, .context-menu, .dropdown-content) {
     background: color-mix(in oklch, var(--mnt-surface) calc(100% - var(--mnt-glass) * 0.6%), transparent);
     backdrop-filter: blur(calc(var(--mnt-glass) * 0.24px));
   }
 
   @media (prefers-reduced-transparency: reduce) {
-    :root[data-glass=on] :is(.drawer, .modal, .context-menu, .dropdown-content) {
+    :root[data-glass=on] :is(.drawer:not(.sd), .modal, .context-menu, .dropdown-content) {
       background: var(--mnt-surface);
       backdrop-filter: none;
     }

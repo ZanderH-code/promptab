@@ -78,17 +78,23 @@ export function ConfirmDialog({ title, body, confirmLabel, cancelLabel, danger =
 export function useConfirm() {
   const [options, setOptions] = useState<ConfirmOptions | null>(null)
   const resolve = useRef<(value: boolean) => void>(() => {})
+  const action = useRef<(() => void) | null>(null)
   const opener = useRef<HTMLElement | null>(null)
-  const confirm = useCallback((next: ConfirmOptions) => new Promise<boolean>(result => {
+  const confirm = useCallback((next: ConfirmOptions, onConfirm?: () => void) => new Promise<boolean>(result => {
     opener.current = document.activeElement instanceof HTMLElement ? document.activeElement : null
     resolve.current = result
+    action.current = onConfirm ?? null
     setOptions(next)
   }), [])
   const settle = (value: boolean) => {
     const target = opener.current
+    const run = value ? action.current : null
     opener.current = null
+    action.current = null
     resolve.current(value)
     setOptions(null)
+    // Run the confirmed command inside the click handler, so APIs that need the user gesture still have it.
+    run?.()
     restoreFocus(target)
     // A confirmed command can disable its opener after running; move focus off body to the selected tab.
     setTimeout(() => { if (!canFocus(target)) restoreFocus(null) }, 0)

@@ -187,6 +187,30 @@ export default tseslint.config(
       'no-restricted-imports': ['error', { patterns: [...CORE_FORBIDDEN_LAYERS, ...CORE_FORBIDDEN_IO] }],
     },
   },
+  // The gesture state machine is pure: no React, no DOM. The adapter in src/widgets/ owns both.
+  {
+    files: ['src/core/gesture/**/*.{ts,tsx}'],
+    ignores: ['src/core/gesture/**/*.test.{ts,tsx}'],
+    rules: {
+      'no-restricted-globals': [
+        'error',
+        ...['window', 'document', 'navigator', 'fetch', 'localStorage', 'requestAnimationFrame', 'setTimeout', 'setInterval', 'performance', 'Element', 'HTMLElement', 'DOMRect', 'PointerEvent', 'KeyboardEvent'].map(name => ({
+          name,
+          message: 'src/core/gesture/ is pure: the adapter reads the DOM and timers and sends events.',
+        })),
+      ],
+      'no-restricted-imports': [
+        'error',
+        {
+          patterns: [
+            ...CORE_FORBIDDEN_LAYERS,
+            ...CORE_FORBIDDEN_IO,
+            { group: ['react', 'react-*', 'react/**', '@dnd-kit/*'], message: 'src/core/gesture/ is pure logic: no React or DOM libraries.' },
+          ],
+        },
+      ],
+    },
+  },
   // Non-app layers must not import back into src/app/
   {
     files: ['src/{features,widgets,ui,storage,store,platform}/**/*.{ts,tsx}'],

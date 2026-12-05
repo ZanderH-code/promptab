@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { moveBookmarks } from './bookmarkGroups'
+import { moveBookmarks } from './moveBookmarks'
 
 const groups = [
   { id: 'a', name: 'A', collapsed: false, items: [{ id: '1' }, { id: '2' }] },

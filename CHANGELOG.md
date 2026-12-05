@@ -4,6 +4,78 @@ All notable changes to Promptab are documented here. This project follows [Keep 
 
 ## [Unreleased]
 
+## [0.30.1]
+
+### Fixed
+
+- **Editing a website inside an open folder**: the folder focus trap no longer pulls focus back out of the editor modal.
+- **Search and date context menus**: right-clicking the search box opens Search settings, right-clicking the date opens Time & date settings, and long-pressing the date no longer opens the page background menu.
+- **Search box polish**: added a visible focus ring, a Clear button while typing, hiding the `/` hint when keyboard shortcuts are off, and blurring on Escape when empty without counting toward Safe Mode.
+- **Context menu dismissal & touch targets**: clicking outside or pressing Tab (outside a folder dialog) closes the menu, Escape stops at the menu instead of closing underlying dialogs or arming Safe Mode, and menu items meet 44px height on touch screens.
+- **Contrast & layout details**: fixed light-mode danger confirm button contrast and dark-mode form error contrast, anchored multi-select checkmarks to icons in list/minimal/card layouts, and stacked error and Undo toasts cleanly above mobile safe areas with desktop Workbench offset.
+- **Settings, backup & BYOK safety**: styled the backup inline Undo button and cleared stale Undo on export/analyze, kept BYOK API keys scoped per provider when switching providers, and made Escape in hex color and custom search URL inputs revert instead of committing or closing the drawer.
+
+## [0.30.0]
+
+### Changed
+
+- **Websites are edited in place, with no edit mode**: on a computer, drag a website to reorder it; on a phone or tablet, long-press to pick it up and drag. Drop it on another website to make a folder, or on **Remove** / **Edit** at the top of the screen while dragging. Other websites move out of the way as you drag, and every change shows an Undo button.
+- **Menus do everything edit mode did**: right-click (or long-press, or Shift+F10) a website for Edit, Move to…, Select and Remove; a group title for Open all, Rename, Move up/down, Sort A–Z and Delete; the page background for Add website, Add group and Show group titles.
+- **Move to…** places a website with one tap or with the arrow keys and Enter, so no drag is ever required.
+- **Select several websites** from the menu, or with Shift / Ctrl / ⌘-click, then drag, move, merge or remove them together in one undoable step.
+- Groups whose titles are hidden always show their websites.
+
+### Removed
+
+- Edit mode, its toolbar and Done button, the E shortcut, and the "Edit websites" button in Settings.
+
+## [0.29.1]
+
+### Changed
+
+- **Google Drive sync follows open pages**: a new tab or web app page that stays open now checks Google Drive every 30 seconds while visible and whenever its window regains focus, so a layout changed on another device appears without a reload. An unchanged cloud copy is not downloaded again.
+
+## [0.29.0]
+
+### Changed
+
+- **Google Drive sync redone**: sign in with one Google account, then choose once to restore from the cloud or back up to it; after that every change syncs automatically. The whole collection syncs (every profile, settings, saved themes, wallpapers, videos, fonts and shortcut images), each device keeps its own active profile, and the last pull can be undone.
+- **Sync in the web app**: the hosted web app (including on phones) signs in to the same Google account and shares the same Drive app folder as the extension.
+- **One-color icon mode** ("One-color icons in the accent color") now replaces automatic site images with accent-colored letter icons, so the grid never mixes full-color images and glyphs.
+
+### Removed
+
+- Browser built-in sync (`storage.sync`). People upgrading with it on are not enrolled in Drive sync; its stored chunks are cleaned up once.
+
+### Security
+
+- Deleting the Drive copy only ever erases the Google account the tab shows: every request is bound to that account, and another tab's account switch or sign-out aborts instead of redirecting the delete.
+
+## [0.28.0]
+
+### Added
+
+- **Quiet Workbench v2.0**: side-by-side resizable desktop workbench (`360px–560px`, toggle with `Ctrl/⌘\`) with a persistent top bar (Undo with snapshot count, Safe Mode toggle, collapse) and 3 frequency-tiered tabs: **AI Studio**, **Canvas & Widgets**, and **Backup & Safety**.
+- **Minimalist home screen**: removed permanent status pills and prominent corner buttons in favor of a subtle right-edge handle that reveals on hover/focus, plus a compact onboarding bar.
+- **Unified theme sync**: workbench tokens now dynamically follow the active home theme and light/dark mode while guarding the workbench against custom CSS breakage.
+- **3 new layout templates**: `left-sidebar`, `bottom-dock`, and `editorial-cards`, with visual wireframe cards for all 11 templates.
+- **3 new theme presets**: Dark Studio (`studio`), Swiss White (`swiss`), and Deep Ink (`ink`), plus compact horizontal bookmark cards and embedded vector brand icons for Amazon and Outlook starter sites.
+- **Direct shortcut management & BYOK upgrades**: inline add/delete shortcut manager inside Canvas & Widgets, auto-preview on valid AI reply paste, quick snapshot switcher in AI Step 3, custom OpenAI-compatible Base URL support, and opt-in session-only API key memory.
+
+### Changed
+
+- Replaced remaining native `window.prompt` and `window.confirm` calls with inline forms and themed dialogs.
+- Context menu and "Add widget" actions now scroll directly to the matching workbench card.
+- Centered the Undo toast inside the canvas pane and cleaned up duplicate export controls and decorative UI chrome.
+
+## [0.27.0]
+
+### Added
+
+- Onboarding card now includes a direct "Restore from backup" button to jump straight to Settings → Backup & import on a new device.
+- Cloud-drive sync folder support in Settings → Backup & import (Chromium / Edge): link a local cloud-drive folder (iCloud Drive, OneDrive, Dropbox, etc.) to export `promptab-*.json` backups directly into it, automatically list backups newest-first with a "Latest" badge, and restore with one click.
+- Backup preview summary before restoring (filename, website count, wallpaper status, and export date), plus a clear cloud-drive restore guide on browsers without directory-picker support.
+
 ## [0.26.0]
 
 ### Added

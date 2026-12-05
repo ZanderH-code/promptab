@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test'
-import { openTab, seedExistingUser } from './helpers'
+import { openTab, openWidgetCard, seedExistingUser } from './helpers'
 
 test('date week number follows the selected week start', async ({ page }) => {
   await seedExistingUser(page, { language: 'en' })
@@ -7,7 +7,8 @@ test('date week number follows the selected week start', async ({ page }) => {
   await page.goto('/')
   await page.locator('.settings-button').click()
   await openTab(page, 'widgets')
-  await page.locator('[data-widget-card="widget-date"] summary').click()
+  const dateCard = await openWidgetCard(page, 'widget-date')
+  await dateCard.locator('details.wb-disclosure > summary').click()
   const weekNumber = page.getByRole('checkbox', { name: 'Show week number', exact: true })
   await weekNumber.click()
   await expect(weekNumber).toBeChecked()

@@ -7,7 +7,7 @@ test('the AI workbench shows Chinese copy with no raw message keys', async ({ pa
   await page.locator('.mnt-settings-entry').click()
   await openTab(page, 'ai')
   const drawer = page.locator('.drawer.sd')
-  await expect(drawer.getByText('说出你想要的样子，让 AI 写一个主题')).toBeVisible()
+  await expect(drawer.getByText('第 1 步：需求与提示词')).toBeVisible()
   const text = await drawer.innerText()
   expect(text).not.toMatch(/\b(?:ai|gallery)\.[a-zA-Z]/)
   expect(text).toContain('提示包')

@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import '@testing-library/jest-dom/vitest'
-import { act, cleanup, fireEvent, render, screen, within, waitFor } from '@testing-library/react'
+import { cleanup, fireEvent, render, screen, within } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { translate } from '../i18n'
 import type { Shortcut } from '../core/model'
@@ -10,9 +10,9 @@ const shortcut = (id: string): Shortcut => ({ id, name: id, url: `https://exampl
 const first = { id: 'first', name: 'First', collapsed: true, items: [shortcut('Alpha')] } as Group
 const second = { id: 'second', name: 'A long folder name '.repeat(8), collapsed: true, items: [shortcut('Beta'), shortcut('Gamma')] } as Group
 const makeProps = (groups: Group[]): ShortcutGridProps => ({
-  groups, shortcuts: groups.flatMap(group => group.items) as Shortcut[], editing: false, t: (key, params) => translate('en', key, params), language: 'en',
+  groups, shortcuts: groups.flatMap(group => group.items) as Shortcut[], t: (key, params) => translate('en', key, params), language: 'en',
   style: 'tile', source: 'all', showGroupTitles: true, maxColumns: 6, showAdd: false, iconColor: 'per-site', openInNewTab: true, liftOnHover: false,
-  onGroups: vi.fn(), onEdit: vi.fn(), onRemove: vi.fn(), onMove: vi.fn(), onAdd: vi.fn(), onContextMenu: vi.fn(), onGroupContextMenu: vi.fn(), onboarding: false, onOnboardingAction: vi.fn(),
+  onGroups: vi.fn(), onEdit: vi.fn(), onAdd: vi.fn(), onContextMenu: vi.fn(), onCloseMenu: vi.fn(), onGroupContextMenu: vi.fn(), onboarding: false, onOnboardingAction: vi.fn(),
 })
 afterEach(cleanup)
 
@@ -65,13 +65,27 @@ describe('bookmark folders', () => {
     expect(opener).toHaveAttribute('aria-expanded', 'false')
   })
 
+  it('lets a modal opened over the folder keep focus', async () => {
+    render(<ShortcutGrid {...makeProps([first, second])} />)
+    fireEvent.click(await screen.findByRole('button', { name: `Open folder ${second.name.trim()} with 2 websites` }))
+    const dialog = screen.getByRole('dialog', { name: second.name.trim() })
+    const backdrop = document.body.appendChild(document.createElement('div'))
+    backdrop.className = 'modal-backdrop'
+    const field = backdrop.appendChild(document.createElement('input'))
+    field.focus()
+    fireEvent.focusIn(field)
+    expect(field).toHaveFocus()
+    expect(dialog).toBeVisible()
+    backdrop.remove()
+  })
+
   it('closes on backdrop and displays a localized empty state', async () => {
     const empty = { ...second, name: 'Empty', items: [] }
     render(<ShortcutGrid {...makeProps([first, empty])} />)
     const opener = await screen.findByRole('button', { name: 'Open folder Empty with 0 websites' })
     fireEvent.click(opener)
     expect(screen.getByText('This folder is empty')).toBeVisible()
-    expect(screen.getByText('Switch to edit mode to add websites.')).toBeVisible()
+    expect(screen.getByText('Right-click or long-press the page to add one.')).toBeVisible()
     expect(screen.getByRole('button', { name: 'Close folder' })).toHaveFocus()
     fireEvent.click(document.querySelector('[data-folder-backdrop]')!)
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
@@ -97,31 +111,15 @@ describe('bookmark folders', () => {
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
   })
 
-  it('renders groups and edit controls instead of folders in editing mode', async () => {
-    render(<ShortcutGrid {...makeProps([{ ...first, collapsed: false }, { ...second, collapsed: false }])} editing />)
-    await waitFor(() => expect(screen.getAllByRole('checkbox', { name: /^Select / })[0]).toBeEnabled(), { timeout: 10000 })
+  it('renders items of a collapsed group when group titles are hidden', () => {
+    const collapsed = { ...first, collapsed: true }
+    const { rerender } = render(<ShortcutGrid {...makeProps([collapsed, second])} groupDisplay="sections" showGroupTitles={false} />)
+    expect(screen.getByRole('link', { name: 'Alpha' })).toBeVisible()
     expect(screen.getByRole('link', { name: 'Beta' })).toBeVisible()
-    expect(screen.queryByRole('button', { name: /Open folder/ })).not.toBeInTheDocument()
-    // The page-level edit toolbar asks the grid to name a new group.
-    act(() => { window.dispatchEvent(new CustomEvent('mnt:add-group', { cancelable: true })) })
-    const dialog = screen.getByRole('dialog', { name: 'Add group' })
-    expect(within(dialog).getByRole('textbox', { name: 'Group name' })).toHaveFocus()
-    // An empty name explains itself instead of silently doing nothing; Esc closes the dialog.
-    fireEvent.click(within(dialog).getByRole('button', { name: 'Save' }))
-    expect(within(dialog).getByRole('alert')).toHaveTextContent('Enter a group name.')
-    fireEvent.keyDown(within(dialog).getByRole('textbox', { name: 'Group name' }), { key: 'Escape' })
-    expect(screen.queryByRole('dialog', { name: 'Add group' })).not.toBeInTheDocument()
-  })
 
-  it('counts only selected websites that still exist after one is deleted elsewhere', async () => {
-    const groups = [{ ...first, collapsed: false }, { ...second, collapsed: false }]
-    const { rerender } = render(<ShortcutGrid {...makeProps(groups)} editing />)
-    await waitFor(() => expect(screen.getByRole('checkbox', { name: 'Select Beta' })).toBeEnabled(), { timeout: 10000 })
-    for (const name of ['Alpha', 'Beta', 'Gamma']) fireEvent.click(screen.getByRole('checkbox', { name: `Select ${name}` }))
-    expect(screen.getByText('3 selected')).toBeInTheDocument()
-    // A single delete (or undo, or an import) removes Beta without going through the selection toolbar.
-    const withoutBeta = [groups[0], { ...groups[1], items: groups[1].items.filter(item => item.id !== 'Beta') }]
-    rerender(<ShortcutGrid {...makeProps(withoutBeta)} editing />)
-    expect(screen.getByText('2 selected')).toBeInTheDocument()
+    const unnamed = { ...collapsed, showName: false }
+    rerender(<ShortcutGrid {...makeProps([unnamed, second])} groupDisplay="sections" showGroupTitles />)
+    expect(screen.getByRole('link', { name: 'Alpha' })).toBeVisible()
+    expect(screen.queryByRole('link', { name: 'Beta' })).not.toBeInTheDocument()
   })
 })

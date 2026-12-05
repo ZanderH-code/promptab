@@ -31,13 +31,26 @@ test('fresh onboarding card has no serious accessibility violations', async ({ p
   await audit(page, 'onboarding')
 })
 
-test('edit mode has no serious accessibility violations', async ({ page }) => {
+test('menus and placing a website have no serious accessibility violations', async ({ page }) => {
   await seedExistingUser(page)
   await page.goto('/')
   await expect(page.locator('.clock')).toBeVisible()
-  await page.keyboard.press('e')
-  await expect(page.locator('.edit-toolbar')).toBeVisible()
-  await audit(page, 'edit mode')
+  const website = page.locator('.bookmarks [data-sortable-id] a').first()
+  await website.click({ button: 'right' })
+  await expect(page.getByRole('menu')).toBeVisible()
+  await audit(page, 'website menu')
+  await page.getByRole('menuitem', { name: '移动到…' }).click()
+  await expect(page.locator('.mnt-placing-banner')).toBeVisible()
+  await audit(page, 'placing')
+  await page.keyboard.press('Escape')
+  await expect(page.locator('.mnt-placing-banner')).toHaveCount(0)
+  await page.locator('.bookmarks .mnt-group-title').first().click({ button: 'right' })
+  await expect(page.getByRole('menu')).toBeVisible()
+  await audit(page, 'group menu')
+  await page.keyboard.press('Escape')
+  await page.locator('.app').click({ button: 'right', position: { x: 10, y: 10 } })
+  await expect(page.getByRole('menu')).toBeVisible()
+  await audit(page, 'background menu')
 })
 
 for (const tab of tabs) {

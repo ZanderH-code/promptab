@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test'
-import { openTab } from './helpers'
+import { chooseTemplate, openTab } from './helpers'
 
 const sites = [
   { name: 'YouTube', url: 'https://youtube.com', brand: 'YouTube' },
@@ -12,11 +12,11 @@ const sites = [
   { name: 'Google Calendar', url: 'https://calendar.google.com', brand: 'Google Calendar' },
 ] as const
 
-test('a fresh install can reproduce the icon-split template through the UI', async ({ browser }) => {
+test('a fresh install can reproduce the icon-split template through the UI', async ({ browser, baseURL }) => {
   const context = await browser.newContext({ viewport: { width: 1440, height: 900 }, locale: 'zh-CN', timezoneId: 'UTC' })
   const page = await context.newPage()
   try {
-    await page.goto('http://127.0.0.1:4173/')
+    await page.goto(baseURL ?? 'http://127.0.0.1:4173/')
     await expect(page.locator('.onboarding-card')).toBeVisible()
     await page.locator('.mnt-header .mnt-settings-entry').click()
     await openTab(page, 'data')
@@ -45,8 +45,7 @@ test('a fresh install can reproduce the icon-split template through the UI', asy
 
     await page.locator('.mnt-header .mnt-settings-entry').click()
     await openTab(page, 'layout')
-    await page.getByRole('combobox', { name: '布局方式', exact: true }).click()
-    await page.getByRole('option', { name: '左右分区 · 纯图标', exact: true }).click()
+    await chooseTemplate(page, '左右分区 · 纯图标')
     await page.getByRole('button', { name: '关闭设置', exact: true }).click()
     await expect(page.locator('.mnt-layout')).toHaveAttribute('data-layout-template', 'icon-split')
 
@@ -64,12 +63,15 @@ test('a fresh install can reproduce the icon-split template through the UI', asy
     await expect(links.locator('svg path:first-child')).toHaveCount(8)
 
     const toolbar = page.locator('.mnt-widget-toolbar')
-    await expect(toolbar.locator('button')).toHaveCount(3)
+    await expect(toolbar.locator('button')).toHaveCount(2)
+    await expect(toolbar.getByRole('button', { name: '添加网站', exact: true })).toBeVisible()
+    await expect(toolbar.getByRole('button', { name: '打开设置', exact: true })).toBeVisible()
 
     await toolbar.locator('.mnt-settings-entry').click()
     await openTab(page, 'shortcuts')
-    await expect(page.getByRole('checkbox', { name: '所有图标使用强调色' })).toBeChecked()
+    await expect(page.getByRole('checkbox', { name: '统一单色图标（强调色）' })).toBeChecked()
     await page.getByRole('button', { name: '关闭设置', exact: true }).click()
+    await expect(page.locator('#workbench-pane')).toHaveCount(0)
 
     // Pixel baselines for icon-split live in e2e/m3-layout.spec.ts; here verify the interactive hover strip.
     const target = links.nth(3)

@@ -58,25 +58,65 @@ export async function seedExistingUser(page: Page, settings: Record<string, unkn
   }, legacy)
 }
 
-/** Opens a settings tab by its accessible name (the drawer shows one tab at a time). */
-const TAB_LABELS = {
-  appearance: ['主题', 'Theme'], background: ['背景', 'Background'], layout: ['区域与网格', 'Areas & grid'],
-  widgets: ['组件', 'Widgets'], shortcuts: ['网站', 'Websites'], search: ['搜索', 'Search'],
-  style: ['自定义 CSS', 'Custom CSS'], ai: ['AI 助手', 'AI assistant'], data: ['备份与导入', 'Backup & import'], about: ['关于', 'About'],
+const TAB_GROUP = {
+  ai: 'ai',
+  style: 'ai',
+  canvas: 'canvas',
+  appearance: 'canvas',
+  background: 'canvas',
+  layout: 'canvas',
+  fonts: 'canvas',
+  widgets: 'canvas',
+  shortcuts: 'canvas',
+  search: 'canvas',
+  backup: 'backup',
+  data: 'backup',
+  about: 'backup',
 } as const
 
-export async function openTab(page: Page, tab: keyof typeof TAB_LABELS) {
-  const language = await page.locator('html').getAttribute('lang')
-  const name = TAB_LABELS[tab][language === 'en' ? 1 : 0]
-  await page.getByRole('tab', { name, exact: true }).click()
-  await expect(page.getByRole('tab', { name, exact: true })).toHaveAttribute('aria-selected', 'true')
-  // The AI tab opens on the copy-and-paste method, whose reply box is always shown.
-  if (tab === 'ai') await expect(page.locator('.sd-ai textarea:not(.sd-ai-request)')).toBeVisible()
+const TAB_LABELS = {
+  ai: ['AI 改版', 'AI Studio'],
+  canvas: ['画布与组件', 'Canvas & Widgets'],
+  backup: ['备份与安全', 'Backup & Safety'],
+} as const
+
+export async function openTab(page: Page, tab: keyof typeof TAB_GROUP) {
+  const group = TAB_GROUP[tab]
+  const pattern = new RegExp(`^(${TAB_LABELS[group].join('|')})$`)
+  const tabButton = page.getByRole('tab', { name: pattern })
+  await tabButton.click()
+  await expect(tabButton).toHaveAttribute('aria-selected', 'true')
+  if (tab === 'ai') {
+    await expect(page.locator('#ai-step1')).toBeVisible()
+    return
+  }
+  if (tab === 'style') {
+    const disclosure = page.locator('[data-anchor="style"] details.wb-disclosure')
+    if (await disclosure.getAttribute('open') === null) await disclosure.locator('> summary').click()
+    await expect(disclosure).toHaveAttribute('open', '')
+    await expect(page.locator('.sd-css .cm-content')).toBeVisible()
+    return
+  }
+  if (tab === 'appearance') {
+    const disclosure = page.locator('[data-anchor="appearance"] details.wb-disclosure')
+    if (await disclosure.getAttribute('open') === null) await disclosure.locator('> summary').click()
+    await expect(disclosure).toHaveAttribute('open', '')
+    return
+  }
+  if (tab === 'data') {
+    await expect(page.locator('.backup-section')).toBeVisible()
+    return
+  }
+  if (tab !== 'canvas' && tab !== 'backup') {
+    const anchor = page.locator(`[data-anchor="${tab}"]`)
+    await expect(anchor).toBeVisible()
+    await anchor.scrollIntoViewIfNeeded()
+  }
 }
 
 export async function setAccent(page: Page, value: string) {
   await openTab(page, 'appearance')
-  const label = (await page.locator('html').getAttribute('lang')) === 'en' ? 'Accent value' : '强调色的色值'
+  const label = (await page.locator('html').getAttribute('lang')) === 'en' ? 'Accent color hex value' : '强调色的色值'
   const field = page.getByLabel(label, { exact: true })
   await field.fill(value)
   await field.press('Enter')
@@ -87,8 +127,8 @@ export async function setAccent(page: Page, value: string) {
  * Keep this list narrow: adding a word here hides a missing translation from the scan.
  */
 const ZH_ENGLISH_WORD_WHITELIST = new Set([
-  'aa', 'ai', 'api', 'api.anthropic.com', 'api.openai.com', 'baidu', 'bing', 'chatgpt', 'claude', 'css', 'data', 'deepseek', 'english', 'google', 'http', 'https', 'image', 'jpeg', 'json', 'jsonc', 'key', 'kb',
-  'kimi', 'kindle', 'markdown', 'mb', 'md', 'mnt', 'nighttab', 'oklch', 'otf', 'mp4', 'png', 'prefers-reduced-motion', 'promptab', 'px', 'query', 'rgb', 'rrggbb', 'svg', 'ttf', 'url', 'user', 'webm', 'webp', 'woff2', 'xml',
+  'aa', 'ai', 'api', 'api.anthropic.com', 'api.openai.com', 'baidu', 'barlow', 'bing', 'chatgpt', 'claude', 'condensed', 'cormorant', 'css', 'ctrl+v', 'data', 'deepseek', 'dock', 'english', 'garamond', 'google', 'http', 'https', 'icloud', 'image', 'infinity', 'jpeg', 'json', 'jsonc', 'key', 'kb',
+  'kimi', 'kindle', 'markdown', 'mb', 'md', 'mnt', 'nighttab', 'oklch', 'onedrive', 'otf', 'outfit', 'mp4', 'png', 'prefers-reduced-motion', 'promptab', 'px', 'query', 'rgb', 'rrggbb', 'svg', 'ttf', 'url', 'user', 'webm', 'webp', 'woff2', 'xml',
   // Kimi appears in the AI introduction; Kindle appears in the Chinese AI request placeholder; Aa is the preset preview sample. RRGGBB names the fixed color format in validation guidance.
 ])
 
@@ -112,7 +152,7 @@ export async function visibleUiText(page: Page) {
 /** Fails when a visible surface leaks untranslated text for its current locale. */
 export async function expectLocalizedSurface(page: Page) {
   const language = await page.locator('html').getAttribute('lang')
-  const text = (await visibleUiText(page)).replace(/MINIMAL\s*(?:\/\s*)?NEW\s+TAB/gi, '')
+  const text = (await visibleUiText(page)).replace(/MINIMAL\s*(?:\/\s*)?NEW\s+TAB|Infinity\s+New\s+Tab/gi, '')
   if (language === 'en') {
     expect(text.match(/[㐀-鿿]/g)).toBeNull()
     return
@@ -125,9 +165,17 @@ export async function expectLocalizedSurface(page: Page) {
 /** Opens a widget's settings card on the Widgets tab (leaves it open if it already is) and returns it. */
 export async function openWidgetCard(page: Page, id: string) {
   const card = page.locator(`[data-widget-card="${id}"]`)
-  if (await card.locator('details').getAttribute('open') === null) await card.locator('summary').click()
-  await expect(card.locator('details')).toHaveAttribute('open', '')
+  const details = card.locator('details.sd-widget-details')
+  if (await details.getAttribute('open') === null) await details.locator('> summary').click()
+  await expect(details).toHaveAttribute('open', '')
   return card
+}
+
+/** Selects a built-in layout template card by its exact localized title. */
+export async function chooseTemplate(page: Page, name: string) {
+  await page.locator('[data-anchor="layout"] .wf-card').filter({
+    has: page.locator('.wf-name', { hasText: new RegExp(`^${name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}$`) }),
+  }).click()
 }
 
 /** Opens an area's style disclosure on the Areas & grid tab (leaves it open if it already is) and returns it. */

@@ -81,7 +81,7 @@ test('rotates local images on opening, hour and day and restores them from backu
   await page.locator('.mnt-settings-entry').click()
   await openTab(page, 'data')
   const downloading = page.waitForEvent('download')
-  await page.getByRole('button', { name: 'Export backup', exact: true }).click()
+  await page.locator('[data-anchor="export"]').getByRole('button', { name: 'Export backup', exact: true }).click()
   const backup = await readFile((await (await downloading).path())!)
   expect(JSON.parse(backup.toString()).assets.filter((item: { mime: string }) => item.mime === 'image/png')).toHaveLength(3)
   await page.getByLabel('Import backup', { exact: true }).setInputFiles({ name: 'backup.json', mimeType: 'application/json', buffer: backup })

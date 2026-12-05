@@ -1,5 +1,5 @@
 import { test, expect, type Page } from '@playwright/test'
-import { expectLocalizedSurface, openTab, seedExistingUser } from './helpers'
+import { chooseTemplate, expectLocalizedSurface, openTab, seedExistingUser } from './helpers'
 
 const GOOD_PACK = {
   kind: 'mnt.theme-pack',
@@ -46,8 +46,7 @@ test('switching language updates the first screen without reloading', async ({ p
   await expect(page.locator('.clock')).toBeVisible()
   await page.locator('.settings-button').click()
   await openTab(page, 'layout')
-  await page.getByRole('combobox', { name: '布局方式', exact: true }).click()
-  await page.getByRole('option', { name: '顶栏横幅', exact: true }).click()
+  await chooseTemplate(page, '顶栏横幅')
   await page.getByRole('button', { name: '关闭设置', exact: true }).click()
   await expect(page.getByRole('toolbar')).toHaveAttribute('aria-label', '工具栏')
 
@@ -105,10 +104,12 @@ for (const language of ['zh-CN', 'en'] as const) {
       const malformedReply = `\n\`\`\`json\n${JSON.stringify(malformedPack)}\n\`\`\``
       await reply.fill(malformedReply)
       await expect(page.locator('[data-kind="problem"]')).toBeVisible()
-      await expect(page.locator('[data-kind="warning"]')).toBeVisible()
+      const warningToggle = page.locator('.wb-diag[data-state="error"] details.wb-disclosure')
+      await warningToggle.locator('> summary').click()
+      await expect(warningToggle.locator('.wb-diag-list')).toBeVisible()
       await expectLocalizedSurface(page)
       const issueText = await page.locator('[data-kind="problem"]').innerText()
-      const warningText = await page.locator('[data-kind="warning"]').innerText()
+      const warningText = await warningToggle.locator('.wb-diag-list').innerText()
       expect(issueText).toContain(language === 'en' ? 'expected' : '需要')
       expect(issueText).toContain(language === 'en' ? 'color' : '颜色')
       expect(warningText).toContain(language === 'en' ? 'Unknown field' : '未识别的字段')

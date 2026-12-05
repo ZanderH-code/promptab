@@ -8,18 +8,17 @@ import type { ProfileStore } from '../../../store/profile'
 import { Dropdown } from '../../../ui/Dropdown'
 import type { ThemeMode } from '../themeApi'
 
-export const TABS = ['appearance', 'background', 'layout', 'widgets', 'shortcuts', 'search', 'style', 'ai', 'data', 'about'] as const
+export const TABS = ['ai', 'canvas', 'backup'] as const
 export type TabId = (typeof TABS)[number]
 
 /** One searchable setting. `keys` are the localized labels (including option names) the search matches against. */
-export type Item = { id: string; group?: MessageKey; keys: MessageKey[]; words?: string[]; node: ReactNode }
+export type Item = { id: string; group?: MessageKey; card?: MessageKey; anchor?: string; keys: MessageKey[]; words?: string[]; node: ReactNode }
 
 export type Ctx = {
   t: Translate
   s: Settings
-  /** Settings search is active: matched controls inside collapsed disclosures are shown. */
   searching?: boolean
-  /** Object URL of the current wallpaper, when one is loaded. */
+  initialAnchor?: string
   wallpaperUrl?: string
   profile: ProfileV2
   mode: ThemeMode
@@ -32,12 +31,10 @@ export type Ctx = {
   onWallpaperRemove: () => void
   onReset: () => void
   onError: (error: MessageRef) => void
-  /** Safe mode is on: custom CSS is paused for this page. */
   safe: boolean
-  /** Commit the running AI preview to the active profile (with the usual undo snapshot). */
+  onToggleSafeMode?: () => void
+  onQuickBackup?: () => void
   onApplyPreview: () => void
-  /** Close the drawer and enter the desktop edit mode. */
-  onEnterEditMode?: () => void
   layoutDrafts?: Partial<Record<'base' | 'narrow', Partial<Record<'areas' | 'columns' | 'rows', string>>>>
   onLayoutDraftsChange?: (drafts: NonNullable<Ctx['layoutDrafts']>) => void
   onGridCommit?: (profile: ProfileV2) => void
@@ -53,5 +50,5 @@ export type Ctx = {
 export const touch = (profile: ProfileV2): ProfileV2 => ({ ...profile, meta: { ...profile.meta, updatedAt: new Date().toISOString() } })
 
 export function Select({ ctx, label, value, options, onChange, wide, id }: { ctx: Ctx; label: string; value: string; options: { value: string; label: string }[]; onChange: (value: string) => void; wide?: boolean; id?: string }) {
-  return <Dropdown theme={ctx.mode} label={label} value={value} options={options} onChange={onChange} fullWidth={wide} id={id} />
+  return <Dropdown theme={ctx.mode} workbench label={label} value={value} options={options} onChange={onChange} fullWidth={wide} id={id} />
 }

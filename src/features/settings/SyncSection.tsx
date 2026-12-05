@@ -1,35 +1,66 @@
-import { useId } from 'react'
 import type { StoreApi } from 'zustand/vanilla'
 import type { Settings } from '../../core/model'
-import { syncText, type SyncProvider } from '../../core/syncMessages'
+import { syncText, type SyncMessage } from '../../core/syncMessages'
 import type { ProfileStore } from '../../store/profile'
 import { syncActions, useSyncStatus } from '../../app/syncRuntime'
 import { useConfirm } from './ConfirmDialog'
-import { Toggle } from './controls'
 
 type Props = { settings: Settings; store?: StoreApi<ProfileStore> }
 
+/** One Google sign-in, then either restore or back up; afterwards sync runs without prompts. */
 export function SyncSection({ settings, store }: Props) {
   const status = useSyncStatus()
   const { confirm, dialog } = useConfirm()
-  const providerId = useId()
-  const text = (key: Parameters<typeof syncText>[1]) => syncText(settings.language, key, status.provider)
-  const choice = status.providers.length > 1
-  const drive = status.provider === 'gdrive'
-  return <section aria-labelledby="sync-heading" aria-busy={status.busy}>
-    <h3 id="sync-heading">{text(choice ? 'titleAny' : 'title')}</h3>
-    {choice && <>
-      <label htmlFor={providerId}>{text('provider')}</label>
-      <select id={providerId} value={status.provider} disabled={!status.ready || status.busy || status.enabled || !store} onChange={event => void syncActions.setProvider(event.target.value as SyncProvider)}>
-        {status.providers.map(provider => <option key={provider} value={provider}>{text(provider === 'gdrive' ? 'providerDrive' : 'providerBrowser')}</option>)}
-      </select>
-    </>}
-    <p>{text('hint')}</p>
-    <Toggle label={text('enable')} checked={status.requested ?? status.enabled} disabled={!status.ready || status.busy || !status.available || !store} onChange={value => void syncActions.enable(value)} />
-    {status.ready && !status.available && <p role="note">{text('extensionOnly')}</p>}
-    {drive && status.enabled && status.needsSignIn && <p role="note">{text('reauth')} <button type="button" className="sd-button" disabled={status.busy} onClick={() => void syncActions.signIn()}>{text('signIn')}</button></p>}
-    {/* Deleting the Drive copy needs a live Google sign-in, which only exists while Drive sync is on. */}
-    {status.available && (!drive || status.enabled) && <button type="button" className="sd-button" disabled={status.busy} onClick={async () => { if (await confirm({ title: text('deleteConfirm'), confirmLabel: text('deleteCloud'), cancelLabel: text('cancel'), danger: true })) void syncActions.deleteCloud() }}>{text('deleteCloud')}</button>}
-    {dialog}
-  </section>
+  const text = (key: SyncMessage, params?: Record<string, string | number>) => syncText(settings.language, key, params)
+  const profiles = store ? Object.keys(store.getState().profiles).length : 1
+  const choice = status.choice
+  const disabled = !status.ready || status.busy || !status.available || !store
+  const confirmThen = (message: SyncMessage, label: SyncMessage, action: () => void) => confirm({
+    title: text(message), confirmLabel: text(label), cancelLabel: text('cancel'), danger: true,
+  }, action)
+  const content = (
+    <section aria-labelledby="sync-heading" aria-busy={status.busy}>
+      <h3 id="sync-heading">{text('title')}</h3>
+      <p>{text('hint')}</p>
+      {status.ready && !status.available && <p role="note">{text('unavailable')}</p>}
+      {choice && <>
+        <p className="sync-summary">
+          <span>{text('thisDevice', { profiles })}</span>
+          <span>{text('cloudCopy', { profiles: choice.profiles, date: new Date(choice.updatedAt).toLocaleString(settings.language) })}</span>
+        </p>
+        {status.needsSignIn && <p role="note">{text('reauth')} <button type="button" className="sd-button" disabled={disabled} onClick={() => void syncActions.signIn()}>{text('signIn')}</button></p>}
+        <div className="sync-choice">
+          <button type="button" className="sd-button" disabled={disabled} onClick={() => void confirmThen('restoreConfirm', 'restore', () => void syncActions.restore())}>{text('restore')}</button>
+          <button type="button" className="sd-button" disabled={disabled} onClick={() => void confirmThen('backupConfirm', 'backup', () => void syncActions.backup())}>{text('backup')}</button>
+        </div>
+        <div className="sync-actions">
+          <button type="button" className="sd-button" disabled={disabled} onClick={() => void syncActions.signOut()}>{text('signOut')}</button>
+          <button type="button" className="sd-button" disabled={disabled} onClick={() => void confirmThen('deleteConfirm', 'deleteCloud', () => void syncActions.deleteCloud())}>{text('deleteCloud')}</button>
+        </div>
+      </>}
+      {!choice && status.enabled && <>
+        <p>{text('on')}</p>
+        {status.needsSignIn && <p role="note">{text('reauth')} <button type="button" className="sd-button" disabled={disabled} onClick={() => void syncActions.signIn()}>{text('signIn')}</button></p>}
+        <div className="sync-actions">
+          <button type="button" className="sd-button" disabled={disabled} onClick={() => void syncActions.signOut()}>{text('signOut')}</button>
+          <button type="button" className="sd-button" disabled={disabled} onClick={() => void confirmThen('deleteConfirm', 'deleteCloud', () => void syncActions.deleteCloud())}>{text('deleteCloud')}</button>
+        </div>
+      </>}
+      {!choice && !status.enabled && status.available && <div className="sync-actions">
+        <button type="button" className="sd-button" data-primary disabled={disabled} onClick={() => void syncActions.signIn()}>{text('signIn')}</button>
+        {/* Signed out, this signs in first, then deletes; the click itself starts the Google prompt. */}
+        <button type="button" className="sd-button" disabled={disabled} onClick={() => void confirmThen('deleteConfirm', 'deleteCloud', () => void syncActions.deleteCloud())}>{text('deleteCloud')}</button>
+      </div>}
+      {dialog}
+    </section>
+  )
+  if (status.ready && !status.available) {
+    return (
+      <details className="wb-disclosure">
+        <summary>{text('title')}</summary>
+        <div className="wb-disclosure-body">{content}</div>
+      </details>
+    )
+  }
+  return content
 }

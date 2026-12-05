@@ -18,8 +18,7 @@ test('named area backgrounds follow the active theme tokens', async ({ page }) =
     await page.getByRole('option', { name: label, exact: true }).click()
     await openTab(page, 'appearance')
     for (const mode of ['深色', '浅色']) {
-      await page.getByRole('combobox', { name: '主题', exact: true }).click()
-      await page.getByRole('option', { name: mode, exact: true }).click()
+      await page.getByRole('radiogroup', { name: '主题', exact: true }).getByRole('radio', { name: mode, exact: true }).click()
       const colors = await area.evaluate((el, name) => {
         const probe = document.createElement('div')
         probe.style.backgroundColor = `color-mix(in oklch, var(--mnt-${name}) 100%, transparent)`
@@ -42,6 +41,7 @@ test('full-width areas fit the content viewport when a scrollbar is reserved', a
   })
   await controls.getByLabel('区域通栏').check()
   await page.getByRole('button', { name: '关闭设置' }).click()
+  await expect(page.locator('#workbench-pane')).toHaveCount(0)
   const dimensions = await page.locator('.mnt-area[data-area="overview"]').evaluate(el => {
     const rect = el.getBoundingClientRect()
     return { left: rect.left, right: rect.right, viewport: document.documentElement.getBoundingClientRect().right, scrollWidth: document.documentElement.scrollWidth, clientWidth: document.documentElement.clientWidth }

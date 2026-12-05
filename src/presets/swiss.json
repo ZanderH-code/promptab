@@ -1,0 +1,32 @@
+{
+  "id": "swiss",
+  "name": {
+    "zh-CN": "瑞士纯白",
+    "en": "Swiss White"
+  },
+  "theme": {
+    "mode": "light",
+    "color": {
+      "bg": "#141413",
+      "surface": "#1e1e1c",
+      "text": "#f7f7f5",
+      "accent": "#e5e5e0"
+    },
+    "colorLight": {
+      "bg": "#f7f7f5",
+      "surface": "#ffffff",
+      "text": "#141413",
+      "accent": "#141413"
+    },
+    "font": {
+      "display": "system",
+      "ui": "system"
+    },
+    "radius": 6,
+    "shadow": 10,
+    "glass": 0
+  },
+  "background": {
+    "type": "theme"
+  }
+}

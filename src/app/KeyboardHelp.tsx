@@ -3,8 +3,8 @@ import type { Translate } from '../i18n'
 import '../i18n/lazy'
 
 const shortcuts = [
-  ['E', 'keyboard.edit'], ['A', 'keyboard.add'], [',', 'keyboard.settings'],
-  ['D', 'keyboard.theme'], ['/', 'keyboard.search'], ['?', 'keyboard.help'],
+  ['A', 'keyboard.add'], [',', 'keyboard.settings'],
+  ['Ctrl/⌘\\', 'keyboard.workbench'], ['Shift+F10', 'keyboard.menu'], ['D', 'keyboard.theme'], ['/', 'keyboard.search'], ['?', 'keyboard.help'],
 ] as const
 
 export function KeyboardHelp({ t, onClose }: { t: Translate; onClose: () => void }) {

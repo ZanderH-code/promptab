@@ -52,7 +52,7 @@ for (const item of gallery.packs) {
     const bookmarkLimits = Object.fromEntries((JSON.parse(pack) as { widgets: { id: string; type: string; props: { maxColumns?: number } }[] }).widgets
       .filter(widget => widget.type === 'bookmarks').map(widget => [widget.id, widget.props.maxColumns ?? 6]))
     await page.getByRole('textbox', { name: "The AI's reply" }).fill(`\`\`\`json\n${pack}\n\`\`\``)
-    await page.getByRole('button', { name: 'Preview', exact: true }).click()
+    await expect(page.getByRole('button', { name: 'AI preview', exact: true })).toHaveAttribute('aria-pressed', 'true')
     const banner = page.locator('.mnt-banner[data-kind="preview"]')
     await expect(banner).toBeVisible()
     await banner.getByRole('button', { name: 'Apply', exact: true }).click()

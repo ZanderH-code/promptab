@@ -8,11 +8,25 @@ import { LAYOUT_TEMPLATES } from '../../../core/layout/templates'
 import type { MessageKey } from '../../../i18n'
 import { ColorField, RangeField, Row, Toggle, type RowState } from '../controls'
 import { AreaGridPreview } from '../AreaGridPreview'
-import { layoutDefaults, maxColumnsDefault } from '../rowDefaults'
+import { layoutDefaults } from '../rowDefaults'
 import { Select, touch, type Ctx, type Item } from './shared'
 import { widgetAreas } from './WidgetPlacement'
 import { Highlighted } from '../searchHighlight'
 import '../../../i18n/lazy'
+
+export const TEMPLATE_LABELS: Record<(typeof LAYOUT_TEMPLATES)[number], MessageKey> = {
+  stacked: 'settings.layoutStacked',
+  split: 'settings.layoutSplit',
+  'top-grid': 'settings.layoutTopGrid',
+  websites: 'settings.layoutWebsites',
+  zen: 'settings.layoutZen',
+  dashboard: 'settings.layoutDashboard',
+  'icon-split': 'settings.layoutIconSplit',
+  banner: 'settings.layoutBanner',
+  'left-sidebar': 'settings.layoutLeftSidebar',
+  'bottom-dock': 'settings.layoutBottomDock',
+  'editorial-cards': 'settings.layoutEditorialCards',
+}
 
 function AreaBleedToggle({ label, checked, onChange }: { label: string; checked: boolean; onChange: (value: boolean) => void }) {
   const [value, setValue] = useState(checked)
@@ -32,9 +46,35 @@ function AreaStyleDisclosure({ area, initialOpen, searching, summary, children }
   )
 }
 
+function TemplateWireframe({ id }: { id: (typeof LAYOUT_TEMPLATES)[number] }) {
+  switch (id) {
+    case 'stacked':
+      return <div className="wf-preview" style={{ gridTemplateColumns: '1fr', gridTemplateRows: '1fr 1fr' }} aria-hidden="true"><span className="wf-block is-primary" /><span className="wf-block" /></div>
+    case 'split':
+      return <div className="wf-preview" style={{ gridTemplateColumns: '1.2fr 0.8fr' }} aria-hidden="true"><span className="wf-block" /><span className="wf-block is-primary" /></div>
+    case 'top-grid':
+      return <div className="wf-preview" style={{ gridTemplateColumns: '1fr 1fr', gridTemplateRows: '0.8fr 1fr' }} aria-hidden="true"><span className="wf-block is-primary" style={{ gridColumn: '1 / -1' }} /><span className="wf-block" /><span className="wf-block" /></div>
+    case 'websites':
+      return <div className="wf-preview" style={{ gridTemplateColumns: 'repeat(3, 1fr)' }} aria-hidden="true"><span className="wf-block is-primary" /><span className="wf-block" /><span className="wf-block" /></div>
+    case 'zen':
+      return <div className="wf-preview" style={{ gridTemplateColumns: '1fr', placeItems: 'center' }} aria-hidden="true"><span className="wf-block is-primary" style={{ width: '55%', height: '65%' }} /></div>
+    case 'dashboard':
+      return <div className="wf-preview" style={{ gridTemplateColumns: 'repeat(3, 1fr)', gridTemplateRows: '0.7fr 1fr' }} aria-hidden="true"><span className="wf-block is-primary" style={{ gridColumn: '1 / -1' }} /><span className="wf-block" /><span className="wf-block" /><span className="wf-block" /></div>
+    case 'icon-split':
+      return <div className="wf-preview" style={{ gridTemplateColumns: '1fr 2px 0.8fr' }} aria-hidden="true"><span className="wf-block" /><span className="wf-block is-primary" /><span className="wf-block is-primary" /></div>
+    case 'banner':
+      return <div className="wf-preview" style={{ gridTemplateColumns: '1fr', gridTemplateRows: '0.6fr 1.4fr' }} aria-hidden="true"><span className="wf-block is-primary" /><span className="wf-block" /></div>
+    case 'left-sidebar':
+      return <div className="wf-preview" style={{ gridTemplateColumns: '0.42fr 1fr' }} aria-hidden="true"><span className="wf-block is-primary" /><span className="wf-block" /></div>
+    case 'bottom-dock':
+      return <div className="wf-preview" style={{ gridTemplateColumns: '1fr', gridTemplateRows: '1fr 0.45fr' }} aria-hidden="true"><span className="wf-block" /><span className="wf-block is-primary" style={{ width: '74%', justifySelf: 'center' }} /></div>
+    case 'editorial-cards':
+      return <div className="wf-preview" style={{ gridTemplateColumns: '1fr 1fr', gridTemplateRows: '0.75fr 1fr' }} aria-hidden="true"><span className="wf-block is-primary" /><span className="wf-block is-primary" /><span className="wf-block" style={{ gridColumn: '1 / -1' }} /></div>
+  }
+}
+
 export function layoutItems(ctx: Ctx): Item[] {
   const { t, s, profile, change, patch } = ctx
-  const columnsDefault = ctx.defaults ? maxColumnsDefault(ctx.defaults) : undefined
   const fallback = ctx.defaults ? layoutDefaults(ctx.defaults) : null
   const resetLabel = (label: MessageKey) => t('settings.resetRow', { label: t(label) })
   const choice = (id: string, label: MessageKey, value: string, options: [string, MessageKey][], set: (value: string) => void, state?: RowState): Item => ({
@@ -44,7 +84,7 @@ export function layoutItems(ctx: Ctx): Item[] {
   const textField = (id: string, label: MessageKey, value: string, set: (value: string) => void, issue?: string, revert?: () => void, placeholder?: string): Item => ({
     id, keys: [label], node: <Row label={t(label)} stack><textarea data-user-content className="sd-input sd-code" rows={Math.min(5, Math.max(2, value.split('\n').length))} value={value} aria-label={t(label)} placeholder={placeholder} onChange={event => set(event.target.value)} />{issue && <small role="alert">{issue}</small>}{revert && <button type="button" className="sd-button" onClick={revert}>{t('settings.gridRevert')}</button>}</Row>,
   })
-  const templateLabels: Record<(typeof LAYOUT_TEMPLATES)[number], MessageKey> = { stacked: 'settings.layoutStacked', split: 'settings.layoutSplit', 'top-grid': 'settings.layoutTopGrid', websites: 'settings.layoutWebsites', zen: 'settings.layoutZen', dashboard: 'settings.layoutDashboard', 'icon-split': 'settings.layoutIconSplit', banner: 'settings.layoutBanner' }
+  const templateLabels = TEMPLATE_LABELS
   const baseGrid = profile.layout
   const narrow = profile.layout.breakpoints?.narrow
   const areas = widgetAreas(ctx)
@@ -205,11 +245,24 @@ export function layoutItems(ctx: Ctx): Item[] {
     }
     return null
   }
-  return [
-    { id: 'layout-template', keys: ['settings.layout', ...Object.values(templateLabels)], node: <Row label={t('settings.layout')}><Select ctx={ctx} label={t('settings.layout')} value={detectTemplate(profile)} options={LAYOUT_TEMPLATES.map(value => ({ value, label: t(templateLabels[value]) }))} onChange={value => change(p => touch(applyTemplate(p, value as (typeof LAYOUT_TEMPLATES)[number])))} /></Row> },
+  const activeTemplate = detectTemplate(profile)
+  const templateDesc: Record<(typeof LAYOUT_TEMPLATES)[number], MessageKey> = {
+    stacked: 'wb.tplDesc.stacked',
+    split: 'wb.tplDesc.split',
+    'top-grid': 'wb.tplDesc.top-grid',
+    websites: 'wb.tplDesc.websites',
+    zen: 'wb.tplDesc.zen',
+    dashboard: 'wb.tplDesc.dashboard',
+    'icon-split': 'wb.tplDesc.icon-split',
+    banner: 'wb.tplDesc.banner',
+    'left-sidebar': 'wb.tplDesc.left-sidebar',
+    'bottom-dock': 'wb.tplDesc.bottom-dock',
+    'editorial-cards': 'wb.tplDesc.editorial-cards',
+  }
+  const advancedLayoutItems: Item[] = [
     { id: 'grid-preview', keys: ['settings.gridPreview'], node: <AreaGridPreview layout={baseGrid} label={areaLabel} t={t} onRename={renameArea} /> },
     { id: 'layout-advanced', keys: ['settings.advanced', ...gridItems.flatMap(item => item.keys)], node: (
-      <details className="sd-advanced" open={ctx.searching || undefined}>
+      <details className="sd-advanced" open={ctx.searching || ctx.initialAnchor === 'layout' || undefined}>
         <summary>{t('settings.advanced')}</summary>
         <div className="sd-advanced-body">{gridItems.map(item => <div key={item.id}>{item.node}</div>)}</div>
       </details>
@@ -218,9 +271,33 @@ export function layoutItems(ctx: Ctx): Item[] {
     choice('alignment', 'settings.alignment', s.alignment, [['center', 'settings.alignCenter'], ['left', 'settings.alignLeft']], value => patch({ alignment: value as Settings['alignment'] }), fallback ? { changed: s.alignment !== fallback.alignment, onReset: () => patch({ alignment: fallback.alignment as Settings['alignment'] }), resetLabel: resetLabel('settings.alignment') } : undefined),
     { id: 'content-width', keys: ['settings.contentWidth'], node: <RangeField t={t} label={t('settings.contentWidth')} value={profile.layout.contentWidth} min={RANGES.contentWidth.min} max={RANGES.contentWidth.max} step={10} unit="px" changed={!!fallback && profile.layout.contentWidth !== fallback.contentWidth} onReset={fallback ? () => change(p => touch({ ...p, layout: { ...p.layout, contentWidth: fallback.contentWidth } })) : undefined} resetLabel={resetLabel('settings.contentWidth')} onChange={contentWidth => change(p => touch({ ...p, layout: { ...p.layout, contentWidth } }))} /> },
     { id: 'gap', keys: ['settings.gap'], node: <RangeField t={t} label={t('settings.gap')} value={profile.layout.gap} min={RANGES.gap.min} max={RANGES.gap.max} unit="px" changed={!!fallback && profile.layout.gap !== fallback.gap} onReset={fallback ? () => change(p => touch({ ...p, layout: { ...p.layout, gap: fallback.gap } })) : undefined} resetLabel={resetLabel('settings.gap')} onChange={gap => change(p => touch({ ...p, layout: { ...p.layout, gap } }))} /> },
-    { id: 'columns', keys: ['settings.columns'], node: <RangeField t={t} label={t('settings.columns')} hint={t('settings.hint.maxColumns')} value={s.columns} min={2} max={10} changed={columnsDefault !== undefined && s.columns !== columnsDefault} onReset={columnsDefault !== undefined ? () => patch({ columns: columnsDefault }) : undefined} resetLabel={resetLabel('settings.columns')} onChange={columns => patch({ columns })} /> },
-    { id: 'icon-size', keys: ['settings.iconSize'], node: <RangeField t={t} label={t('settings.iconSize')} value={s.iconSize} min={40} max={120} unit="px" changed={!!fallback && s.iconSize !== fallback.iconSize} onReset={fallback ? () => patch({ iconSize: fallback.iconSize }) : undefined} resetLabel={resetLabel('settings.iconSize')} onChange={iconSize => patch({ iconSize })} /> },
-    choice('icon-shape', 'settings.iconShape', s.iconShape, [['circle', 'settings.shapeCircle'], ['rounded', 'settings.shapeRounded'], ['square', 'settings.shapeSquare']], value => patch({ iconShape: value as Settings['iconShape'] }), fallback ? { changed: s.iconShape !== fallback.iconShape, onReset: () => patch({ iconShape: fallback.iconShape as Settings['iconShape'] }), resetLabel: resetLabel('settings.iconShape') } : undefined),
     ...areaControls,
+  ]
+  return [
+    {
+      id: 'layout-template',
+      keys: ['settings.layout', 'wb.section.templates', ...Object.values(templateLabels)],
+      node: (
+        <div className="wb-wf-grid" role="group" aria-label={t('settings.layout')}>
+          {LAYOUT_TEMPLATES.map(value => {
+            const active = activeTemplate === value
+            return (
+              <button
+                key={value}
+                type="button"
+                className={`wf-card ${active ? 'is-active' : ''}`}
+                aria-pressed={active}
+                onClick={() => change(p => touch(applyTemplate(p, value)))}
+              >
+                <TemplateWireframe id={value} />
+                <span className="wf-name"><Highlighted text={t(templateLabels[value])} /></span>
+                <span className="wf-desc">{t(templateDesc[value])}</span>
+              </button>
+            )
+          })}
+        </div>
+      ),
+    },
+    ...advancedLayoutItems,
   ]
 }

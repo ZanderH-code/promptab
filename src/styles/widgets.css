@@ -1,35 +1,17 @@
 @layer widgets {
-  .edit-toolbar {
-    position: fixed; top: 16px; left: 50%; transform: translateX(-50%); z-index: 12;
-    display: flex; gap: 6px; padding: 6px; border: 1px solid var(--mnt-border); border-radius: 999px;
-    background: var(--mnt-surface); box-shadow: var(--mnt-elev-2);
-  }
-  .edit-toolbar button {
-    display: inline-flex; align-items: center; justify-content: center; gap: 6px;
-    min-height: 36px; padding: 0 12px; border: 0; border-radius: 999px;
-    background: transparent; color: var(--mnt-text); cursor: pointer;
-  }
-  .edit-toolbar button:hover { background: var(--mnt-accent-soft); }
   .onboarding-card {
-    display: flex; flex-direction: column; align-items: flex-start; gap: 14px; width: 100%;
-    margin-top: calc(56px * var(--mnt-density)); padding: 20px 22px; border: 1px solid var(--mnt-border); border-radius: var(--mnt-radius);
-    background: var(--mnt-surface); box-shadow: var(--mnt-elev-1);
+    display: flex; flex-direction: row; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px 16px; width: 100%;
+    margin-top: calc(24px * var(--mnt-density)); padding: 12px 16px; border: 1px solid var(--mnt-border); border-radius: var(--mnt-radius);
+    background: var(--mnt-surface); box-shadow: var(--mnt-elev-1); text-align: left;
   }
-  .onboarding-card h2 { margin: 4px 0 6px; font-size: var(--mnt-text-xl); font-weight: 500; }
-  .onboarding-card p { margin: 0; color: var(--mnt-text-muted); }
-  .onboarding-actions { display: flex; flex-wrap: wrap; gap: 8px; }
-  .onboarding-actions button { min-height: 36px; padding: 0 12px; border: 1px solid var(--mnt-border-strong); border-radius: 999px; background: transparent; color: var(--mnt-text); cursor: pointer; white-space: nowrap; }
+  .onboarding-copy { flex: 1 1 240px; min-width: 0; }
+  .onboarding-card h2 { margin: 0 0 2px; font-size: var(--mnt-text-md); font-weight: 600; }
+  .onboarding-card p { margin: 0; color: var(--mnt-text-muted); font-size: var(--mnt-text-xs); line-height: 1.45; }
+  .onboarding-actions { display: flex; flex-wrap: wrap; gap: 6px; }
+  .onboarding-actions button { min-height: 30px; padding: 0 10px; border: 1px solid var(--mnt-border-strong); border-radius: 999px; background: transparent; color: var(--mnt-text); font-size: var(--mnt-text-xs); cursor: pointer; white-space: nowrap; }
   .onboarding-actions button[data-primary] { border-color: var(--mnt-accent); background: var(--mnt-accent); color: var(--mnt-on-accent); }
   .onboarding-actions button:hover, .onboarding-actions button:focus-visible { border-color: var(--mnt-accent); background: var(--mnt-accent-soft); }
   .onboarding-actions button[data-primary]:hover, .onboarding-actions button[data-primary]:focus-visible { background: var(--mnt-accent-strong); color: var(--mnt-on-accent); }
-  .mnt-layout[data-edit-mode] .mnt-area { position: relative; }
-  .shortcut-actions { position: absolute; top: 4px; right: 4px; z-index: 2; gap: 2px; padding: 3px; border-radius: 999px; background: var(--mnt-surface); box-shadow: var(--mnt-elev-1); opacity: 0; }
-  .shortcut-wrap:hover .shortcut-actions, .shortcut-wrap:focus-within .shortcut-actions, .mnt-layout[data-edit-mode] .shortcut-actions { opacity: 1; }
-  [data-edit-mode] .shortcut-wrap { position: relative; }
-  [data-edit-mode] .shortcut-actions button { width: 28px; height: 28px; border-radius: 50%; }
-  .bookmark-edit-tools { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin-bottom: 12px; }
-  /* Areas and widgets get a dashed outline only; the raw internal names (overview, search…) overlapped and meant nothing to people. */
-  .mnt-layout[data-edit-mode] .mnt-widget-frame { outline: 1px dashed var(--mnt-border-strong); outline-offset: -1px; }
   /* Cards sit in the middle like the weather card unless the widget's own alignment says otherwise. */
   .mnt-productivity { width: min(100%, 420px); margin-inline: auto; padding: var(--mnt-space-4); border: 1px solid var(--mnt-border); border-radius: var(--mnt-radius); background: color-mix(in oklch, var(--mnt-surface) 72%, transparent); color: var(--mnt-text); text-align: left; }
   .mnt-widget-frame[data-align="left"] :is(.mnt-productivity, .mnt-weather) { margin-inline: 0 auto; }
@@ -73,13 +55,111 @@
   .mnt-form-dialog label.stack { gap: 8px; margin-bottom: 0; }
   .mnt-form-dialog select { padding: 10px; border: 1px solid var(--mnt-border-strong); border-radius: 6px; background: var(--mnt-surface-hover); color: var(--mnt-text); font: inherit; }
   .mnt-form-dialog .editor-actions { margin-top: 24px; }
-  .mnt-form-dialog .primary.is-danger { background: var(--mnt-danger); color: var(--mnt-text); }
+  .mnt-form-dialog .primary.is-danger { background: var(--mnt-danger); color: var(--mnt-on-danger); }
   .mnt-form-error { display: block; margin-top: 6px; color: var(--mnt-danger); font-size: 12px; }
+  /* Form dialogs portal to body, outside [data-theme-mode], so the root theme attribute picks the lifted red. */
+  :root[data-theme="dark"] .mnt-form-error { color: color-mix(in srgb, var(--mnt-danger) 60%, var(--mnt-white)); }
   /* A card never touches the widget above it; the weather card uses the same gap (layout.css). */
   .mnt-widget-frame + .mnt-widget-frame > .mnt-productivity { margin-top: var(--mnt-space-5); }
   .mnt-widget-frame:has(> :is(.mnt-productivity, .mnt-weather)) + .mnt-widget-frame:not(:has(> :is(.mnt-productivity, .mnt-weather))) { margin-top: var(--mnt-space-3); }
+  #app-shell {
+    display: flex;
+    width: 100%;
+    height: 100vh;
+    height: 100dvh;
+    overflow: hidden;
+  }
+
+  #canvas-pane {
+    position: relative;
+    flex: 1 1 auto;
+    min-width: 0;
+    height: 100%;
+    box-sizing: border-box;
+    overflow-y: auto;
+    overflow-x: hidden;
+    display: flex;
+    flex-direction: column;
+  }
+
+  .wb-canvas-pills {
+    position: absolute;
+    top: 16px;
+    left: 20px;
+    z-index: 6;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px;
+    max-width: calc(100% - 80px);
+    pointer-events: none;
+  }
+
+  .wb-canvas-pills[data-offset-top-left="true"] {
+    top: 64px;
+  }
+
+  .wb-status-pill {
+    pointer-events: auto;
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    padding: 5px 11px;
+    border-radius: 999px;
+    font-size: 11px;
+    font-weight: 500;
+    line-height: 1.25;
+    border: 1px solid var(--wb-pill-border);
+    background: var(--wb-pill-bg);
+    color: var(--wb-text);
+    backdrop-filter: blur(10px);
+    -webkit-backdrop-filter: blur(10px);
+  }
+
+  .wb-status-pill[data-mode="preview"] {
+    border-color: var(--wb-warn-border);
+    color: var(--wb-warn-text);
+  }
+
+  .wb-status-pill[data-kind="safe"] {
+    background: var(--wb-warn-soft);
+    border-color: var(--wb-warn-border);
+    color: var(--wb-warn-text);
+    cursor: pointer;
+  }
+
+  .wb-loading-pane {
+    width: var(--wb-width, 430px);
+    flex: none;
+    height: 100%;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 10px;
+    background: var(--wb-bg);
+    color: var(--wb-muted);
+    border-left: 1px solid var(--wb-border);
+    font-family: var(--wb-font-sans);
+    font-size: 13px;
+  }
+
+  @media (max-width: 1023px) {
+    .wb-loading-pane {
+      position: fixed;
+      top: 0;
+      right: 0;
+      bottom: 0;
+      width: min(430px, 100vw);
+      z-index: var(--mnt-z-drawer);
+      box-shadow: -12px 0 40px var(--wb-shadow);
+    }
+  }
+
   .app {
-    min-height: 100vh;
+    position: relative;
+    flex: 1 0 auto;
+    min-height: 100%;
     color: var(--mnt-text);
     background: var(--mnt-bg);
     display: flex;
@@ -90,11 +170,10 @@
   }
 
   .app > header {
-    height: 90px;
-    display: flex;
-    align-items: center;
-    justify-content: flex-end;
-    padding: 0 6%;
+    height: 0;
+    min-height: 0;
+    padding: 0;
+    align-self: flex-end;
   }
 
   .brand {
@@ -103,15 +182,93 @@
     letter-spacing: .19em;
   }
 
+  .wb-edge-handle {
+    position: fixed;
+    right: 0;
+    top: 50%;
+    transform: translateY(-50%);
+    display: flex;
+    align-items: center;
+    border-radius: 10px 0 0 10px;
+    border: 1px solid var(--wb-border);
+    border-right: 0;
+    background: var(--wb-pill-bg);
+    backdrop-filter: blur(10px);
+    -webkit-backdrop-filter: blur(10px);
+    opacity: 0.35;
+    transition: opacity 180ms var(--wb-ease), border-color 180ms var(--wb-ease), background-color 180ms var(--wb-ease);
+  }
+
+  .wb-edge-handle:hover,
+  .wb-edge-handle:focus-within {
+    opacity: 1;
+    border-color: var(--wb-accent);
+  }
+
+  .wb-edge-handle.is-drawer-open {
+    pointer-events: none;
+  }
+
+  .wb-edge-handle.is-drawer-open .wb-edge-label {
+    display: none;
+  }
+
   .settings-button {
     border: 0;
-    background: none;
-    color: var(--mnt-text-muted);
-    font-size: 14px;
+    background: transparent;
+    border-radius: 10px 0 0 10px;
+    padding: 6px 5px 6px 7px;
+    min-width: 32px;
+    min-height: 36px;
+    gap: 0;
+    cursor: pointer;
+    color: var(--wb-text);
+    transition: padding 180ms var(--wb-ease), color 160ms var(--wb-ease);
+  }
+
+  .wb-edge-handle:hover .settings-button,
+  .wb-edge-handle:focus-within .settings-button {
+    padding: 6px 12px 6px 10px;
+  }
+
+  .wb-edge-label {
+    max-width: 0;
+    opacity: 0;
+    overflow: hidden;
+    white-space: nowrap;
+    font-size: 12px;
+    font-weight: 500;
+    color: var(--wb-text);
+    transition: max-width 180ms var(--wb-ease), opacity 160ms var(--wb-ease), margin-left 180ms var(--wb-ease);
+  }
+
+  .wb-edge-handle:hover .wb-edge-label,
+  .wb-edge-handle:focus-within .wb-edge-label {
+    max-width: 120px;
+    opacity: 1;
+    margin-left: 6px;
+  }
+
+  .settings-button:focus-visible {
+    outline: 2px solid var(--wb-accent);
+    outline-offset: -2px;
   }
 
   .settings-button span {
-    margin-left: 7px;
+    margin-left: 0;
+  }
+
+  @media (max-width: 600px) {
+    .wb-canvas-pills {
+      top: 12px;
+      left: 12px;
+      max-width: calc(100% - 64px);
+    }
+    .wb-edge-handle {
+      top: auto;
+      bottom: 20px;
+      transform: none;
+    }
   }
 
   .desktop {
@@ -161,6 +318,11 @@
     gap: 14px;
   }
 
+  .search:focus-within {
+    outline: 2px solid var(--mnt-accent-text);
+    outline-offset: 2px;
+  }
+
   .search-icon {
     font-size: 28px;
     color: var(--mnt-accent-text);
@@ -195,6 +357,9 @@
     background: none;
     font-size: 19px;
   }
+
+  .search-clear { cursor: pointer; }
+  .search-clear:hover { color: var(--mnt-text); }
 
   .shortcuts-heading {
     margin: 58px 0 22px;
@@ -287,24 +452,6 @@
     cursor: pointer;
   }
 
-  .shortcut-actions {
-    display: flex;
-    justify-content: center;
-    margin-top: 8px;
-  }
-
-  .shortcut-actions button {
-    border: 0;
-    background: none;
-    color: var(--mnt-text-muted);
-    font-size: 10px;
-    padding: 3px;
-  }
-
-  .shortcut-actions button:disabled {
-    opacity: .3;
-  }
-
   footer {
     padding: 28px 6%;
     display: flex;
@@ -321,7 +468,7 @@
     z-index: 29;
   }
 
-  .drawer {
+  .drawer:not(.sd) {
     position: fixed;
     right: 0;
     top: var(--mnt-banner-h, 0px);
@@ -335,13 +482,13 @@
     box-shadow: -15px 0 60px var(--mnt-shadow-color);
   }
 
-  .drawer p {
+  .drawer:not(.sd) p {
     color: var(--mnt-text-muted);
     font-size: 12px;
     line-height: 1.7;
   }
 
-  .drawer h3 {
+  .drawer:not(.sd) h3 {
     font-size: 12px;
     letter-spacing: .1em;
     margin: 32px 0 12px;
@@ -349,7 +496,7 @@
     padding-bottom: 12px;
   }
 
-  .drawer label,.modal label {
+  .drawer:not(.sd) label,.modal label {
     display: flex;
     align-items: center;
     justify-content: space-between;
@@ -358,7 +505,7 @@
     margin: 16px 0;
   }
 
-  .drawer select,.drawer input:not([type=checkbox]):not([type=color]),.modal input:not([type=color]) {
+  .drawer:not(.sd) select,.drawer:not(.sd) input:not([type=checkbox]):not([type=color]),.modal input:not([type=color]) {
     background: var(--mnt-surface-hover);
     border: 1px solid var(--mnt-border-strong);
     border-radius: 6px;
@@ -367,15 +514,15 @@
     min-width: 0;
   }
 
-  .drawer select {
+  .drawer:not(.sd) select {
     width: 100%;
   }
 
-  .drawer label select {
+  .drawer:not(.sd) label select {
     width: auto;
   }
 
-  .drawer label.stack, .modal label.stack {
+  .drawer:not(.sd) label.stack, .modal label.stack {
     flex-direction: column;
     align-items: stretch;
   }
@@ -424,7 +571,7 @@
 
   .keyboard-help h2 { margin: 0 0 20px; }
   .keyboard-help-list { list-style: none; margin: 0; padding: 0; display: grid; }
-  .keyboard-help-list li { display: grid; grid-template-columns: 38px 1fr; align-items: center; gap: 16px; padding: 9px 0; border-bottom: 1px solid var(--mnt-border); }
+  .keyboard-help-list li { display: grid; grid-template-columns: minmax(38px, auto) 1fr; align-items: center; gap: 16px; padding: 9px 0; border-bottom: 1px solid var(--mnt-border); }
   .keyboard-help-list kbd { display: inline-grid; place-items: center; min-width: 32px; min-height: 30px; padding: 0 6px; border-radius: 6px; background: var(--mnt-surface-hover); color: var(--mnt-text); font: inherit; font-weight: 600; }
   .keyboard-help-actions { display: flex; justify-content: flex-end; margin-top: 20px; }
   .keyboard-help .sd-button { min-height: 36px; padding: 0 14px; border: 1px solid var(--mnt-border-strong); border-radius: 10px; background: none; color: var(--mnt-text); font: inherit; cursor: pointer; }
@@ -440,16 +587,26 @@
     color: var(--mnt-on-accent);
   }
 
-  .error {
+  /* Undo and error toasts stack in one container so they never overlap, clear of the home indicator. */
+  .mnt-toasts {
     position: fixed;
-    bottom: 25px;
+    bottom: calc(var(--mnt-space-5) + env(safe-area-inset-bottom, 0px));
     left: 50%;
     transform: translateX(-50%);
+    z-index: var(--mnt-z-toast);
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: var(--mnt-space-2);
+    max-width: calc(100% - 32px);
+  }
+
+  .error {
+    max-width: 100%;
     background: var(--mnt-danger);
     color: var(--mnt-on-danger);
     padding: 12px 18px;
     border-radius: 6px;
-    z-index: var(--mnt-z-toast);
     font-size: 13px;
   }
 
@@ -461,10 +618,7 @@
   }
 
   .undo-toast {
-    position: fixed;
-    bottom: var(--mnt-space-5);
-    left: var(--mnt-space-5);
-    z-index: 100;
+    max-width: 100%;
     display: flex;
     align-items: center;
     gap: var(--mnt-space-3);
@@ -475,6 +629,12 @@
     border-radius: var(--mnt-radius);
     box-shadow: var(--mnt-elev-1);
     font-size: var(--mnt-text-sm);
+  }
+
+  @media (min-width: 1024px) {
+    #app-shell.is-workbench-open .mnt-toasts {
+      left: calc((100% - var(--wb-width, 430px)) / 2);
+    }
   }
 
   .undo-toast button {
@@ -496,10 +656,6 @@
   }
 
   @media (max-width:600px) {
-    .app > header {
-      height: 70px;
-    }
-
     .desktop {
       transform: none;
     }
@@ -566,20 +722,6 @@
     pointer-events: none;
   }
 
-  .drag-handle {
-    margin: 4px auto 0;
-    background: none;
-    border: 0;
-    color: var(--mnt-text-muted);
-    cursor: grab;
-    touch-action: none;
-    font-size: 18px;
-  }
-
-  .drag-handle:focus-visible {
-    outline: 2px solid var(--mnt-accent);
-  }
-
   .context-menu {
     position: fixed;
     z-index: var(--mnt-z-menu);
@@ -605,6 +747,12 @@
   .context-menu button:hover,.context-menu button:focus {
     background: var(--mnt-border);
   }
+  .context-menu button:disabled { color: var(--mnt-text-muted); background: none; }
+  .context-menu button[data-danger] { color: var(--mnt-danger); }
+  /* On dark menus the danger colour sits just under 4.5:1, and the text colour of some presets is too dim to lift it; white is not. */
+  [data-theme-mode="dark"] .context-menu button[data-danger] { color: color-mix(in srgb, var(--mnt-danger) 70%, var(--mnt-white)); }
+  .context-menu [role="separator"] { height: 1px; margin: 4px 6px; background: var(--mnt-border); }
+  @media (pointer: coarse) { .context-menu button { min-height: 44px; } }
 
   /* Website editor */
   .shortcut-editor {
@@ -920,6 +1068,22 @@
     font-size: 14px;
   }
 
+  .dropdown-content.wb-dropdown-content {
+    border-color: var(--wb-border-strong);
+    background: var(--wb-surface);
+    color: var(--wb-text);
+    box-shadow: 0 16px 40px var(--wb-shadow);
+    font-family: var(--wb-font-sans);
+  }
+
+  .dropdown-content.wb-dropdown-content .dropdown-item[data-highlighted] {
+    background: var(--wb-surface-2);
+  }
+
+  .dropdown-content.wb-dropdown-content .dropdown-item[data-state=checked] {
+    color: var(--wb-accent);
+  }
+
   /* Unified controls: rounded, accent-led, same across drawer and dialogs */
   input[type=checkbox] {
     appearance: none;
@@ -962,7 +1126,7 @@
     outline-offset: 3px;
   }
 
-  .drawer input[type=range] {
+  .drawer:not(.sd) input[type=range] {
     appearance: none;
     height: 20px;
     padding: 0;
@@ -1012,7 +1176,7 @@
     background: var(--mnt-surface);
   }
 
-  .drawer input[type=color],.modal input[type=color] {
+  .drawer:not(.sd) input[type=color],.modal input[type=color] {
     appearance: none;
     width: 34px;
     height: 34px;
@@ -1033,7 +1197,7 @@
     border-radius: 9px;
   }
 
-  .drawer input[type=file] {
+  .drawer:not(.sd) input[type=file] {
     padding: 8px;
     border: 1px dashed var(--mnt-border-strong);
     border-radius: 12px;
@@ -1043,7 +1207,7 @@
     cursor: pointer;
   }
 
-  .drawer input[type=file]:hover {
+  .drawer:not(.sd) input[type=file]:hover {
     border-color: var(--mnt-accent);
   }
 
@@ -1064,12 +1228,12 @@
     background: color-mix(in oklch,var(--mnt-accent) 40%,transparent);
   }
 
-  .drawer input:not([type=checkbox]):not([type=color]):not([type=range]):not([type=file]) {
+  .drawer:not(.sd) input:not([type=checkbox]):not([type=color]):not([type=range]):not([type=file]) {
     border-radius: 10px;
     min-height: 40px;
   }
 
-  .drawer input:focus-visible {
+  .drawer:not(.sd) input:focus-visible {
     outline: 2px solid var(--mnt-accent);
     outline-offset: 2px;
   }
@@ -1093,7 +1257,7 @@
     border-color: var(--mnt-accent);
   }
 
-  .drawer input[type=range]:not([type=x]):not([type=y]) {
+  .drawer:not(.sd) input[type=range]:not([type=x]):not([type=y]) {
     border: 0;
     background: transparent;
     padding: 0;
@@ -1113,6 +1277,9 @@
     content: ''; position: absolute; inset: 0; pointer-events: none;
     border: 1px dashed var(--mnt-text-muted); border-radius: var(--mnt-radius);
   }
+  /* Placing from a menu has no floating copy: the website stays readable, outlined as the one moving. */
+  :root[data-placing] :is(.shortcut-wrap, .mnt-folder-dialog-item)[data-dragging="true"] > * { opacity: 1; }
+  :root[data-placing] :is(.shortcut-wrap, .mnt-folder-dialog-item)[data-dragging="true"]::after { border: 2px dashed var(--mnt-accent-text); }
   .bookmarks[data-display-drag] .shortcut-wrap { cursor: grab; }
   .bookmarks[data-display-drag] .shortcut-wrap[data-dragging="true"] { cursor: grabbing; }
   /* The overlay follows the pointer once a drag has left the folder dialog. */
@@ -1120,49 +1287,84 @@
   .mnt-drag-overlay a { pointer-events: none; }
   /* The lift shadow belongs to the icon tile, which carries the style's radius: a shadow on the
      overlay box painted a square slab behind the round icon and the label. */
-  .mnt-drag-overlay[data-lifted] .shortcut-icon, .mnt-drag-ghost .shortcut-icon { box-shadow: var(--mnt-elev-2); }
-  .mnt-drag-ghost { pointer-events: none; }
+  .mnt-drag-overlay[data-lifted] .shortcut-icon { box-shadow: var(--mnt-elev-2); }
+  /* A pressed tile's node stays mounted for the whole gesture (touch events stay bound to it):
+     held, the floating copy covers it; dragging, it leaves the flow (an inline display: none) and the
+     placeholder takes a slot. */
+  .bookmarks[data-display-drag] .shortcut-wrap, .mnt-folder-dialog-item { -webkit-touch-callout: none; -webkit-user-select: none; user-select: none; }
+  [data-sortable-id][data-dragging="held"] { visibility: hidden; }
+  .mnt-drop-placeholder { position: relative; }
+  .mnt-drop-placeholder > * { visibility: hidden; }
+  .mnt-drop-placeholder::after {
+    content: ''; position: absolute; inset: 0; pointer-events: none;
+    border: 1px dashed var(--mnt-text-muted); border-radius: var(--mnt-radius);
+  }
+  /* A folder dialog a drag left stays mounted for the pressed node, out of sight and out of reach. */
+  [data-parked] { visibility: hidden; pointer-events: none; }
+  .mnt-drag-float { position: fixed; left: 0; top: 0; z-index: 2147483003; pointer-events: none; }
+  .mnt-drop-marker { position: fixed; left: 0; top: 0; z-index: 2147483003; width: 4px; border-radius: 2px; background: var(--mnt-accent-text); pointer-events: none; }
+  /* Remove and Edit along the top while a pointer drags, under the floating copy. The measured box never
+     moves; its pill slides in and grows when hot. The clock and search dim behind it, without a reflow. */
+  .mnt-drop-targets { position: fixed; inset: 0 0 auto; z-index: 2147483002; display: flex; justify-content: center; gap: var(--mnt-space-3); padding: var(--mnt-space-4); padding-top: max(var(--mnt-space-4), env(safe-area-inset-top)); pointer-events: none; }
+  .mnt-drop-target > span {
+    display: flex; align-items: center; justify-content: center; gap: var(--mnt-space-2); min-width: 132px;
+    padding: var(--mnt-space-3) var(--mnt-space-5); border: 1px solid var(--mnt-border-strong); border-radius: var(--mnt-radius);
+    background: var(--mnt-bg-elevated); color: var(--mnt-text); box-shadow: var(--mnt-elev-1); font-size: var(--mnt-text-sm);
+  }
+  /* Themes derive the danger colour to read on the page background, so that background reads on it. */
+  .mnt-drop-target[data-target="remove"][data-hot] > span { background: var(--mnt-danger); border-color: var(--mnt-danger); color: var(--mnt-bg); }
+  .mnt-drop-target[data-target="edit"][data-hot] > span { background: var(--mnt-accent); border-color: var(--mnt-accent); color: var(--mnt-on-accent); }
+  body:has(> .mnt-drop-targets) :is([data-widget="clock"], [data-widget="search"]) { opacity: .25; }
+  @media (max-width: 600px) {
+    .mnt-drop-targets { padding: var(--mnt-space-3); padding-top: max(var(--mnt-space-3), env(safe-area-inset-top)); }
+    .mnt-drop-target { flex: 1; max-width: 180px; }
+    .mnt-drop-target > span { min-width: 0; }
+  }
+  /* "Move to…": a 24px-wide button at every slot with a bar drawn in it, outlined folders and headers,
+     and a banner with Cancel. The current target (focused, or under the arrow keys) is solid. */
+  .mnt-placing > * { position: fixed; z-index: 2147483000; }
+  .mnt-placing-banner {
+    top: var(--mnt-space-4); left: 50%; translate: -50% 0; display: flex; align-items: center; gap: var(--mnt-space-3);
+    padding: var(--mnt-space-2) var(--mnt-space-2) var(--mnt-space-2) var(--mnt-space-4); border: 1px solid var(--mnt-border-strong);
+    border-radius: var(--mnt-radius); background: var(--mnt-bg-elevated); color: var(--mnt-text); box-shadow: var(--mnt-elev-1); font-size: var(--mnt-text-sm); white-space: nowrap;
+  }
+  .mnt-placing-banner button { padding: var(--mnt-space-2) var(--mnt-space-3); border: 1px solid var(--mnt-border-strong); border-radius: calc(var(--mnt-radius) - 4px); background: none; color: inherit; font: inherit; cursor: pointer; }
+  .mnt-place-slot { width: 24px; padding: 0; border: 0; background: none; cursor: pointer; }
+  .mnt-place-slot::before { content: ''; position: absolute; inset: 0 9px; border-radius: 3px; background: var(--mnt-accent-text); opacity: .45; }
+  .mnt-place-slot:is(:hover, :focus-visible, [data-current])::before { inset: -4px 8px; opacity: 1; }
+  .mnt-place-slot:focus-visible { outline: none; }
+  .mnt-place-into { padding: 0; border: 2px dashed var(--mnt-accent-text); border-radius: var(--mnt-radius); background: none; cursor: pointer; }
+  .mnt-place-into:is(:hover, :focus-visible, [data-current]) { border-style: solid; background: color-mix(in oklch, var(--mnt-accent-text) 14%, transparent); outline: none; }
+  /* Resting on a website's centre previews the folder the drop would make. */
+  [data-merge-target] .shortcut-icon { outline: 3px solid var(--mnt-accent-text); outline-offset: 3px; transform: scale(1.1); transition: transform 120ms ease; }
+  .bookmarks[data-reduce-motion="true"] [data-merge-target] .shortcut-icon { transform: none; }
+  @media (prefers-reduced-motion: reduce) { [data-merge-target] .shortcut-icon { transform: none; } }
+  /* Selected websites: a ring round the icon and a check on its top-right corner. */
+  [data-sortable-id][data-selected] { position: relative; }
+  [data-selected] .shortcut-icon { outline: 2px solid var(--mnt-accent-text); outline-offset: 3px; }
+  .mnt-select-mark {
+    position: absolute; top: -6px; left: calc(50% + var(--mnt-effective-icon, var(--mnt-icon-size)) / 2 - 12px); z-index: 2;
+    width: 20px; height: 20px; border-radius: 50%; background: var(--mnt-accent-text); box-shadow: 0 0 0 2px var(--mnt-bg); pointer-events: none;
+  }
+  .mnt-select-mark::after { content: ''; position: absolute; top: 4px; left: 7px; width: 5px; height: 9px; border: solid var(--mnt-bg); border-width: 0 2px 2px 0; rotate: 45deg; }
+  /* Several carried: the floating copy is a stack with their count on it. */
+  .mnt-drag-float[data-stack] .mnt-drag-overlay { position: relative; }
+  .mnt-drag-float[data-stack] .shortcut-icon { box-shadow: 5px 5px 0 -1px var(--mnt-bg-elevated), 5px 5px 0 0 var(--mnt-border-strong), var(--mnt-elev-2); }
+  .mnt-carry-count {
+    position: absolute; top: -8px; left: calc(50% + var(--mnt-effective-icon, var(--mnt-icon-size)) / 2 - 14px); min-width: 24px; height: 24px; padding: 0 6px; box-sizing: border-box;
+    border-radius: 12px; background: var(--mnt-accent-text); color: var(--mnt-bg); font: 600 var(--mnt-text-sm) / 24px system-ui, sans-serif; text-align: center;
+  }
+  .mnt-selection { display: flex; align-items: center; justify-content: center; gap: var(--mnt-space-3); margin: 0 auto var(--mnt-space-3); font-size: var(--mnt-text-sm); color: var(--mnt-text); }
+  .mnt-selection button { min-height: 32px; padding: 0 var(--mnt-space-3); border: 1px solid var(--mnt-border-strong); border-radius: calc(var(--mnt-radius) - 4px); background: none; color: inherit; font: inherit; cursor: pointer; }
 
-  /* Edit mode: keep each tile readable. Actions sit in a slim row under the name instead of a pill that
-     wrapped over the icon, and the select control is a small check in the corner, not a toggle switch. */
-  .mnt-layout[data-edit-mode] .shortcut-wrap { display: flex; flex-wrap: wrap; justify-content: center; align-items: center; column-gap: 0; }
-  .mnt-layout[data-edit-mode] .shortcut-wrap > .shortcut { flex: 0 0 100%; }
-  .mnt-layout[data-edit-mode] .shortcut-actions { position: static; display: inline-flex; flex-wrap: nowrap; gap: 0; margin: 4px 0 0; padding: 0; background: none; box-shadow: none; opacity: 1; }
-  .mnt-layout[data-edit-mode] .shortcut-actions button, .mnt-layout[data-edit-mode] .shortcut-wrap > .drag-handle {
-    width: 24px; height: 24px; min-width: 24px; min-height: 24px; margin: 4px 0 0; padding: 0; border: 0; border-radius: 50%;
-    background: transparent; color: var(--mnt-text-muted); cursor: pointer;
-  }
-  .mnt-layout[data-edit-mode] .shortcut-actions button { margin: 0; }
-  .mnt-layout[data-edit-mode] .shortcut-wrap > .drag-handle { cursor: grab; }
-  .mnt-layout[data-edit-mode] .shortcut-actions button:hover, .mnt-layout[data-edit-mode] .shortcut-actions button:focus-visible,
-  .mnt-layout[data-edit-mode] .shortcut-wrap > .drag-handle:hover, .mnt-layout[data-edit-mode] .shortcut-wrap > .drag-handle:focus-visible { background: var(--mnt-accent-soft); color: var(--mnt-text); }
-  .mnt-layout[data-edit-mode] .shortcut-actions button:last-child:hover { color: var(--mnt-danger); }
-  .shortcut-wrap > input[type=checkbox] {
-    position: absolute; top: 0; left: calc(50% - var(--mnt-effective-icon, var(--mnt-icon-size)) / 2 - 6px); z-index: 2;
-    width: 20px; height: 20px; border-radius: 50%; border-width: 1.5px; background: var(--mnt-surface); box-shadow: var(--mnt-elev-1);
-  }
-  .shortcut-wrap > input[type=checkbox]::after { top: 3px; left: 6px; width: 5px; height: 9px; border: solid var(--mnt-on-accent); border-width: 0 2px 2px 0; border-radius: 0; background: none; transform: rotate(45deg); opacity: 0; }
-  .shortcut-wrap > input[type=checkbox]:checked { background: var(--mnt-accent); }
-  .shortcut-wrap > input[type=checkbox]:checked::after { transform: rotate(45deg); background: none; opacity: 1; }
   @media (pointer: coarse) {
-    .mnt-layout[data-edit-mode] .shortcut-actions button, .mnt-layout[data-edit-mode] .shortcut-wrap > .drag-handle,
-    .mnt-group-title > button, .mnt-group-title .group-actions button, .bookmark-edit-tools button, .bookmark-edit-tools select { width: 44px; height: 44px; min-width: 44px; min-height: 44px; }
-    .bookmark-edit-tools button, .bookmark-edit-tools select { width: auto; }
-    .mnt-layout[data-edit-mode] .shortcut-actions { flex-wrap: wrap; justify-content: center; }
-    .shortcut-wrap > input[type=checkbox] { width: 28px; height: 28px; }
-    .shortcut-wrap > input[type=checkbox]::after { top: 5px; left: 9px; width: 6px; height: 11px; }
+    .mnt-group-title > button { width: 44px; height: 44px; min-width: 44px; min-height: 44px; }
   }
 
-  /* Group headers and the selection bar in edit mode use the same quiet buttons as the rest of the page. */
-  .mnt-group-title > button, .mnt-group-title .group-actions button, .bookmark-edit-tools button, .bookmark-edit-tools select {
-    display: inline-flex; align-items: center; justify-content: center; min-width: 28px; height: 28px; padding: 0 8px; border: 1px solid transparent; border-radius: 999px;
+  /* Group headers use the same quiet button as the rest of the page. */
+  .mnt-group-title > button {
+    display: inline-flex; align-items: center; justify-content: center; min-width: 28px; height: 28px; padding: 0; border: 1px solid transparent; border-radius: 999px;
     background: transparent; color: var(--mnt-text-muted); font: inherit; font-size: 12px; letter-spacing: normal; cursor: pointer;
   }
-  .mnt-group-title > button, .mnt-group-title .group-actions button { padding: 0; }
-  .mnt-group-title .group-actions { display: inline-flex; gap: 2px; }
-  .mnt-group-title .group-actions button:disabled { opacity: .3; cursor: default; }
-  .bookmark-edit-tools button, .bookmark-edit-tools select { border-color: var(--mnt-border-strong); color: var(--mnt-text); }
-  .mnt-group-title > button:hover:not(:disabled), .mnt-group-title .group-actions button:hover:not(:disabled), .bookmark-edit-tools button:hover,
-  .mnt-group-title > button:focus-visible, .mnt-group-title .group-actions button:focus-visible, .bookmark-edit-tools button:focus-visible { background: var(--mnt-accent-soft); color: var(--mnt-text); }
-  .bookmark-edit-tools { justify-content: center; font-size: 12px; color: var(--mnt-text-muted); }
+  .mnt-group-title > button:hover:not(:disabled), .mnt-group-title > button:focus-visible { background: var(--mnt-accent-soft); color: var(--mnt-text); }
 }

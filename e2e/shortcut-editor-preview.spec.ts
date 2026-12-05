@@ -1,7 +1,7 @@
 import { test, expect, type Page } from '@playwright/test'
 import { seedExistingUser } from './helpers'
 
-/** Two named groups, both shown as sections so either one can be added to from its own heading. */
+/** Two named groups, both shown as sections, so the editor's group picker has both. */
 async function seedTwoGroups(page: Page) {
   await page.evaluate(() => {
     const index = JSON.parse(localStorage.getItem('profiles:v2:index')!)
@@ -55,7 +55,7 @@ test('the editor previews the draft tile and fits a phone-width dialog', async (
   expect(await page.locator('.shortcut-editor').evaluate(element => element.scrollWidth > element.clientWidth)).toBe(false)
 })
 
-test('a website added from a group saves into the group picked in the editor', async ({ page }) => {
+test('a website added from the editor saves into the group picked there', async ({ page }) => {
   await seedExistingUser(page, { language: 'en' })
   await page.goto('/')
   await expect(page.locator('.clock')).toBeVisible()
@@ -63,17 +63,15 @@ test('a website added from a group saves into the group picked in the editor', a
   await page.waitForTimeout(800)
   await seedTwoGroups(page)
 
-  await page.keyboard.press('e')
-  await page.locator('[data-drop-group="b"] .add-shortcut').click()
+  await page.locator('.add-shortcut').first().click()
   await expect(page.locator('.shortcut-editor')).toBeVisible()
   const group = page.getByRole('combobox', { name: 'Group', exact: true })
-  await expect(group).toHaveValue('b')
-  await group.selectOption('a')
+  await group.selectOption('b')
   await page.getByLabel('URL', { exact: true }).fill('https://example.org')
   await page.getByLabel('Name', { exact: true }).fill('Moved later')
   await page.getByRole('button', { name: 'Save website', exact: true }).click()
   await expect(page.locator('.shortcut-editor')).toHaveCount(0)
 
-  await expect.poll(() => savedGroups(page)).toContainEqual(['a', ['One', 'Moved later']])
-  expect(await savedGroups(page)).toContainEqual(['b', ['Two']])
+  await expect.poll(() => savedGroups(page)).toContainEqual(['b', ['Two', 'Moved later']])
+  expect(await savedGroups(page)).toContainEqual(['a', ['One']])
 })

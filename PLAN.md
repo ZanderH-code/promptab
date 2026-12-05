@@ -1,5 +1,29 @@
 # Promptab：产品与实施计划 v2
 
+## Release status — 0.30.1
+
+0.30.1 ships 10 independently triaged UX and accessibility fixes: editing a website inside an open folder keeps modal focus; right-clicking Search opens Search settings and Date gets the clock menu; light-mode danger confirm buttons and dark-mode form errors meet readable contrast; the search box gains a focus ring, a clear button, shortcut-aware `/` hint and Safe-Mode-safe Escape blur; list/minimal/card multi-select checkmarks anchor to the icon; context menus dismiss on outside press and Tab, stop Escape propagation, and use 44px touch targets; undo and error toasts stack in one safe-area container with desktop Workbench offset; backup inline Undo is styled and clears on export/analyze; BYOK API keys stay scoped per provider; and Escape in ColorField hex and custom search URL fields reverts without committing or closing Settings. Startup JS is 455,291 B (under the 480,000 B budget). Permissions and data use are unchanged. 0.30.0 is live in Edge Add-ons and the Chrome Web Store.
+
+## Release status — 0.30.0
+
+0.30.0 replaces the website-grid edit mode with direct editing (docs/plans/modeless-edit.md, PRs #57–#62): one state-machine drag for mouse, touch and pen with live reflow, merge-into-folder, top Remove/Edit drop targets, "Move to…" one-tap and keyboard placing, website/group/page menus that cover every former edit-mode action, multi-select with one-step undo, and the deletion of edit mode and @dnd-kit. Startup JS is 453,120 B against a 453,027 B baseline, so the new editing costs about 100 B net once @dnd-kit and edit mode are gone. Permissions and data use are unchanged. 0.29.1 is live in Edge Add-ons and the Chrome Web Store.
+
+## Release status — 0.29.1
+
+0.29.1 makes Google Drive sync reach pages that are already open: a visible page re-checks Drive every 30 seconds and on window focus, and an unchanged state file is answered from the last download, so polling costs one metadata listing. Permissions and data use are unchanged. 0.29.0 is live in Edge Add-ons and the Chrome Web Store.
+
+## Release status — 0.29.0
+
+0.29.0 redoes Google Drive sync: one Google account, a single restore-or-back-up choice on first sign-in, then automatic sync of the whole collection with per-device active profiles and undo of the last pull. The hosted web app (including mobile) can now sign in and share the same Drive app folder. Browser built-in sync (`storage.sync`) is removed and its data cleaned up once. One-color icon mode now replaces automatic site images with accent-colored letters. Permissions are unchanged; the privacy policy and listing describe the web sync and the removal of browser sync. 0.28.0 is live in Edge Add-ons and the Chrome Web Store.
+
+## Release status — 0.28.0
+
+0.28.0 introduces the Quiet Workbench v2.0 overhaul: a side-by-side resizable desktop workbench (`Ctrl/⌘\`) with a persistent header (Undo with count badge, Safe Mode toggle, collapse) and 3 frequency-tiered tabs (**AI Studio**, **Canvas & Widgets**, **Backup & Safety**), live theme sync with the active home palette while guarding the workbench from custom CSS, a clean home screen with a subtle right-edge handle and compact onboarding bar, 3 new layout templates (`left-sidebar`, `bottom-dock`, `editorial-cards`), 3 new presets (`studio`, `swiss`, `ink`), compact horizontal bookmark cards, inline shortcut/profile/theme management without native browser prompts, auto-preview on AI paste, quick AI snapshot switching, and custom OpenAI-compatible BYOK endpoints with opt-in session key memory. Permissions and data use are unchanged. 0.27.0 is live in Edge Add-ons and the Chrome Web Store.
+
+## Release status — 0.27.0
+
+0.27.0 streamlines moving backups across devices via a local cloud-drive sync folder: the onboarding card adds a direct "Restore from backup" entry, and Settings → Backup & import lets Chromium/Edge users link a local cloud-drive folder (iCloud Drive, OneDrive, Dropbox, etc.) to export `promptab-*.json` backups directly into it, automatically list backups newest-first, preview backup metadata before restoring, and restore in one click. Browsers without `showDirectoryPicker` fall back to the cloud-drive restore guide and drag-and-drop/file picker. Permissions and data use are unchanged. 0.26.0 is live in Edge Add-ons and the Chrome Web Store.
+
 ## Release status — 0.26.0
 
 0.26.0 closes the code-level gaps found in a comparison with nightTab: group reordering and A–Z sort in edit mode, drops into another group at the hovered slot, a working keyboard drag, Esc/Ctrl+Z/dialog focus fixes, a live preview and group picker in the website editor, append-mode backup restore with drop and paste, a nightTab importer that no longer drops bookmarks and converts pre-7 backups, video wallpaper zoom, a startup background that matches the rendered one in light mode, readable text on custom tile plates, and a no-match message for bookmark search. Permissions and data use are unchanged. Not done: "apply this tile style to all websites"; a live eval for the optional `background.video.scale` field (no eval credentials on the dev host; AI packs cannot set video backgrounds, `eval:replay` is unchanged). 0.25.0 is live in Edge Add-ons and the Chrome Web Store.

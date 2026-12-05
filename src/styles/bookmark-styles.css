@@ -9,14 +9,97 @@
   .mnt-bookmark-list .shortcut:hover, .mnt-bookmark-minimal .shortcut:hover { background: var(--mnt-surface-hover); }
   .mnt-bookmark-list .shortcut-icon { width: 40px; height: 40px; font-size: 18px; flex: none; }
   .mnt-bookmark-minimal .shortcut-icon { width: 28px; height: 28px; font-size: 15px; flex: none; background: transparent; }
-  .mnt-bookmark-card .grid { width: min(100%, var(--mnt-grid-max-width)); grid-template-columns: repeat(auto-fit, minmax(min(100%, 180px), 1fr)); gap: 12px; }
-  .mnt-bookmark-card .shortcut { min-height: 100px; padding: 16px; border: 1px solid var(--mnt-border); border-radius: var(--mnt-radius); background: var(--mnt-surface); }
-  .mnt-bookmark-card .shortcut-icon { width: 44px; height: 44px; }
+  .mnt-bookmark-card .grid {
+    width: min(100%, var(--mnt-grid-max-width));
+    grid-template-columns: repeat(auto-fill, minmax(min(100%, 168px), 1fr));
+    gap: 10px;
+    justify-content: stretch;
+    justify-items: stretch;
+  }
+  .mnt-bookmark-card .shortcut {
+    display: grid;
+    grid-template-columns: 32px minmax(0, 1fr);
+    grid-template-rows: auto auto;
+    align-items: center;
+    column-gap: 10px;
+    row-gap: 1px;
+    min-height: 52px;
+    padding: 10px 12px;
+    border: 1px solid var(--mnt-border);
+    border-radius: var(--mnt-radius);
+    background: var(--mnt-surface);
+    text-align: left;
+    transition: border-color var(--mnt-dur-fast, 120ms) var(--mnt-ease), background-color var(--mnt-dur-fast, 120ms) var(--mnt-ease), transform var(--mnt-dur-fast, 120ms) var(--mnt-ease);
+  }
+  .mnt-bookmark-card .shortcut:hover,
+  .mnt-bookmark-card .shortcut:focus-visible {
+    border-color: var(--mnt-accent);
+    background: var(--mnt-surface-hover);
+  }
+  .mnt-bookmark-card .shortcut-icon {
+    grid-column: 1;
+    grid-row: 1 / span 2;
+    width: 32px;
+    height: 32px;
+    border-radius: min(var(--mnt-icon-radius), 8px);
+    font-size: 14px;
+    flex: none;
+  }
+  .mnt-bookmark-card .shortcut:hover .shortcut-icon { transform: none; }
+  /* Left-aligned icons: the selection check sits on the icon's top-right corner, not the centre of the row. */
+  .mnt-bookmark-list .mnt-select-mark { top: 2px; left: calc(8px + 40px - 14px); }
+  .mnt-bookmark-minimal .mnt-select-mark { top: 2px; left: calc(8px + 28px - 14px); }
+  .mnt-bookmark-card .mnt-select-mark { top: 6px; left: calc(12px + 32px - 14px); }
+  .mnt-bookmark-card .shortcut .mnt-link-name {
+    grid-column: 2;
+    grid-row: 1;
+    max-width: 100%;
+    font-size: 12px;
+    font-weight: 500;
+    line-height: 1.3;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .mnt-bookmark-card .mnt-link[data-link-host]::after {
+    content: attr(data-link-host);
+    grid-column: 2;
+    grid-row: 2;
+    font-size: 10px;
+    line-height: 1.3;
+    color: var(--mnt-text-muted);
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .mnt-bookmark-card .add-shortcut {
+    flex-direction: row;
+    justify-content: center;
+    min-height: 52px;
+    padding: 10px 12px;
+    border: 1px dashed var(--mnt-border-strong);
+    border-radius: var(--mnt-radius);
+    gap: 8px;
+  }
+  .mnt-bookmark-card .add-shortcut span {
+    width: 28px;
+    height: 28px;
+    border-radius: 6px;
+    font-size: 16px;
+  }
   .mnt-bookmark-icon-only .mnt-link-name { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
   /* The address bar under a link: always on hover for icon-only, and for any style when the bookmarks widget sets showUrl. */
   :is(.mnt-bookmark-icon-only, [data-show-url]) .mnt-link { position: relative; }
   :is(.mnt-bookmark-icon-only, [data-show-url]) .mnt-link::after { content: attr(data-link-host); position: absolute; top: calc(100% + 4px); z-index: 1; padding: 4px 7px; border-radius: 5px; background: var(--mnt-accent); color: var(--mnt-on-accent); opacity: 0; pointer-events: none; white-space: nowrap; }
   :is(.mnt-bookmark-icon-only, [data-show-url]) .mnt-link:is(:hover, :focus-visible)::after { opacity: 1; }
+  [data-show-url] .mnt-bookmark-card .mnt-link[data-link-host]::after {
+    position: static;
+    padding: 0;
+    background: transparent;
+    color: var(--mnt-text-muted);
+    opacity: 1;
+    pointer-events: auto;
+  }
   .mnt-bookmark-icon-only .mnt-link:hover { background: transparent; box-shadow: none; outline: none; }
   .mnt-bookmark-icon-only .mnt-link:focus-visible { outline: 2px solid var(--mnt-accent); outline-offset: 3px; border-radius: var(--mnt-icon-radius); }
   .mnt-bookmark-list .add-shortcut { flex-direction: row; justify-content: flex-start; min-height: 56px; padding: 8px; text-align: left; }

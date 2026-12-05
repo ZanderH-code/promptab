@@ -29,7 +29,7 @@ test('BYOK reply enters the existing safety review without applying', async ({ p
   expect(stored).not.toContain('secret-example-key')
   await openTab(page, 'data')
   const download = page.waitForEvent('download')
-  await page.getByRole('button', { name: 'Export backup', exact: true }).click()
+  await page.locator('[data-anchor="export"]').getByRole('button', { name: 'Export backup', exact: true }).click()
   const backup = await readFile((await (await download).path())!, 'utf8')
   expect(backup).not.toContain('secret-example-key')
 })

@@ -1,0 +1,32 @@
+{
+  "id": "ink",
+  "name": {
+    "zh-CN": "深海墨蓝",
+    "en": "Deep Ink"
+  },
+  "theme": {
+    "mode": "dark",
+    "color": {
+      "bg": "#0e1720",
+      "surface": "#162330",
+      "text": "#eaf2f8",
+      "accent": "#38bdf8"
+    },
+    "colorLight": {
+      "bg": "#edf4fa",
+      "surface": "#ffffff",
+      "text": "#0e1720",
+      "accent": "#0369a1"
+    },
+    "font": {
+      "display": "outfit",
+      "ui": "outfit"
+    },
+    "radius": 12,
+    "shadow": 28,
+    "glass": 0
+  },
+  "background": {
+    "type": "theme"
+  }
+}
