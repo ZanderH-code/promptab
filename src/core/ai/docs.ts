@@ -1,4 +1,4 @@
-import { z } from 'zod'
+import { z } from '../schema/zod'
 import { CSS_API_ATTRIBUTES, CSS_API_CLASSES, CSS_API_VARIABLES, CSS_API_VERSION } from '../css/api'
 import { CLASS_NOTES as CSS_NOTES } from '../css/notes'
 import { EXAMPLES } from './examples'

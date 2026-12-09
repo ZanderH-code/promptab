@@ -1,6 +1,6 @@
 import { readFileSync, writeFileSync } from 'node:fs'
 import { resolve } from 'node:path'
-import { z } from 'zod'
+import { z } from '../src/core/schema/zod'
 import { CSS_API_ATTRIBUTES, CSS_API_CLASSES, CSS_API_VARIABLES, CSS_API_VERSION } from '../src/core/css/api'
 import { CSS_SANITIZER_POLICY, MAX_CSS_BYTES, MAX_CSS_RULES } from '../src/core/css/sanitize'
 import { ATTRIBUTE_NOTES, CLASS_NOTES } from '../src/core/ai/docs'

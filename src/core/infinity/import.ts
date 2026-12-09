@@ -1,4 +1,4 @@
-import { z } from 'zod'
+import { z } from '../schema/zod'
 import type { ProfileV2 } from '../schema/profile'
 import { SEARCH_ENGINES } from '../search/engines'
 import { isHttpUrl } from '../model'
@@ -6,12 +6,12 @@ import { MAX_BACKUP_JSON_CHARS } from '../backup-v2'
 import { suggestSiteName } from '../siteName'
 import { clipText, firstChar } from '../text'
 
-const infinitySchema = z.object({
+const infinitySchema = z.looseObject({
   version: z.literal('v2'),
-  data: z.object({
-    site: z.object({ sites: z.array(z.array(z.unknown())).max(20) }).passthrough(),
-  }).passthrough(),
-}).passthrough()
+  data: z.looseObject({
+    site: z.looseObject({ sites: z.array(z.array(z.unknown())).check(z.maxLength(20)) }),
+  }),
+})
 
 const MAX_GROUPS = 100
 const MAX_LINKS = 2000

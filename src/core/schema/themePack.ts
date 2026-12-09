@@ -1,4 +1,4 @@
-import { z } from 'zod'
+import { z } from './zod'
 import { MessageError } from '../../i18n'
 import type { Language } from '../../i18n'
 import { localizeIssue } from './issueMessages'
@@ -14,46 +14,46 @@ import { packFontRefSchema } from './packFields'
 
 const themeShape = profileV2Schema.shape.theme.shape
 const backgroundShape = profileV2Schema.shape.background.shape
-const dim = backgroundShape.dim.unwrap()
-const label = z.object({ 'zh-CN': z.string().min(1), en: z.string().min(1) })
+const dim = backgroundShape.dim._zod.def.innerType
+const label = z.object({ 'zh-CN': z.string().check(z.minLength(1)), en: z.string().check(z.minLength(1)) })
 
-const themePackThemeSchema = z.object({
+const themePackThemeSchema = z.strictObject({
   mode: themeShape.mode,
   color: themeShape.color,
   colorLight: themeShape.colorLight,
-  font: z.object({ display: packFontRefSchema, ui: packFontRefSchema }).optional(),
-  radius: themeShape.radius.optional(),
-  shadow: themeShape.shadow.optional(),
-  glass: themeShape.glass.optional(),
-  density: themeShape.density.optional(),
-  scale: themeShape.scale.optional(),
-  iconShape: themeShape.iconShape.optional(),
-  iconSize: themeShape.iconSize.optional(),
-}).strict()
+  font: z.optional(z.object({ display: packFontRefSchema, ui: packFontRefSchema })),
+  radius: z.optional(themeShape.radius),
+  shadow: z.optional(themeShape.shadow),
+  glass: z.optional(themeShape.glass),
+  density: z.optional(themeShape.density),
+  scale: z.optional(themeShape.scale),
+  iconShape: z.optional(themeShape.iconShape),
+  iconSize: z.optional(themeShape.iconSize),
+})
 
-const themePackBackgroundSchema = z.object({
+const themePackBackgroundSchema = z.strictObject({
   type: z.enum(['theme', 'color', 'gradient', 'image', 'accent']),
   color: backgroundShape.color,
   gradient: backgroundShape.gradient,
-  dim: dim.optional(),
-}).strict()
+  dim: z.optional(dim),
+})
 
-export const themePackSchema = z.object({
-  id: z.string().regex(/^[a-z][a-z0-9-]*$/, { error: 'lowercase id' }),
+export const themePackSchema = z.strictObject({
+  id: z.string().check(z.regex(/^[a-z][a-z0-9-]*$/, { error: 'lowercase id' })),
   name: label,
-  description: label.optional(),
+  description: z.optional(label),
   theme: themePackThemeSchema,
   /** Used as-is. For a pack with `wallpaper`, this is the safe fallback when the profile has no wallpaper. */
-  background: themePackBackgroundSchema.optional(),
+  background: z.optional(themePackBackgroundSchema),
   /** The pack wants the user's wallpaper: with one, show it with this glass and dim; without, use the fallbacks. */
-  wallpaper: z.object({ glass: themeShape.glass, dim }).strict().optional(),
+  wallpaper: z.optional(z.strictObject({ glass: themeShape.glass, dim })),
   /** Contrast level the pack was authored for: 4.5 (AA, default) or 7 (AAA). */
-  minContrast: z.union([z.literal(4.5), z.literal(7)]).optional(),
-}).strict().superRefine((pack, ctx) => {
+  minContrast: z.optional(z.union([z.literal(4.5), z.literal(7)])),
+}).check(z.superRefine((pack, ctx) => {
   const { background } = pack
   if (background?.type === 'gradient' && !background.gradient) ctx.addIssue({ code: 'custom', path: ['background', 'gradient'], message: 'gradient required for gradient background' })
   if (background?.type === 'color' && !background.color) ctx.addIssue({ code: 'custom', path: ['background', 'color'], message: 'color required for color background' })
-})
+}))
 
 export type ThemePack = z.infer<typeof themePackSchema>
 

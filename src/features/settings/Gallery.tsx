@@ -1,7 +1,7 @@
 import { useMessagesVersion } from '../../i18n/useMessages'
 import '../../i18n/ai'
 import { useEffect, useState, type CSSProperties } from 'react'
-import { z } from 'zod'
+import { z } from '../../core/schema/zod'
 import { analyzeCandidate } from '../../core/ai/analyze'
 import { MAX_GALLERY_BYTES, validateGalleryPack } from '../../core/gallery/catalog'
 import { deriveTokens } from '../../core/tokens/derive'
@@ -11,24 +11,25 @@ import type { Ctx } from './rows'
 const BASE = 'https://zanderh-code.github.io/promptab/gallery/'
 const CACHE = 'promptab.gallery.index.v2'
 const MAX_BYTES = 512 * 1024
-const label = z.object({ en: z.string().min(1).max(500), 'zh-CN': z.string().min(1).max(500) }).strict()
-const color = z.string().regex(/^#[0-9a-f]{6}$/i)
-const dimension = z.number().int().min(1).max(16)
-const layout = z.object({ rows: dimension, columns: dimension, cells: z.array(z.object({
+const label = z.strictObject({ en: z.string().check(z.minLength(1), z.maxLength(500)), 'zh-CN': z.string().check(z.minLength(1), z.maxLength(500)) })
+const color = z.string().check(z.regex(/^#[0-9a-f]{6}$/i))
+const dimension = z.number().check(z.int(), z.gte(1), z.lte(16))
+const layout = z.strictObject({ rows: dimension, columns: dimension, cells: z.array(z.strictObject({
   row: dimension, column: dimension, rowSpan: dimension, columnSpan: dimension,
-  widgets: z.array(z.enum(['clock', 'date', 'search', 'bookmarks', 'greeting', 'text', 'spacer', 'toolbar'])).max(16),
-}).strict()).max(256) }).strict().refine(value => value.cells.every(cell => cell.row + cell.rowSpan - 1 <= value.rows && cell.column + cell.columnSpan - 1 <= value.columns))
+  widgets: z.array(z.enum(['clock', 'date', 'search', 'bookmarks', 'greeting', 'text', 'spacer', 'toolbar'])).check(z.maxLength(16)),
+})).check(z.maxLength(256)) }).check(z.refine(value => value.cells.every(cell => cell.row + cell.rowSpan - 1 <= value.rows && cell.column + cell.columnSpan - 1 <= value.columns)))
 const defaultLayout: z.infer<typeof layout> = { rows: 2, columns: 1, cells: [
   { row: 1, column: 1, rowSpan: 1, columnSpan: 1, widgets: ['clock', 'date', 'search'] },
   { row: 2, column: 1, rowSpan: 1, columnSpan: 1, widgets: ['bookmarks'] },
 ] }
-const entry = z.object({
-  id: z.string().regex(/^[a-z0-9-]+$/).max(80), name: z.string().min(1).max(100), author: z.string().min(1).max(100),
-  tags: z.array(z.string().min(1).max(50)).max(20), prompt: label,
-  colors: z.object({ bg: color, surface: color, text: color, accent: color }).strict(),
-  mode: z.enum(['light', 'dark']), layout: layout.optional(), file: z.string(),
-}).strict().refine(value => value.file === `packs/${value.id}.json`)
-const indexSchema = z.object({ version: z.literal(2), packs: z.array(entry).max(100) }).strict()
+const tagList = z.array(z.string().check(z.minLength(1), z.maxLength(50))).check(z.maxLength(20))
+const entry = z.strictObject({
+  id: z.string().check(z.regex(/^[a-z0-9-]+$/), z.maxLength(80)), name: z.string().check(z.minLength(1), z.maxLength(100)), author: z.string().check(z.minLength(1), z.maxLength(100)),
+  tags: tagList, prompt: label,
+  colors: z.strictObject({ bg: color, surface: color, text: color, accent: color }),
+  mode: z.enum(['light', 'dark']), layout: z.optional(layout), file: z.string(),
+}).check(z.refine(value => value.file === `packs/${value.id}.json`))
+const indexSchema = z.strictObject({ version: z.literal(2), packs: z.array(entry).check(z.maxLength(100)) })
 type GalleryIndex = z.infer<typeof indexSchema>
 
 async function getText(path: string, signal: AbortSignal, maxBytes = MAX_BYTES): Promise<string> {
@@ -63,7 +64,7 @@ function validatedPack(text: string, profile: ProfileV2, language: Ctx['s']['lan
   if (!record.meta || typeof record.meta !== 'object' || Array.isArray(record.meta)) throw new Error('metadata')
   const { prompt, tags, ...meta } = record.meta as Record<string, unknown>
   label.parse(prompt)
-  z.array(z.string().min(1).max(50)).max(20).parse(tags)
+  tagList.parse(tags)
   const clean = { ...record, meta }
   const source = JSON.stringify(clean)
   const analysis = analyzeCandidate({ lang: 'json', code: source }, profile, language)

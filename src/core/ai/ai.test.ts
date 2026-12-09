@@ -478,22 +478,23 @@ describe('buildPromptPack', () => {
       return line!.slice(line!.indexOf(marker) + marker.length)
     }
     const hasWord = (text: string, word: string) => new RegExp(`(^|[^\\w-])${word}([^\\w-]|$)`).test(text)
-    type Node = { def: { type: string }; unwrap?: () => Node; element?: Node; options?: readonly unknown[]; shape?: Record<string, Node> }
+    type Node = { _zod: { def: { type: string; innerType?: Node; element?: Node; entries?: Record<string, string>; options?: readonly Node[]; shape?: Record<string, Node> } } }
     /** Enum values and nested object keys a field accepts, through optional, array, union and object wrappers. */
     const accepted = (node: Node): { values: string[]; keys: string[] } => {
       const merge = (parts: { values: string[]; keys: string[] }[]) => ({ values: parts.flatMap(part => part.values), keys: parts.flatMap(part => part.keys) })
-      switch (node.def.type) {
-        case 'optional': return accepted(node.unwrap!())
-        case 'array': return accepted(node.element!)
-        case 'enum': return { values: node.options!.map(String), keys: [] }
-        case 'union': return merge((node.options as Node[]).map(accepted))
-        case 'object': return merge([{ values: [], keys: Object.keys(node.shape!) }, ...Object.values(node.shape!).map(accepted)])
+      const def = node._zod.def
+      switch (def.type) {
+        case 'optional': return accepted(def.innerType!)
+        case 'array': return accepted(def.element!)
+        case 'enum': return { values: Object.values(def.entries!).map(String), keys: [] }
+        case 'union': return merge(def.options!.map(accepted))
+        case 'object': return merge([{ values: [], keys: Object.keys(def.shape!) }, ...Object.values(def.shape!).map(accepted)])
         default: return { values: [], keys: [] }
       }
     }
     const every = after('// every widget:')
-    for (const option of widgetSchema.options) {
-      const type = (option.shape.type as unknown as { value: string }).value
+    for (const option of widgetSchema._zod.def.options) {
+      const type = option.shape.type._zod.def.values[0]
       const line = after(`//   ${type}:`)
       for (const [key, prop] of Object.entries(option.shape.props.shape)) {
         // size and align are shared by every widget and documented once, on the "every widget" line.
