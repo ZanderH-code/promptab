@@ -12,13 +12,17 @@
  *   npx vite-node scripts/bench-vs-nighttab.ts -- --only add-5,theme --no-perf
  *
  * Env: BENCH_PROMPTAB_URL (default http://127.0.0.1:4182/), BENCH_NIGHTTAB_URL (hosted app),
- * BENCH_RUNS (cold-load runs, default 5). Writes docs/bench/vs-nighttab.json and shots/.
+ * BENCH_RUNS (cold-load runs, default 5), BENCH_LOCALE (browser locale, default en-US). Writes docs/bench/vs-nighttab.json
+ * and shots/. Promptab labels come from its own dictionaries in both languages, so the paths work in either UI language.
  */
 import { chromium, type Browser, type BrowserContext, type Locator, type Page } from '@playwright/test'
-import { mkdirSync, mkdtempSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { gzipSync } from 'node:zlib'
+import { en } from '../src/i18n/en'
+import { lazyEn, lazyZh, type LazyMessageKey } from '../src/i18n/lazy'
+import { zhCN, type BaseMessageKey } from '../src/i18n/zh-CN'
 
 type AppId = 'promptab' | 'nighttab'
 type ViewportId = 'desktop' | 'phone'
@@ -170,8 +174,17 @@ type Task = {
 }
 
 // ---------- Promptab paths ----------
+type MessageKey = BaseMessageKey | LazyMessageKey
+/** A Promptab message in both UI languages. */
+const both = (key: MessageKey) => key in lazyZh
+  ? [lazyZh[key as LazyMessageKey], lazyEn[key as LazyMessageKey]]
+  : [zhCN[key as BaseMessageKey], en[key as BaseMessageKey]]
+/** Exact-match text pattern for a Promptab message in either language. */
+const label = (key: MessageKey) => new RegExp(`^(${both(key).map(text => text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('|')})$`)
+/** CSS for an element whose `attr` is a Promptab message in either language. */
+const byAttr = (scope: string, attr: string, key: MessageKey) => both(key).map(text => `${scope}[${attr}="${text}"]`).join(', ')
 const P = {
-  menuItem: (page: Page, label: string) => page.locator('[role=menu] button').filter({ hasText: label }).first(),
+  menuItem: (page: Page, key: MessageKey) => page.locator('[role=menu] button').filter({ hasText: label(key) }).first(),
   tile: (page: Page, name: string) => page.locator('a.mnt-link').filter({ hasText: name }).first(),
   names: (page: Page) => page.locator('a.mnt-link').evaluateAll(links => links.map(link => link.textContent?.trim() ?? '')),
   async openSettings(c: Ctx) {
@@ -179,7 +192,7 @@ const P = {
     await c.page.locator('#workbench-pane').waitFor()
   },
   async closeSettings(c: Ctx) {
-    await c.u.click(c.page.locator('#workbench-pane button[aria-label="关闭设置"]'), 'close settings')
+    await c.u.click(c.page.locator(byAttr('#workbench-pane button', 'aria-label', 'settings.close')), 'close settings')
   },
   /** Right-click (long-press on touch) a point of empty page: left margin beside the website grid. */
   async bgMenu(c: Ctx) {
@@ -189,8 +202,10 @@ const P = {
     else await c.u.rightClickAt(x, y, 'empty page area')
   },
   async addGroup(c: Ctx, name: string) {
-    await P.bgMenu(c)
-    await c.u.click(P.menuItem(c.page, '添加分组'), '"Add group"')
+    // On a phone the group heading's visible "⋯" button opens the group menu, which offers "Add group".
+    if (c.phone) await c.u.click(c.page.locator('.mnt-group-more').first(), 'group heading "⋯" button')
+    else await P.bgMenu(c)
+    await c.u.click(P.menuItem(c.page, 'groups.add'), '"Add group"')
     await sleep(250)
     await c.u.type(name)
     await c.u.press('Enter')
@@ -203,7 +218,7 @@ const P = {
     await field.waitFor()
     await sleep(200)
     await c.u.type(url)
-    if (name) await c.u.fill(c.page.locator('input[placeholder="网站名称"]'), name, 'name')
+    if (name) await c.u.fill(c.page.locator(byAttr('input', 'placeholder', 'editor.namePlaceholder')), name, 'name')
     await c.u.press('Enter')
     await until(async () => !await field.isVisible(), 'editor closes')
   },
@@ -272,9 +287,9 @@ const tasks: Task[] = [
     run: {
       async promptab(c) {
         await c.u.menu(P.tile(c.page, 'Reddit'), 'Reddit tile')
-        await c.u.click(P.menuItem(c.page, '编辑网站'), '"Edit website"')
+        await c.u.click(P.menuItem(c.page, 'shortcuts.edit'), '"Edit website"')
         await c.u.fill(c.page.locator('input[inputmode=url]'), 'https://old.reddit.com', 'URL')
-        await c.u.fill(c.page.locator('input[placeholder="网站名称"]'), 'Old Reddit', 'name')
+        await c.u.fill(c.page.locator(byAttr('input', 'placeholder', 'editor.namePlaceholder')), 'Old Reddit', 'name')
         await c.u.press('Enter')
         await until(async () => (await P.tile(c.page, 'Old Reddit').getAttribute('href'))?.includes('old.reddit.com') ?? false, 'edited tile')
       },
@@ -296,7 +311,7 @@ const tasks: Task[] = [
     run: {
       async promptab(c) {
         await c.u.menu(P.tile(c.page, 'Reddit'), 'Reddit tile')
-        await c.u.click(P.menuItem(c.page, '移动到'), '"Move to…"')
+        await c.u.click(P.menuItem(c.page, 'groups.moveTo'), '"Move to…"')
         await c.u.clickAt(c.page.locator('.mnt-folder[title="Work"]'), '"Work" folder as the drop target')
         await until(async () => (await c.page.locator('.mnt-folder[title="Work"]').getAttribute('aria-label'))?.includes('1') ?? false, 'Work holds 1 site')
       },
@@ -324,21 +339,16 @@ const tasks: Task[] = [
       async promptab(c) {
         await P.addGroup(c, 'Work')
         await c.u.menu(P.tile(c.page, 'Reddit'), 'Reddit tile')
-        await c.u.click(P.menuItem(c.page, '移动到'), '"Move to…"')
+        await c.u.click(P.menuItem(c.page, 'groups.moveTo'), '"Move to…"')
         await c.u.clickAt(c.page.locator('.mnt-folder[title="Work"]'), '"Work" folder')
       },
     },
     run: {
       async promptab(c) {
-        // In the default folder display, "Move up / Move down" on every group menu is disabled and dragging the
-        // folder tile does not reorder groups. The path that works: show groups as heading blocks, then Move up.
-        await P.openSettings(c)
-        await c.u.fill(c.page.locator('#workbench-pane input[type=search]'), '分组', 'settings search ("group")')
-        await c.u.click(c.page.locator('#workbench-pane label').filter({ hasText: '分组以标题区块显示' }).first(), '"Show groups as heading blocks" toggle')
-        await P.closeSettings(c)
-        await c.u.menu(c.page.locator('[data-drop-group] > .mnt-group-title .mnt-group-name').filter({ hasText: 'Work' }), '"Work" heading')
-        await c.u.click(P.menuItem(c.page, '上移'), '"Move up"')
-        await until(async () => (await c.page.locator('[data-drop-group] > .mnt-group-title').first().textContent())?.includes('Work') ?? false, 'Work first')
+        // Default folder display: the folder's menu moves it up past the page grid, so its websites show on the page.
+        await c.u.menu(c.page.locator('.mnt-folder[title="Work"]'), '"Work" folder')
+        await c.u.click(P.menuItem(c.page, 'menu.moveUp'), '"Move up"')
+        await until(async () => (await c.page.locator('.mnt-group-title .mnt-group-name').first().textContent())?.includes('Work') ?? false, 'Work first')
       },
       async nighttab(c) {
         await N.edit(c)
@@ -352,10 +362,8 @@ const tasks: Task[] = [
     id: 'accent', title: 'Change accent colour',
     run: {
       async promptab(c) {
-        await P.openSettings(c)
-        await c.u.fill(c.page.locator('#workbench-pane input[type=search]'), '强调色', 'settings search')
-        await c.u.pickColour(c.page.locator('#workbench-pane input[type=color]').nth(3), ACCENT, 'accent swatch')
-        await P.closeSettings(c)
+        // An accent swatch sits under the settings handle on the page edge.
+        await c.u.pickColour(c.page.locator('.wb-edge-accent input[type=color]'), ACCENT, 'edge accent swatch')
         await until(async () => (await c.page.evaluate(() => getComputedStyle(document.documentElement).getPropertyValue('--mnt-accent'))).toLowerCase().includes(ACCENT.slice(1)), 'accent applied')
       },
       async nighttab(c) {
@@ -371,8 +379,8 @@ const tasks: Task[] = [
         const before = await c.page.evaluate(() => document.documentElement.dataset.theme ?? document.documentElement.className)
         if (c.phone) {
           await P.openSettings(c)
-          await c.u.click(c.page.getByRole('tab', { name: '画布与组件' }), '"Canvas & Widgets" tab')
-          await c.u.click(c.page.locator('#workbench-pane button').filter({ hasText: /^浅色$/ }).first(), '"Light"')
+          await c.u.click(c.page.getByRole('tab', { name: label('wb.tab.canvas') }), '"Canvas & Widgets" tab')
+          await c.u.click(c.page.locator('#workbench-pane button').filter({ hasText: label('settings.themeLight') }).first(), '"Light"')
           await P.closeSettings(c)
         } else await c.u.press('d', 'press D (shown in ? help)')
         await until(async () => await c.page.evaluate(() => document.documentElement.dataset.theme ?? document.documentElement.className) !== before, 'theme changes')
@@ -393,9 +401,9 @@ const tasks: Task[] = [
     run: {
       async promptab(c) {
         await P.openSettings(c)
-        await c.u.click(c.page.getByRole('tab', { name: '画布与组件' }), '"Canvas & Widgets" tab')
-        await c.u.click(c.page.locator('#workbench-pane button').filter({ hasText: /^图片$/ }).first(), '"Image" background')
-        const upload = c.page.locator('#workbench-pane button').filter({ hasText: /上传|选择图片|本地/ }).first()
+        await c.u.click(c.page.getByRole('tab', { name: label('wb.tab.canvas') }), '"Canvas & Widgets" tab')
+        await c.u.click(c.page.locator('#workbench-pane button').filter({ hasText: label('settings.bgImage') }).first(), '"Image" background')
+        const upload = c.page.locator('#workbench-pane button.sd-file-button').filter({ hasText: label('settings.wallpaperUpload') })
         await c.u.pickFile(upload, c.wallpaper, 'upload image')
         await P.closeSettings(c)
         await until(async () => await c.page.evaluate(() => [...document.querySelectorAll('*')].some(e => getComputedStyle(e).backgroundImage.includes('blob:') || getComputedStyle(e).backgroundImage.includes('data:image'))), 'wallpaper painted')
@@ -409,12 +417,7 @@ const tasks: Task[] = [
     id: 'find', title: 'Find a saved website by keyword ("redd")',
     run: {
       async promptab(c) {
-        // Out of the box the search box goes straight to Google; finding saved sites is an opt-in toggle.
-        await P.openSettings(c)
-        await c.u.fill(c.page.locator('#workbench-pane input[type=search]'), '筛选', 'settings search ("filter")')
-        const toggle = c.page.locator('#workbench-pane label').filter({ hasText: '输入时筛选网站' }).first()
-        await c.u.click(toggle, '"Filter websites as you type" toggle')
-        await P.closeSettings(c)
+        // Finding saved websites while typing is on by default.
         if (c.phone) await c.u.click(c.page.locator('#search'), 'search box'); else await c.u.press('/', 'press / to focus search')
         await c.u.type('redd')
         await until(async () => await c.page.locator('a.mnt-link:visible').count() === 1, 'only Reddit left')
@@ -438,9 +441,9 @@ const tasks: Task[] = [
     run: {
       async promptab(c) {
         await c.u.menu(P.tile(c.page, 'Reddit'), 'Reddit tile')
-        await c.u.click(P.menuItem(c.page, '移除'), '"Remove"')
+        await c.u.click(P.menuItem(c.page, 'menu.remove'), '"Remove"')
         await until(async () => await P.tile(c.page, 'Reddit').count() === 0, 'Reddit removed')
-        await c.u.click(c.page.locator('button').filter({ hasText: /^撤销$/ }).first(), 'toast "Undo"')
+        await c.u.click(c.page.locator('button').filter({ hasText: label('undo.action') }).first(), 'toast "Undo"')
         await until(async () => await P.tile(c.page, 'Reddit').count() === 1, 'Reddit back')
       },
       async nighttab(c) {
@@ -462,16 +465,14 @@ const tasks: Task[] = [
     run: {
       async promptab(c) {
         await P.openSettings(c)
-        const file = await c.u.download(c.page.locator('#workbench-pane button[aria-label="导出备份"]'), 'workbench "Export backup"')
+        const file = await c.u.download(c.page.locator(byAttr('#workbench-pane button', 'aria-label', 'settings.export')), 'workbench "Export backup"')
         const fresh = await c.newPage()
         c.u.path.push('— fresh profile —')
-        const restore = fresh.locator('button').filter({ hasText: /^从备份恢复$/ }).first()
+        const restore = fresh.locator('.onboarding-card button').filter({ hasText: label('onboarding.restore') }).first()
         await restore.waitFor()
         const fu = new User(fresh, c.phone, c.files); fu.counts = c.u.counts; fu.path = c.u.path
-        await fu.click(restore, 'onboarding "Restore from backup" (opens settings)')
-        await fu.pickFile(fresh.locator('#workbench-pane button').filter({ hasText: /^导入备份$/ }).first(), file, '"Import backup"')
-        await fu.click(fresh.locator('#workbench-pane button').filter({ hasText: /^恢复备份$/ }).first(), 'preview card "Restore backup"')
-        await fu.click(fresh.locator('button').filter({ hasText: /^继续$/ }).first(), 'overwrite dialog "Continue"')
+        await fu.pickFile(restore, file, 'onboarding "Restore from backup" (opens the file chooser)')
+        await fu.click(fresh.locator('.backup-preview button').filter({ hasText: label('backup.restore') }).first(), 'preview card "Restore backup"')
         await until(async () => await fresh.locator('a.mnt-link').filter({ hasText: /GitHub/ }).count() === 1, 'GitHub restored', 8000)
       },
       async nighttab(c) {
@@ -489,33 +490,34 @@ const tasks: Task[] = [
     },
   },
   {
-    id: 'first-run', title: 'First run to a personalised page (UI in English, demo sites gone, 3 own sites, own accent)',
+    id: 'first-run', title: "First run to a personalised page (UI in the browser's language, demo sites gone, 3 own sites, own accent)",
     run: {
       async promptab(c) {
+        // The goal is the UI in the browser's language: English for en-US, Chinese for zh-CN. Language names are autonyms.
+        const want = (process.env.BENCH_LOCALE ?? 'en-US').startsWith('zh') ? 'zh-CN' : 'en'
         const lang = await c.page.locator('html').getAttribute('lang')
-        if (lang !== 'en') {
-          await P.openSettings(c)
-          // "language" finds nothing in the Chinese settings search; the row sits at the end of the third tab.
-          await c.u.click(c.page.getByRole('tab', { name: '备份与安全' }), '"Backup & Safety" tab')
-          await c.u.click(c.page.locator('#workbench-pane button[aria-label="语言"]'), 'language dropdown')
-          await c.u.click(c.page.getByRole('option', { name: 'English' }), '"English"')
-          await until(async () => await c.page.locator('html').getAttribute('lang') === 'en', 'English UI')
-          c.u.path.push('(fresh profile opened in Chinese although the browser is en-US)')
-        } else await P.openSettings(c)
-        const remove = c.page.locator('#workbench-pane button').filter({ hasText: /Remove starter|starter sites/i }).first()
-        if (!await remove.isVisible().catch(() => false)) await c.u.click(c.page.getByRole('tab', { name: /Backup/ }), '"Backup & Safety" tab')
-        if (!await remove.isVisible().catch(() => false)) await c.u.click(c.page.locator('#workbench-pane summary').filter({ hasText: /bookmark/i }).first(), '"Browser bookmark import" disclosure')
+        await P.openSettings(c)
+        const search = c.page.locator('#workbench-pane input[type=search]')
+        if (lang !== want) {
+          await c.u.fill(search, 'language', 'settings search')
+          await c.u.click(c.page.locator(byAttr('#workbench-pane button', 'aria-label', 'settings.language')), 'language dropdown')
+          await c.u.click(c.page.getByRole('option', { name: want === 'en' ? 'English' : '简体中文' }), 'browser language')
+          await until(async () => await c.page.locator('html').getAttribute('lang') === want, 'UI in the browser language')
+          c.u.path.push(`(fresh profile opened in ${lang} although the browser wants ${want})`)
+        }
+        const remove = c.page.locator('#workbench-pane button').filter({ hasText: label('settings.removeStarterSites') }).first()
+        if (!await remove.isVisible().catch(() => false)) await c.u.click(c.page.getByRole('tab', { name: label('wb.tab.backup') }), '"Backup & Safety" tab')
         await c.u.click(remove, '"Remove starter websites"')
-        await c.u.fill(c.page.locator('#workbench-pane input[type=search]'), 'accent', 'settings search')
-        await c.u.pickColour(c.page.locator('#workbench-pane input[type=color]').nth(3), ACCENT, 'accent swatch')
-        await c.u.click(c.page.locator('#workbench-pane button[aria-label="Close settings"]'), 'close settings')
+        await P.closeSettings(c)
+        await c.u.pickColour(c.page.locator('.wb-edge-accent input[type=color]'), ACCENT, 'edge accent swatch')
         for (const [, url] of SITES.slice(0, 3)) {
-          await c.u.click(c.page.locator('button.add-shortcut, button:text-is("Add first website")').first(), '"+ Add website" (onboarding "Add first website" on an empty page)')
+          await c.u.click(c.page.locator('button.add-shortcut').or(c.page.locator('.onboarding-card button').filter({ hasText: label('onboarding.add') })).first(), '"+ Add website" (onboarding "Add first website" on an empty page)')
           await sleep(200); await c.u.type(url); await c.u.press('Enter')
           await sleep(300)
         }
-        const dismiss = c.page.locator('button').filter({ hasText: /^(Maybe later|Not now|Later)$/ }).first()
-        if (await dismiss.isVisible().catch(() => false)) await c.u.click(dismiss, 'onboarding "Maybe later"')
+        const dismiss = c.page.locator('button').filter({ hasText: label('onboarding.dismiss') }).first()
+        if (await dismiss.isVisible().catch(() => false)) await c.u.click(dismiss, 'onboarding "Not now"')
+        await until(async () => await c.page.locator('html').getAttribute('lang') === want, 'UI in the browser language')
         await until(async () => await c.page.locator('a.mnt-link').count() === 3, 'only my 3 sites')
         await until(async () => (await c.page.evaluate(() => getComputedStyle(document.documentElement).getPropertyValue('--mnt-accent'))).includes(ACCENT.slice(1)), 'my accent')
       },
@@ -540,7 +542,7 @@ const tasks: Task[] = [
 // ---------- harness ----------
 async function freshContext(browser: Browser, viewport: ViewportId): Promise<BrowserContext> {
   const v = VIEWPORTS[viewport]
-  return browser.newContext({ viewport: { width: v.width, height: v.height }, isMobile: v.mobile, hasTouch: v.mobile, deviceScaleFactor: 1, locale: 'en-US', acceptDownloads: true })
+  return browser.newContext({ viewport: { width: v.width, height: v.height }, isMobile: v.mobile, hasTouch: v.mobile, deviceScaleFactor: 1, locale: process.env.BENCH_LOCALE ?? 'en-US', acceptDownloads: true })
 }
 async function openApp(context: BrowserContext, app: AppId) {
   const page = await context.newPage()
@@ -694,13 +696,13 @@ async function evidenceShots(browser: Browser) {
     return { context, page, c: { u, page, app, phone: false, wallpaper: '', files: tmpdir(), newPage: () => Promise.reject(new Error('unused')) } as Ctx }
   }
   let s = await open('promptab')
-  await shot(s.page, 'promptab-first-run-en-us-browser.jpg', { x: 240, y: 280, width: 960, height: 520 })
+  await shot(s.page, 'promptab-first-run.jpg', { x: 240, y: 280, width: 960, height: 520 })
   await s.context.close()
   s = await open('promptab')
   await P.addGroup(s.c, 'Work')
   await s.c.u.menu(s.page.locator('.mnt-folder[title="Work"]'), 'Work')
   const menu = (await s.page.locator('[role=menu]').boundingBox())!
-  await shot(s.page, 'promptab-group-menu-move-disabled.jpg', { x: menu.x - 140, y: menu.y - 60, width: menu.width + 180, height: menu.height + 70 })
+  await shot(s.page, 'promptab-group-menu.jpg', { x: menu.x - 140, y: menu.y - 60, width: menu.width + 180, height: menu.height + 70 })
   await s.context.close()
   s = await open('nighttab')
   await N.edit(s.c)
@@ -710,14 +712,29 @@ async function evidenceShots(browser: Browser) {
   await s.context.close()
 }
 
-/** One markdown row per task: actions, seconds and outcome for each app on one viewport. */
-function markdownTable(results: TaskResult[], viewport: ViewportId) {
+const find = (results: TaskResult[], task: string, app: AppId, viewport: ViewportId) => results.find(r => r.task === task && r.app === app && r.viewport === viewport)
+
+/** One markdown row per task: actions, seconds and outcome for each app on one viewport, with Promptab's earlier count. */
+function markdownTable(results: TaskResult[], before: TaskResult[], viewport: ViewportId) {
   const cell = (r?: TaskResult) => !r ? '–' : !r.possible ? (r.actions ? `not possible (wall after ${r.actions} steps)` : 'not possible') : r.ok ? `${r.actions} (${(r.ms / 1000).toFixed(1)} s)` : `failed: ${r.error}`
-  const rows = tasks.filter(task => !task.viewports || task.viewports.includes(viewport)).map(task => {
-    const get = (app: AppId) => results.find(r => r.task === task.id && r.app === app && r.viewport === viewport)
-    return `| ${task.title} | ${cell(get('promptab'))} | ${cell(get('nighttab'))} |`
+  const rows = tasks.filter(task => results.some(r => r.task === task.id && r.viewport === viewport)).map(task => {
+    const old = find(before, task.id, 'promptab', viewport)
+    return `| ${task.title} | ${old?.ok ? old.actions : '–'} | ${cell(find(results, task.id, 'promptab', viewport))} | ${cell(find(results, task.id, 'nighttab', viewport))} |`
   })
-  return [`| Task (${viewport}) | Promptab actions (time) | nightTab actions (time) |`, '| --- | --- | --- |', ...rows].join('\n')
+  return [`| Task (${viewport}) | Promptab before | Promptab now (time) | nightTab (time) |`, '| --- | --- | --- | --- |', ...rows].join('\n')
+}
+
+/** Tasks that miss the bar: Promptab failed, or needs more actions than nightTab, or ties above the 1–2 action floor. */
+function verdict(results: TaskResult[]) {
+  return results.filter(r => r.app === 'promptab').flatMap(p => {
+    const n = find(results, p.task, 'nighttab', p.viewport)
+    const where = `${p.viewport} ${p.task}`
+    if (!p.ok) return [`${where}: Promptab ${p.possible ? `failed (${p.error})` : 'not possible'}`]
+    if (!n?.ok || !n.possible) return []
+    if (p.actions > n.actions) return [`${where}: Promptab ${p.actions} > nightTab ${n.actions}`]
+    if (p.actions === n.actions && p.actions > 2) return [`${where}: tie at ${p.actions} (above the 1–2 action floor)`]
+    return []
+  })
 }
 
 async function makeWallpaper(browser: Browser, dir: string) {
@@ -761,7 +778,11 @@ async function main() {
     results, perf, phone,
   }, null, 2) + '\n')
   console.log('wrote', out)
-  for (const viewport of viewports) console.log('\n' + markdownTable(results, viewport))
+  const beforeFile = args.includes('--before') ? args[args.indexOf('--before') + 1] : join(OUT, 'vs-nighttab.before.json')
+  const before: TaskResult[] = existsSync(beforeFile) ? JSON.parse(readFileSync(beforeFile, 'utf8')).results : []
+  for (const viewport of viewports) console.log('\n' + markdownTable(results, before, viewport))
+  const misses = verdict(results)
+  console.log(misses.length ? `\nMisses the bar:\n${misses.map(line => `- ${line}`).join('\n')}` : '\nNo task where Promptab needs more actions than nightTab.')
 }
 
 await main()

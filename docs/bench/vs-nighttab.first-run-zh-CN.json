@@ -1,0 +1,185 @@
+{
+  "generatedAt": "2026-12-09T04:20:25.965Z",
+  "apps": {
+    "promptab": "http://127.0.0.1:4211/",
+    "nighttab": "https://zombiefox.github.io/nightTab/"
+  },
+  "viewports": {
+    "desktop": {
+      "width": 1440,
+      "height": 900,
+      "mobile": false
+    },
+    "phone": {
+      "width": 390,
+      "height": 844,
+      "mobile": true
+    }
+  },
+  "coldLoadRuns": 5,
+  "counting": "actions = clicks/taps + distinct keyboard entries (a typed string or one key/chord) + drags + OS dialog picks (file chooser, colour picker)",
+  "results": [
+    {
+      "task": "first-run",
+      "app": "promptab",
+      "viewport": "desktop",
+      "possible": true,
+      "ok": true,
+      "actions": 15,
+      "counts": {
+        "clicks": 8,
+        "keys": 6,
+        "drags": 0,
+        "picks": 1
+      },
+      "ms": 5095,
+      "path": [
+        "click settings handle",
+        "click \"Backup & Safety\" tab",
+        "click \"Remove starter websites\"",
+        "click close settings",
+        "open colour picker edge accent swatch",
+        "choose #e0457b",
+        "click \"+ Add website\" (onboarding \"Add first website\" on an empty page)",
+        "type \"github.com\"",
+        "press Enter",
+        "click \"+ Add website\" (onboarding \"Add first website\" on an empty page)",
+        "type \"news.ycombinator.com\"",
+        "press Enter",
+        "click \"+ Add website\" (onboarding \"Add first website\" on an empty page)",
+        "type \"developer.mozilla.org\"",
+        "press Enter"
+      ]
+    },
+    {
+      "task": "first-run",
+      "app": "nighttab",
+      "viewport": "desktop",
+      "possible": true,
+      "ok": true,
+      "actions": 32,
+      "counts": {
+        "clicks": 25,
+        "keys": 6,
+        "drags": 0,
+        "picks": 1
+      },
+      "ms": 9366,
+      "path": [
+        "click Edit (pencil) toolbar button",
+        "click \"Remove this group\"",
+        "click confirm \"Remove\"",
+        "click \"Remove this group\"",
+        "click confirm \"Remove\"",
+        "click Edit (pencil) toolbar button",
+        "click Add (+) toolbar button",
+        "click \"New Bookmark\"",
+        "click name",
+        "type \"GitHub\" in name",
+        "click \"Address\" tab",
+        "click URL",
+        "type \"github.com\" in URL",
+        "click \"Add\"",
+        "click Add (+) toolbar button",
+        "click \"New Bookmark\"",
+        "click name",
+        "type \"Hacker News\" in name",
+        "click \"Address\" tab",
+        "click URL",
+        "type \"news.ycombinator.com\" in URL",
+        "click \"Add\"",
+        "click Add (+) toolbar button",
+        "click \"New Bookmark\"",
+        "click name",
+        "type \"MDN\" in name",
+        "click \"Address\" tab",
+        "click URL",
+        "type \"developer.mozilla.org\" in URL",
+        "click \"Add\"",
+        "open colour picker header accent swatch",
+        "choose #e0457b"
+      ]
+    },
+    {
+      "task": "first-run",
+      "app": "promptab",
+      "viewport": "phone",
+      "possible": true,
+      "ok": true,
+      "actions": 15,
+      "counts": {
+        "clicks": 8,
+        "keys": 6,
+        "drags": 0,
+        "picks": 1
+      },
+      "ms": 5027,
+      "path": [
+        "tap settings handle",
+        "tap \"Backup & Safety\" tab",
+        "tap \"Remove starter websites\"",
+        "tap close settings",
+        "open colour picker edge accent swatch",
+        "choose #e0457b",
+        "tap \"+ Add website\" (onboarding \"Add first website\" on an empty page)",
+        "type \"github.com\"",
+        "press Enter",
+        "tap \"+ Add website\" (onboarding \"Add first website\" on an empty page)",
+        "type \"news.ycombinator.com\"",
+        "press Enter",
+        "tap \"+ Add website\" (onboarding \"Add first website\" on an empty page)",
+        "type \"developer.mozilla.org\"",
+        "press Enter"
+      ]
+    },
+    {
+      "task": "first-run",
+      "app": "nighttab",
+      "viewport": "phone",
+      "possible": true,
+      "ok": true,
+      "actions": 32,
+      "counts": {
+        "clicks": 25,
+        "keys": 6,
+        "drags": 0,
+        "picks": 1
+      },
+      "ms": 8872,
+      "path": [
+        "tap Edit (pencil) toolbar button",
+        "tap \"Remove this group\"",
+        "tap confirm \"Remove\"",
+        "tap \"Remove this group\"",
+        "tap confirm \"Remove\"",
+        "tap Edit (pencil) toolbar button",
+        "tap Add (+) toolbar button",
+        "tap \"New Bookmark\"",
+        "tap name",
+        "type \"GitHub\" in name",
+        "tap \"Address\" tab",
+        "tap URL",
+        "type \"github.com\" in URL",
+        "tap \"Add\"",
+        "tap Add (+) toolbar button",
+        "tap \"New Bookmark\"",
+        "tap name",
+        "type \"Hacker News\" in name",
+        "tap \"Address\" tab",
+        "tap URL",
+        "type \"news.ycombinator.com\" in URL",
+        "tap \"Add\"",
+        "tap Add (+) toolbar button",
+        "tap \"New Bookmark\"",
+        "tap name",
+        "type \"MDN\" in name",
+        "tap \"Address\" tab",
+        "tap URL",
+        "type \"developer.mozilla.org\" in URL",
+        "tap \"Add\"",
+        "open colour picker header accent swatch",
+        "choose #e0457b"
+      ]
+    }
+  ]
+}
