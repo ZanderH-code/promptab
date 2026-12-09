@@ -4,7 +4,7 @@ import type { ProfileV2 } from '../core/schema/profile'
 import { backgroundStyle, useThemeTokens, wallpaperStyle } from './useTheme'
 import { defaults, type Settings, type Shortcut } from '../core/model'
 import { finishShortcut } from '../core/shortcut'
-import { systemLanguage, toMessageRef, translate, type MessageKey, type MessageParams } from '../i18n'
+import { browserLanguage, toMessageRef, translate, type MessageKey, type MessageParams } from '../i18n'
 import type { OnboardingAction } from '../widgets/OnboardingCard'
 import { ProfileWidgets } from '../widgets/ProfileWidgets'
 import type { ContextMenuEvent } from '../widgets/ShortcutGridContent'
@@ -260,7 +260,7 @@ export default function App() {
   const widgetCallbacks = useMemo(() => Object.fromEntries(WIDGET_HANDLERS.map(name => [name, (...args: unknown[]) => (widgetHandlers.current![name] as (...values: unknown[]) => unknown)(...args)])) as WidgetHandlers, [])
 
   if (!settings) {
-    const language = __WEB_BUILD__ ? 'en' : systemLanguage(navigator.languages?.length ? navigator.languages : [navigator.language])
+    const language = browserLanguage()
     return <main className="loading">{error ? <><p role="alert">{translate(language, error.key, error.params)}</p><Suspense fallback={null}><BackupSection settings={{ ...defaults, language }} t={(key, params) => translate(language, key, params)} onError={setError} recovery /></Suspense></> : translate(language, 'app.loading')}</main>
   }
 

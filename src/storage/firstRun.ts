@@ -33,5 +33,7 @@ export async function migrateFirstRun(backend: AsyncKeyValueBackend, options: Bo
     wallpaper,
   })
   if (starter) profile.bookmarks.groups[0].items = structuredClone((await starter).STARTER_SITES)
+  // A fresh install follows the browser language; a migrated one keeps the language it had.
+  if (fresh) profile.prefs.language = 'system'
   return { profile, fresh }
 }

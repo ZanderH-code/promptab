@@ -36,6 +36,10 @@ export function systemLanguage(languages: readonly string[]): Language {
   return 'en'
 }
 
+export function browserLanguage(): Language {
+  return systemLanguage(navigator.languages?.length ? navigator.languages : [navigator.language])
+}
+
 export function interpolate(template: string, params?: MessageParams) {
   return template.replace(/\{(\w+)\}/g, (placeholder, name: string) => (params && name in params ? String(params[name]) : placeholder))
 }

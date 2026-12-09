@@ -10,7 +10,7 @@ export function aboutItems(ctx: Ctx): Item[] {
     {
       id: 'about-card',
       keys: ['settings.language', 'settings.languageSystem', 'settings.pageTitle', 'settings.hint.pageTitle', 'settings.keyboardShortcuts', 'settings.about', 'settings.aboutText', 'settings.intro', 'settings.privacy'],
-      words: ['简体中文', 'English', 'tab', 'title', '标签页', '标题'],
+      words: ['简体中文', 'English', 'language', '语言', 'tab', 'title', '标签页', '标题'],
       node: (
         <section className="wb-card" data-anchor="about" aria-label={t('wb.section.aboutTitle')}>
           <h3 className="wb-card-title">{t('wb.section.aboutTitle')}</h3>

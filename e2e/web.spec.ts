@@ -35,6 +35,16 @@ test('fresh web visitors see bundled starter sites and onboarding until dismisse
   await expect(page.locator('.onboarding-card')).toHaveCount(0)
 })
 
+test.describe('Chinese browser', () => {
+  test.use({ locale: 'zh-CN' })
+  test('a fresh web visitor sees the browser language', async ({ page }) => {
+    await page.goto('./')
+    await expect(page.locator('.clock')).toBeVisible()
+    await expect(page.locator('html')).toHaveAttribute('lang', 'zh-CN')
+    await expect(page.locator('.onboarding-card').getByRole('button', { name: '从备份恢复', exact: true })).toBeVisible()
+  })
+})
+
 test('saved Chinese language updates the web document title and language', async ({ page }) => {
   await openApp(page, { language: 'zh-CN' })
   await expect(page.locator('html')).toHaveAttribute('lang', 'zh-CN')
