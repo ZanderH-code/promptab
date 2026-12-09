@@ -155,6 +155,7 @@ export default function App() {
     return () => window.removeEventListener('mnt:onboarding-ready', refresh)
   }, [])
   const [drawerSection, setDrawerSection] = useState<string | undefined>()
+  const [restoreFile, setRestoreFile] = useState<File | undefined>()
   const [sectionRequest, setSectionRequest] = useState(0)
   const [workbenchWidth, setWorkbenchWidth] = useState(readWorkbenchWidth)
   const [workbenchResizing, setWorkbenchResizing] = useState(false)
@@ -342,6 +343,7 @@ export default function App() {
   const openSettings = (section?: string) => {
     clearTimeout(closeTimer.current)
     setDrawerSection(section)
+    setRestoreFile(undefined)
     setSectionRequest(value => value + 1)
     setDrawerClosing(false)
     setDrawerRendered(true)
@@ -359,6 +361,14 @@ export default function App() {
     else openSettings()
   }
 
+  /** Firefox only lets a page write the clipboard during the click, so the write starts at once and the backup arrives as a promise. */
+  const copyBackup = async () => {
+    const json = import('../storage/backup-v2').then(({ createBackupV2Service }) => createBackupV2Service({ profiles: createAppProfileStorage().persistence, assets, themes: createAppThemeLibrary() }).exportBackup())
+    await (typeof ClipboardItem === 'function'
+      ? navigator.clipboard.write([new ClipboardItem({ 'text/plain': json.then(text => new Blob([text], { type: 'text/plain' })) })])
+      : json.then(text => navigator.clipboard.writeText(text)))
+    ;(await import('../features/settings/lastBackup')).recordLastBackup()
+  }
   const quickBackup = async () => {
     try {
       const [{ createBackupV2Service }, { downloadJson }, { recordLastBackup }] = await Promise.all([
@@ -443,7 +453,15 @@ export default function App() {
       if (action === 'dismiss') { dismissOnboarding(); return }
       onboardingStep.current = action
       if (action === 'add') setEditing(newShortcut('#b0a092'))
-      else openSettings(action === 'import' || action === 'restore' ? 'data' : action === 'theme' ? 'appearance' : 'ai')
+      else if (action === 'restore') {
+        // Straight to the file chooser; the picked backup opens in the restore card, one click from restored.
+        const input = document.createElement('input')
+        input.type = 'file'
+        input.accept = 'application/json,.json'
+        input.onchange = () => { const file = input.files?.[0]; if (file) { openSettings('data'); setRestoreFile(file) } }
+        input.click()
+      }
+      else openSettings(action === 'import' ? 'data' : action === 'theme' ? 'appearance' : 'ai')
     },
     onContextMenu: (event, target) => openMenu(event, target),
     onGroups: update => run((st, id) => st.getState().updateProfile(id, p => ({ ...p, meta: { ...p.meta, updatedAt: new Date().toISOString() }, bookmarks: { ...p.bookmarks, groups: update(p.bookmarks.groups) } }), undefined, true)),
@@ -605,6 +623,7 @@ export default function App() {
               settings={s}
               profile={profile!}
               initialSection={drawerSection}
+              restoreFile={restoreFile}
               sectionRequest={sectionRequest}
               safeMode={safe}
               collapsed={drawerClosing}
@@ -614,6 +633,7 @@ export default function App() {
               onWorkbenchResizingChange={setWorkbenchResizing}
               onUndo={undo}
               onQuickBackup={() => void quickBackup()}
+              onCopyBackup={copyBackup}
               onToggleSafeMode={() => safe ? exitSafe() : enterSafe()}
               onApplyPreview={applyPreview}
               onProfileChange={(update, kind) => run((store, id) => store.getState().updateProfile(id, p => ({ ...update(p), meta: { ...p.meta, updatedAt: new Date().toISOString() } }), kind))}

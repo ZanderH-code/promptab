@@ -34,6 +34,8 @@ type Props = {
   onError: (error: MessageRef) => void
   wallpaperUrl?: string
   initialSection?: string
+  /** A backup file picked from the onboarding card; the restore card previews it. */
+  restoreFile?: File
   sectionRequest?: number
   safeMode?: boolean
   collapsed?: boolean
@@ -43,6 +45,7 @@ type Props = {
   onWorkbenchResizingChange?: (resizing: boolean) => void
   onUndo?: () => void
   onQuickBackup?: () => void
+  onCopyBackup?: () => Promise<void>
   onToggleSafeMode?: () => void
   onApplyPreview?: () => void
 }
@@ -143,6 +146,7 @@ export function SettingsDrawer({
   onError,
   wallpaperUrl,
   initialSection,
+  restoreFile,
   sectionRequest = 0,
   safeMode = false,
   collapsed = false,
@@ -152,6 +156,7 @@ export function SettingsDrawer({
   onWorkbenchResizingChange,
   onUndo,
   onQuickBackup,
+  onCopyBackup,
   onToggleSafeMode,
   onApplyPreview = () => {},
 }: Props) {
@@ -256,8 +261,8 @@ export function SettingsDrawer({
     return () => window.removeEventListener('keydown', onKey)
   }, [onClose])
 
-  const handlers = useRef({ onPatch, onProfileChange, onWallpaperFile, onWallpaperFiles, onWallpaperVideoFile, onWallpaperRemove, onReset, onError, onApplyPreview, onQuickBackup, onToggleSafeMode })
-  handlers.current = { onPatch, onProfileChange, onWallpaperFile, onWallpaperFiles, onWallpaperVideoFile, onWallpaperRemove, onReset, onError, onApplyPreview, onQuickBackup, onToggleSafeMode }
+  const handlers = useRef({ onPatch, onProfileChange, onWallpaperFile, onWallpaperFiles, onWallpaperVideoFile, onWallpaperRemove, onReset, onError, onApplyPreview, onQuickBackup, onCopyBackup, onToggleSafeMode })
+  handlers.current = { onPatch, onProfileChange, onWallpaperFile, onWallpaperFiles, onWallpaperVideoFile, onWallpaperRemove, onReset, onError, onApplyPreview, onQuickBackup, onCopyBackup, onToggleSafeMode }
 
   const ctx: Ctx = {
     t, s, searching, initialAnchor: initialSection, wallpaperUrl, profile, mode: s.theme, store, safe: safeMode,
@@ -270,9 +275,10 @@ export function SettingsDrawer({
     onError: error => handlers.current.onError(error),
     onApplyPreview: () => handlers.current.onApplyPreview(),
     onQuickBackup: () => handlers.current.onQuickBackup?.(),
+    onCopyBackup: () => handlers.current.onCopyBackup?.() ?? Promise.resolve(),
     onToggleSafeMode: () => handlers.current.onToggleSafeMode?.(),
     change: (update, kind) => handlers.current.onProfileChange(update, kind),
-    layoutDrafts, onLayoutDraftsChange: setLayoutDrafts, onGridCommit: value => { ownGrid.current = gridSignature(value) }, movedWidgets, onMovedWidgets: setMovedWidgets, widgetCards, onWidgetCardsChange: setWidgetCards, defaults: defaultsProfile,
+    layoutDrafts, onLayoutDraftsChange: setLayoutDrafts, onGridCommit: value => { ownGrid.current = gridSignature(value) }, movedWidgets, onMovedWidgets: setMovedWidgets, widgetCards, onWidgetCardsChange: setWidgetCards, defaults: defaultsProfile, restoreFile,
   }
 
   const sections = useMemo(() => {
@@ -280,7 +286,7 @@ export function SettingsDrawer({
     return visible.map(id => ({ id, items: itemsFor(id, ctx) }))
     // ctx is rebuilt each render: these are all of its values; its callbacks go through `handlers`.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [searching, tab, s, profile, t, store, wallpaperUrl, safeMode, initialSection, layoutDrafts, movedWidgets, widgetCards, defaultsProfile])
+  }, [searching, tab, s, profile, t, store, wallpaperUrl, safeMode, initialSection, layoutDrafts, movedWidgets, widgetCards, defaultsProfile, restoreFile])
 
   const results = searching
     ? sections.map(section => ({

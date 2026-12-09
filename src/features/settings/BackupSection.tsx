@@ -20,14 +20,15 @@ import { assets } from '../../app/useSettings'
 import { createAppProfileStorage, createAppThemeLibrary, type AppProfileStore } from '../../app/useSettings'
 import { useConfirm } from './ConfirmDialog'
 import { SyncSection } from './SyncSection'
-import { downloadJson } from '../../ui/download'
 import { recordLastBackup } from './lastBackup'
 import '../../i18n/lazy'
 
-type Props = { settings: Settings; t: Translate; onError: (error: MessageRef) => void; recovery?: boolean; embedded?: boolean; store?: AppProfileStore }
+/** `initialFile`: a backup the person already picked (the onboarding "Restore from backup"), previewed on mount. */
+type Props = { settings: Settings; t: Translate; onError: (error: MessageRef) => void; recovery?: boolean; embedded?: boolean; store?: AppProfileStore; initialFile?: File }
 
-export function BackupSection({ settings, t, onError, recovery = false, embedded = false, store }: Props) {
+export function BackupSection({ settings, t, onError, recovery = false, embedded = false, store, initialFile }: Props) {
   const fileInput = useRef<HTMLInputElement>(null)
+  const restoreButton = useRef<HTMLButtonElement>(null)
   const [busy, setBusy] = useState(false)
   const [status, setStatus] = useState<MessageKey | null>(null)
   const [pending, setPending] = useState<{ fileName: string; json: string; analysis: ImportAnalysis; revision: number | null } | null>(null)
@@ -132,25 +133,6 @@ export function BackupSection({ settings, t, onError, recovery = false, embedded
     }
   }
 
-  async function exportFile() {
-    setBusy(true)
-    setStatus(null)
-    setUndoState(null)
-    try {
-      const { persistence } = createAppProfileStorage()
-      const json = await createBackupV2Service({ profiles: persistence, assets, themes: createAppThemeLibrary() }).exportBackup()
-      const size = new Blob([json]).size / (1024 * 1024)
-      if (size >= 10 && !(await confirm({ title: t('backup.largeExport', { size: size.toFixed(1) }), confirmLabel: t('common.continue'), cancelLabel: t('common.cancel') }))) return
-      downloadJson(json, `promptab-${new Date().toISOString().slice(0, 10)}.json`)
-      recordLastBackup()
-      setStatus('backup.exported')
-    } catch (error) {
-      onError(toMessageRef(error, 'error.export'))
-    } finally {
-      setBusy(false)
-    }
-  }
-
   /** The picker, a dropped file and a pasted string all reach analyzeBackup, which applies the backup limits. */
   async function analyze(read: () => Promise<string>, fileName?: string) {
     setBusy(true)
@@ -184,6 +166,16 @@ export function BackupSection({ settings, t, onError, recovery = false, embedded
       return file.text()
     }, file.name)
   }
+
+  const picked = useRef<File | undefined>(undefined)
+  useEffect(() => {
+    if (!initialFile || picked.current === initialFile) return
+    picked.current = initialFile
+    void importFile(initialFile)
+  })
+
+  // A previewed backup is one click from restored, so that button takes focus.
+  useEffect(() => { if (pending) restoreButton.current?.focus() }, [pending])
 
   function hasFiles(event: DragEvent<HTMLElement>): boolean {
     return event.dataTransfer.types.includes('Files')
@@ -225,44 +217,23 @@ export function BackupSection({ settings, t, onError, recovery = false, embedded
       const full = recovery || (!appendBookmarks && Object.values(selection).every(Boolean))
       if (!full) {
         if (!store) throw new Error('Profile store unavailable')
-        const append = appendBookmarks ? analysis.bookmarkAppend : null
-        const accepted = await confirm({
-          title: append
-            ? t('backup.confirmAppend', { groups: append.groups, links: append.links, duplicates: append.duplicates })
-            : t('backup.confirmPartial'),
-          confirmLabel: t('common.continue'),
-          cancelLabel: t('common.cancel'),
-          danger: true,
-        })
-        if (!accepted) return
         await service.importPartial(json, expectedRevision, selection, store, { bookmarks: appendBookmarks ? 'append' : 'replace' })
         setPending(null)
         setUndoState({ id: store.getState().activeProfileId, revision: store.getState().revision })
         setStatus('backup.imported')
         return
       }
-      const count = analysis.format === 1
-        ? JSON.parse(json).settings.shortcuts.length
-        : profileCount(json, analysis.activeProfileId)
-      const wallpaper = analysis.format === 1
-        ? t(JSON.parse(json).wallpaper ? 'backup.withWallpaper' : 'backup.withoutWallpaper')
-        : t(hasWallpaper(json) ? 'backup.withWallpaper' : 'backup.withoutWallpaper')
-      const summary = {
-        added: analysis.incoming.filter(item => !analysis.retained.includes(item.id)).length,
-        retained: analysis.retained.length,
-        archived: analysis.archived.length,
-        restored: analysis.restored.length,
-        assets: analysis.assetCount,
-      }
-      const accepted = await confirm({
-        title: t('backup.confirmImport', { count, wallpaper, date: new Date(exportedAt(json)).toLocaleString(settings.language), ...summary }),
-        body: analysis.format === 2 ? t('backup.importSummary', summary) : undefined,
-        confirmLabel: t('common.continue'),
-        cancelLabel: t('common.cancel'),
-        danger: true,
-      })
-      if (!accepted) return
       if (recovery) {
+        // Recovery replaces storage and reloads with no undo, so it asks once more.
+        const summary = importSummary(analysis)
+        const accepted = await confirm({
+          title: t('backup.confirmImport', { ...backupMeta(json, analysis, settings.language, t), ...summary }),
+          body: analysis.format === 2 ? t('backup.importSummary', summary) : undefined,
+          confirmLabel: t('common.continue'),
+          cancelLabel: t('common.cancel'),
+          danger: true,
+        })
+        if (!accepted) return
         await persistence.recover()
         await service.importBackup(json, expectedRevision)
         window.location.reload()
@@ -373,7 +344,6 @@ export function BackupSection({ settings, t, onError, recovery = false, embedded
           <p>{t('backup.dropHint')}</p>
         </div>
         <div className="backup-actions">
-          {!recovery && !embedded && <button className="reset" disabled={busy} onClick={() => void exportFile()}><Download size={16} strokeWidth={1.5} aria-hidden="true" />{t('settings.export')}</button>}
           <button className="reset" disabled={busy} onClick={() => fileInput.current?.click()}><Upload size={16} strokeWidth={1.5} aria-hidden="true" />{t('settings.import')}</button>
         </div>
         <input ref={fileInput} className="visually-hidden" type="file" accept="application/json,.json" aria-label={t('settings.import')} disabled={busy} onChange={event => void importFile(event.target.files?.[0])} />
@@ -382,6 +352,7 @@ export function BackupSection({ settings, t, onError, recovery = false, embedded
             <strong>{pending.fileName}</strong>
             <span>{t('backup.previewMeta', pendingMeta)}</span>
           </div>
+          {!recovery && pending.analysis.format === 2 && <p className="sd-range-hint">{t('backup.importSummary', importSummary(pending.analysis))}</p>}
           {!recovery && <fieldset disabled={busy}>
             <legend>{t('backup.selectParts')}</legend>
             {(['bookmarks', 'appearance', 'layout', 'savedThemes', 'settings'] as const).map(key => <label key={key} style={{ display: 'block' }}>
@@ -399,7 +370,7 @@ export function BackupSection({ settings, t, onError, recovery = false, embedded
             </fieldset>
           </fieldset>}
           <div className="backup-actions">
-            <button type="button" className="reset" disabled={busy || !Object.values(selection).some(Boolean)} onClick={() => void restore()}>{t('backup.restore')}</button>
+            <button ref={restoreButton} type="button" className="reset" disabled={busy || !Object.values(selection).some(Boolean)} onClick={() => void restore()}>{t('backup.restore')}</button>
             <button type="button" className="reset" disabled={busy} onClick={() => setPending(null)}>{t('backup.cancel')}</button>
           </div>
         </div>}
@@ -419,6 +390,16 @@ function backupMeta(json: string, analysis: ImportAnalysis, language: string, t:
     ? t(JSON.parse(json).wallpaper ? 'backup.withWallpaper' : 'backup.withoutWallpaper')
     : t(hasWallpaper(json) ? 'backup.withWallpaper' : 'backup.withoutWallpaper')
   return { count, wallpaper, date: new Date(exportedAt(json)).toLocaleString(language) }
+}
+
+function importSummary(analysis: ImportAnalysis) {
+  return {
+    added: analysis.incoming.filter(item => !analysis.retained.includes(item.id)).length,
+    retained: analysis.retained.length,
+    archived: analysis.archived.length,
+    restored: analysis.restored.length,
+    assets: analysis.assetCount,
+  }
 }
 
 function exportedAt(json: string): string {
