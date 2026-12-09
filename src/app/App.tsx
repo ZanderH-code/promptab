@@ -42,7 +42,7 @@ const WB_WIDTH_KEY = 'promptab.workbench.width'
 const WB_DEFAULT_WIDTH = 430
 const WB_MIN_WIDTH = 360
 const WB_MAX_WIDTH = 560
-const BG_LONG_PRESS_EXCLUDED = 'a, button, input, textarea, select, [contenteditable]:not([contenteditable="false"]), [role="menu"], [role="dialog"], [data-sortable-id], .mnt-group-title, .mnt-folder-menu-trigger, [data-widget="clock"], [data-widget="search"], [data-widget="date"]'
+const BG_LONG_PRESS_EXCLUDED = 'a, button, input, textarea, select, [contenteditable]:not([contenteditable="false"]), [role="menu"], [role="dialog"], [data-sortable-id], .mnt-group-title, .mnt-folder-menu-trigger, [data-widget="clock"], [data-widget="search"], [data-widget="date"], .undo-toast'
 
 function readWorkbenchWidth(): number {
   try {

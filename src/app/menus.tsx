@@ -34,19 +34,19 @@ export type MenuActions = {
 
 function groupItems(group: Group, folders: boolean, actions: MenuActions, t: Translate): ContextMenuItem[] {
   const index = actions.groups.findIndex(candidate => candidate.id === group.id)
-  // In folder display, folders reorder among themselves: swapping with the first group would turn the page's grid into a folder.
-  const first = folders ? 1 : 0
+  // In folder display, moving a folder above the first group shows its websites on the page and turns that group into a folder.
   const update = (change: (group: Group) => Group) => actions.onGroups(current => current.map(candidate => candidate.id === group.id ? change(candidate) : candidate))
   const items: ContextMenuItem[] = [
     { label: t('groups.rename'), onSelect: () => actions.renameGroup(group) },
-    { label: t('menu.moveUp'), disabled: index <= first, onSelect: () => actions.onGroups(current => reorderGroup(current, group.id, -1)) },
-    { label: t('menu.moveDown'), disabled: index < first || index >= actions.groups.length - 1, onSelect: () => actions.onGroups(current => reorderGroup(current, group.id, 1)) },
+    { label: t('menu.moveUp'), disabled: index <= 0, onSelect: () => actions.onGroups(current => reorderGroup(current, group.id, -1)) },
+    { label: t('menu.moveDown'), disabled: index >= actions.groups.length - 1, onSelect: () => actions.onGroups(current => reorderGroup(current, group.id, 1)) },
     { label: t('menu.sortAZ'), disabled: group.items.length < 2, onSelect: () => update(current => ({ ...current, items: sortItemsByName(current.items, actions.shortcutName, actions.language) })) },
   ]
   // Collapsing shows nothing on a folder tile or on the grid that holds them.
   if (!folders) items.push({ label: t(group.collapsed ? 'menu.expand' : 'menu.collapse'), onSelect: () => update(current => ({ ...current, collapsed: !current.collapsed })) })
   items.push(
     { label: t('groups.openAll'), disabled: !group.items.length, onSelect: () => actions.openAll(group) },
+    { label: t('groups.add'), onSelect: actions.addGroup },
     { label: t('groups.delete'), danger: true, separator: true, onSelect: () => actions.deleteGroup(group) },
   )
   return items

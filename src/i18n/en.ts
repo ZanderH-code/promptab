@@ -27,6 +27,7 @@ export const en: Record<BaseMessageKey, string> = {
   'greeting.transition.morning': "It's a quiet {weekday} morning",
   'greeting.transition.afternoon': "It's a quiet {weekday} afternoon",
   'greeting.transition.evening': "It's a quiet {weekday} evening",
+  'groups.longPressHint': 'Press and hold a website or folder to edit or move it.',
   'groups.add': 'Add group',
   'groups.nameRequired': 'Enter a group name.',
   'groups.rename': 'Rename',

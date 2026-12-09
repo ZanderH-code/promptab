@@ -28,6 +28,7 @@ export const zhCN = {
   'greeting.transition.morning': '现在是{weekday}早晨',
   'greeting.transition.afternoon': '现在是{weekday}下午',
   'greeting.transition.evening': '现在是{weekday}傍晚',
+  'groups.longPressHint': '长按网站或文件夹，可以编辑和移动。',
   'groups.add': '添加分组',
   'groups.nameRequired': '请输入分组名称。',
   'groups.rename': '重命名',

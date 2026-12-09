@@ -64,16 +64,19 @@ describe('menuItems', () => {
 
   it('offers a group every header action, disabling the ones that would do nothing', () => {
     const { at } = setup()
-    expect(summary(at({ target: 'group', group: groups[0] }))).toEqual(['Rename', 'Move up disabled', 'Move down', 'Sort A–Z', 'Collapse', 'Open all', 'Delete group danger'])
-    expect(summary(at({ target: 'group', group: groups[1] }))).toEqual(['Rename', 'Move up', 'Move down', 'Sort A–Z disabled', 'Collapse', 'Open all', 'Delete group danger'])
-    expect(summary(at({ target: 'group', group: groups[2] }))).toEqual(['Rename', 'Move up', 'Move down disabled', 'Sort A–Z disabled', 'Expand', 'Open all disabled', 'Delete group danger'])
+    expect(summary(at({ target: 'group', group: groups[0] }))).toEqual(['Rename', 'Move up disabled', 'Move down', 'Sort A–Z', 'Collapse', 'Open all', 'Add group', 'Delete group danger'])
+    expect(summary(at({ target: 'group', group: groups[1] }))).toEqual(['Rename', 'Move up', 'Move down', 'Sort A–Z disabled', 'Collapse', 'Open all', 'Add group', 'Delete group danger'])
+    expect(summary(at({ target: 'group', group: groups[2] }))).toEqual(['Rename', 'Move up', 'Move down disabled', 'Sort A–Z disabled', 'Expand', 'Open all disabled', 'Add group', 'Delete group danger'])
   })
 
-  it('in folder display, leaves out collapse and keeps folders reordering among themselves', () => {
-    const { at } = setup()
-    expect(summary(at({ target: 'group', group: groups[0], folders: true }))).toEqual(['Rename', 'Move up disabled', 'Move down disabled', 'Sort A–Z', 'Open all', 'Delete group danger'])
-    expect(summary(at({ target: 'group', group: groups[1], folders: true }))).toEqual(['Rename', 'Move up disabled', 'Move down', 'Sort A–Z disabled', 'Open all', 'Delete group danger'])
-    expect(summary(at({ target: 'group', group: groups[2], folders: true }))).toEqual(['Rename', 'Move up', 'Move down disabled', 'Sort A–Z disabled', 'Open all disabled', 'Delete group danger'])
+  it('in folder display, leaves out collapse and moves a folder past the page grid', () => {
+    const { at, applied } = setup()
+    expect(summary(at({ target: 'group', group: groups[0], folders: true }))).toEqual(['Rename', 'Move up disabled', 'Move down', 'Sort A–Z', 'Open all', 'Add group', 'Delete group danger'])
+    const second = at({ target: 'group', group: groups[1], folders: true })
+    expect(summary(second)).toEqual(['Rename', 'Move up', 'Move down', 'Sort A–Z disabled', 'Open all', 'Add group', 'Delete group danger'])
+    expect(summary(at({ target: 'group', group: groups[2], folders: true }))).toEqual(['Rename', 'Move up', 'Move down disabled', 'Sort A–Z disabled', 'Open all disabled', 'Add group', 'Delete group danger'])
+    second[1].onSelect()
+    expect(applied().map(group => group.id)).toEqual(['b', 'a', 'c'])
   })
 
   it('edits the groups through onGroups, so each change can be undone', () => {
