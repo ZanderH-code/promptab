@@ -18,6 +18,9 @@ export type MenuActions = {
   shortcutName: (item: Group['items'][number]) => string
   onGroups: (update: (groups: Group[]) => Group[]) => void
   openSettings: (section: string) => void
+  /** The light or dark mode the page shows now; the page menu offers the other one. */
+  theme: 'light' | 'dark'
+  toggleTheme: () => void
   addWebsite: () => void
   addGroup: () => void
   showGroupTitles?: () => void
@@ -74,7 +77,8 @@ export function menuItems(state: MenuState, actions: MenuActions, t: Translate):
     { label: t('groups.add'), onSelect: actions.addGroup },
     { label: t('edit.addWidget'), onSelect: () => actions.openSettings('widgets') },
     ...(actions.showGroupTitles ? [{ label: t('settings.bookmarkTitles'), onSelect: actions.showGroupTitles }] : []),
-    { label: t('menu.desktopSettings'), separator: true, onSelect: () => actions.openSettings('wallpaper-settings') },
+    { label: t(actions.theme === 'light' ? 'menu.darkMode' : 'menu.lightMode'), separator: true, onSelect: actions.toggleTheme },
+    { label: t('menu.desktopSettings'), onSelect: () => actions.openSettings('wallpaper-settings') },
   ]
 }
 

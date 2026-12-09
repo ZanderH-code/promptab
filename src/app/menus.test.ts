@@ -19,7 +19,7 @@ function setup(selection: string[] = []) {
   const onGroups = vi.fn()
   const actions: MenuActions = {
     groups, language: 'en', shortcutName: item => item.name, onGroups,
-    openSettings: vi.fn(), addWebsite: vi.fn(), addGroup: vi.fn(), editWebsite: vi.fn(), placeWebsite: vi.fn(),
+    openSettings: vi.fn(), theme: 'dark', toggleTheme: vi.fn(), addWebsite: vi.fn(), addGroup: vi.fn(), editWebsite: vi.fn(), placeWebsite: vi.fn(),
     selection: new Set(selection), toggleSelect: vi.fn(), removeWebsites: vi.fn(),
     renameGroup: vi.fn(), deleteGroup: vi.fn(), openAll: vi.fn(),
   }
@@ -93,7 +93,7 @@ describe('menuItems', () => {
   it('offers the page background adding websites, groups and widgets, then desktop settings', () => {
     const { actions, at } = setup()
     const items = at({ target: 'background' })
-    expect(summary(items)).toEqual(['Add website', 'Add group', 'Add widget', 'Desktop and wallpaper settings'])
+    expect(summary(items)).toEqual(['Add website', 'Add group', 'Add widget', 'Switch to light mode', 'Desktop and wallpaper settings'])
     items[1].onSelect()
     expect(actions.addGroup).toHaveBeenCalled()
     items[2].onSelect()
@@ -104,7 +104,7 @@ describe('menuItems', () => {
     const { actions } = setup()
     const showGroupTitles = vi.fn()
     const items = menuItems({ x: 0, y: 0, target: 'background' }, { ...actions, showGroupTitles }, t)
-    expect(summary(items)).toEqual(['Add website', 'Add group', 'Add widget', 'Show group titles', 'Desktop and wallpaper settings'])
+    expect(summary(items)).toEqual(['Add website', 'Add group', 'Add widget', 'Show group titles', 'Switch to light mode', 'Desktop and wallpaper settings'])
     items[3].onSelect()
     expect(showGroupTitles).toHaveBeenCalledTimes(1)
   })
