@@ -43,6 +43,20 @@ test('turning finding off in settings sends typing only to the web', async ({ pa
   await expect(page.locator('a.mnt-link:visible')).toHaveCount(before)
 })
 
+test('turning finding off while websites are filtered shows every website again', async ({ page }) => {
+  await freshPage(page)
+  const before = await page.locator('a.mnt-link:visible').count()
+  await page.locator('#search').fill('redd')
+  await expect(page.locator('a.mnt-link:visible')).toHaveCount(1)
+  await page.locator('.settings-button').click()
+  const chinese = (await page.evaluate(() => document.documentElement.lang)).startsWith('zh')
+  await page.locator('#workbench-pane input[type=search]').fill(chinese ? '筛选' : 'filter')
+  await page.locator('#workbench-pane label').filter({ hasText: /Filter websites as you type|输入时筛选网站/ }).first().click()
+  await page.keyboard.press('Escape')
+  await expect(page.locator('#search')).toHaveValue('')
+  await expect(page.locator('a.mnt-link:visible')).toHaveCount(before)
+})
+
 for (const viewport of [{ name: 'desktop', width: 1440, height: 900, touch: false }, { name: 'phone', width: 390, height: 844, touch: true }]) {
   test.describe(viewport.name, () => {
     test.use({ viewport: { width: viewport.width, height: viewport.height }, hasTouch: viewport.touch, isMobile: viewport.touch })
