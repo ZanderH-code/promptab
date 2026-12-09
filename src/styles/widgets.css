@@ -1385,17 +1385,21 @@
   }
   .mnt-group-title > button:hover:not(:disabled), .mnt-group-title > button:focus-visible { background: var(--mnt-accent-soft); color: var(--mnt-text); }
   /* A mouse finds the group menu by right-click or hover; a touch screen always shows it.
-     Out of flow past the count, so the heading and the websites sit exactly where they would without it. */
+     With a mouse it takes the count's place out of flow, so the heading and the websites never move. */
   .mnt-group-title { position: relative; }
-  .mnt-group-title > .mnt-group-more { position: absolute; inset-inline-start: 100%; top: 50%; translate: 0 -50%; margin-inline-start: 4px; font-size: 16px; opacity: 0; transition: opacity 120ms; }
+  .mnt-group-title > .mnt-group-more { position: absolute; inset-inline-end: 0; top: 50%; translate: 0 -50%; font-size: 16px; opacity: 0; transition: opacity 120ms; }
   .mnt-group-title:is(:hover, :focus-within) > .mnt-group-more { opacity: 1; }
+  @media not (pointer: coarse) {
+    .mnt-group-title > .count { transition: opacity 120ms; }
+    .mnt-group-title:is(:hover, :focus-within) > .count:has(~ .mnt-group-more) { opacity: 0; }
+  }
   /* Out of flow below the grid, so a vertically centred page does not move up for it. */
   .mnt-touch-hint { display: none; position: absolute; top: 100%; inset-inline: 0; margin: var(--mnt-space-3) 0 0; color: var(--mnt-text-muted); font-size: var(--mnt-text-xs); text-align: center; }
 
   @media (pointer: coarse) {
     .mnt-group-title > button { width: 44px; height: 44px; min-width: 44px; min-height: 44px; }
     /* Phones have no room past the heading, so the button takes width in the row but no height. */
-    .mnt-group-title > .mnt-group-more { position: static; translate: none; margin-block: -22px; margin-inline-start: 0; opacity: 1; }
+    .mnt-group-title > .mnt-group-more { position: static; translate: none; margin-block: -22px; opacity: 1; }
     .bookmarks:has(> .mnt-touch-hint) { position: relative; }
     .mnt-touch-hint { display: block; }
     .onboarding-actions button, .mnt-selection button { min-height: 44px; }
