@@ -545,6 +545,7 @@ export default function App() {
                   <PanelRight size={14} strokeWidth={2} aria-hidden="true" />
                   <span className="wb-edge-label">{t('settings.button')}</span>
                 </button>
+                {profile && <label className="wb-edge-accent" title={t('toolbar.accent')} aria-hidden={drawer || undefined}><input type="color" className="visually-hidden" aria-label={t('toolbar.accent')} value={profile.theme.color.accent} tabIndex={drawer ? -1 : undefined} onChange={event => patch({ accent: event.target.value })} /><span aria-hidden="true" /></label>}
               </div>
             </header>
           )}

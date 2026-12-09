@@ -141,7 +141,7 @@ export function widgetsItems(ctx: Ctx): Item[] {
   const patchSearch = (updates: Record<string, unknown>) => search && change(profile => touch({ ...profile, widgets: profile.widgets.map(item => item.id === search.id ? { ...item, props: { ...item.props, ...updates } } : item) as typeof profile.widgets }))
   items.push(card('showSearch', t('settings.showSearch'), s.showSearch, visible => patch({ showSearch: visible }), false, ['settings.showSearch', ...(search ? ['settings.searchEngineName', 'settings.searchFindBookmarks', ...PLACEMENT_KEYS] as const : [])], search ? <>
     <Toggle label={t('settings.searchEngineName')} checked={!!search.props.namePlaceholder} onChange={on => patchSearch({ namePlaceholder: on || undefined })} />
-    <Toggle label={t('settings.searchFindBookmarks')} checked={!!search.props.findBookmarks} onChange={on => patchSearch({ findBookmarks: on || undefined })} />
+    <Toggle label={t('settings.searchFindBookmarks')} checked={search.props.findBookmarks !== false} onChange={on => patchSearch({ findBookmarks: on ? undefined : false })} />
     <WidgetPlacement ctx={ctx} widget={search} />
   </> : null))
   if (shortcuts) items.push(card('widget-shortcuts', t('settings.shortcuts'), !shortcuts.hidden, visible => setHidden(shortcuts.id, visible), false, ['settings.shortcuts', ...PLACEMENT_KEYS], <WidgetPlacement ctx={ctx} widget={shortcuts} />))

@@ -140,10 +140,12 @@ export function ProfileWidgets(props: Props) {
     loadedEngine()?.dispatch({ type: 'clearSelection' })
   }, [profile.meta.id])
   const clearFind = () => { setFind(''); document.querySelector<HTMLInputElement>('.mnt-search-input')?.focus() }
-  const query = find.trim().toLowerCase()
+  const findsBookmarks = profile.widgets.some(widget => widget.type === 'bookmarks' && !widget.hidden)
+  // The filter follows the search box only while it finds; turning finding off must not leave a filter the box no longer shows.
+  const finding = findsBookmarks && profile.widgets.some(widget => widget.type === 'search' && !widget.hidden && widget.props.findBookmarks !== false)
+  const query = finding ? find.trim().toLowerCase() : ''
   const matches = (item: { name: string; url: string }) => item.name.toLowerCase().includes(query) || item.url.toLowerCase().includes(query)
   const groups = query ? profile.bookmarks.groups.map(group => ({ ...group, collapsed: false, items: group.items.filter(matches) })).filter(group => group.items.length) : profile.bookmarks.groups
-  const findsBookmarks = profile.widgets.some(widget => widget.type === 'bookmarks' && !widget.hidden)
   const toolbar = (widget: Extract<Widget, { type: 'toolbar' }>) => {
     const buttons = widget.props.style === 'buttons'
     const icon = (path: keyof typeof FILLED, fallback: ReactNode) => buttons ? <svg viewBox="0 0 24 24" width="1em" height="1em"><path fill="currentColor" d={FILLED[path]} /></svg> : fallback
@@ -167,7 +169,7 @@ export function ProfileWidgets(props: Props) {
           case 'clock': return frame(<ClockBlock widget={widget} language={language} onContextMenu={event => props.onContextMenu(event, 'clock')} theme={profile.theme} custom={profile.custom} t={t} />)
           case 'date': return frame(<DateBlock widget={widget} language={language} onContextMenu={event => props.onContextMenu(event, 'clock')} />)
           case 'search': {
-            const finds = !!widget.props.findBookmarks && findsBookmarks
+            const finds = widget.props.findBookmarks !== false && findsBookmarks
             return frame(<Search template={searchTemplate} engineName={widget.props.namePlaceholder ? searchEngine?.name : undefined} onFind={finds ? setFind : undefined} findQuery={finds ? find : undefined} openInNewTab={profile.prefs.openSearchInNewTab} shortcutsEnabled={profile.prefs.keyboardShortcuts} t={t} onError={props.onError} onContextMenu={event => props.onContextMenu(event, 'search')} />)
           }
           case 'bookmarks': {
