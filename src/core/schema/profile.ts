@@ -30,7 +30,7 @@ export const variableDecl = (option: z.ZodMiniType<string>, unit: z.ZodMiniType<
 /** Variables as stored in a profile; kept loose so profiles saved by older versions still load. */
 export const variableDeclSchema = variableDecl(nonempty, z.string())
 
-export const linkSchema = z.object({
+const linkSchema = z.object({
   id: nonempty, name: nonempty, url: z.string().check(z.refine(isHttpUrl, { error: 'HTTP(S) URL' })), color, icon: nonempty,
   image: z.optional(asset), iconMode: z.optional(z.enum(['auto', 'text', 'brand', 'lucide', 'emoji'])), iconName: z.optional(z.string().check(z.maxLength(100))), iconColorMode: z.optional(z.enum(['brand', 'accent', 'custom'])), brand: z.optional(z.object({ slug: nonempty.check(z.maxLength(100)), title: nonempty.check(z.maxLength(100)), path: z.string().check(z.minLength(1), z.maxLength(8192), z.regex(/^[MmZzLlHhVvCcSsQqTtAa0-9eE+.,\s-]+$/, { error: 'SVG path data' })), hex: z.string().check(z.regex(/^[\da-f]{6}$/i, { error: 'six-digit hex color' })), viewBox: z.optional(z.string().check(z.regex(/^0 0 \d{1,4} \d{1,4}$/, { error: 'SVG view box' }))) })), builtinName: z.optional(z.literal('sample-website')), builtinIcon: z.optional(z.literal('sample-website')),
   /** Tile look for one website: grid span, and a colour or image behind the icon at an opacity. */
