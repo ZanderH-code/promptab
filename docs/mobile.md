@@ -28,6 +28,8 @@ Therefore, this extension is not reachable by opening a new tab in any of these 
 
 The website grid is modeless, so nothing on a phone requires entering an editing mode. A long press opens the website's menu (open, edit, move, select, remove); continuing to move after the long press drags the tile to reorder it, move it to another group, or merge it into a folder. Group titles, folders and the page background open their own menus by long press. Every drag has a tap-only equivalent in those menus, which is what keeps the grid usable with one finger.
 
+Two things on a touch screen make that discoverable without costing a website above the fold. A `⋯` button on the group heading opens the group menu with a tap; it overhangs the heading so the grid does not move, and its menu also offers **Add group**. Until the first website menu opens, a one-line hint under the grid says that a long press edits or moves a website. On phones every control on the home page is at least 44×44 px (settings entry, search field, onboarding buttons, group buttons).
+
 ## Sources
 
 - [MDN: `chrome_url_overrides`](https://developer.mozilla.org/en-US/docs/Mozilla/Add-ons/WebExtensions/manifest.json/chrome_url_overrides)

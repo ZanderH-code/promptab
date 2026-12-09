@@ -162,7 +162,7 @@ test('a folder tile menu manages its group, without a collapse that would show n
   await setup(page, defaultGroups, 'folders')
   const folder = page.locator('button.mnt-folder[data-folder="b"]')
   await folder.click({ button: 'right' })
-  await expect(page.getByRole('menu').getByRole('menuitem')).toHaveText(['重命名', '上移', '下移', '按 A–Z 排序', '全部打开', '删除分组'])
+  await expect(page.getByRole('menu').getByRole('menuitem')).toHaveText(['重命名', '上移', '下移', '按 A–Z 排序', '全部打开', '添加分组', '删除分组'])
   await page.getByRole('menuitem', { name: '重命名' }).click()
   await page.getByRole('textbox', { name: '分组名称' }).fill('Later')
   await page.getByRole('button', { name: '保存' }).click()

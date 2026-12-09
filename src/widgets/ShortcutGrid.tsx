@@ -1,5 +1,5 @@
 import { Plus } from 'lucide-react'
-import { Suspense, useEffect, useLayoutEffect, useRef, type CSSProperties } from 'react'
+import { Suspense, useEffect, useLayoutEffect, useRef, useState, type CSSProperties } from 'react'
 import type { GridId, SiteId } from '../core/gesture/types'
 import type { ProfileV2 } from '../core/schema/profile'
 import type { Shortcut } from '../core/model'
@@ -27,6 +27,8 @@ export type ShortcutGridProps = {
   groupDisplay?: 'folders' | 'sections'; openAll?: boolean; onOpenAll?: (group: Group) => void
 }
 
+const LONG_PRESS_LEARNED = 'mnt:long-press-learned'
+
 /** A Chrome long press on touch opens its own menu, which would end the gesture: the machine owns that menu. */
 function contextMenu(grid: GridId, event: ContextMenuEvent, item: Shortcut) {
   event.preventDefault()
@@ -44,9 +46,15 @@ export function ShortcutGrid({ groups, shortcuts, onboarding, onOnboardingAction
   const names = new Map(shortcuts.map(item => [item.id, item]))
   const groupName = (group: Group) => group.builtinName === 'quick-links' ? t('builtin.quickLinks') : group.name
   const find = (id: string) => names.get(id) ?? groups.flatMap(group => group.items).find(item => item.id === id)
+  // Until a website's menu has opened once, touch screens say under the grid that a long press opens it.
+  const [touchHint, setTouchHint] = useState(() => !localStorage.getItem(LONG_PRESS_LEARNED))
+  const websiteMenu: ShortcutGridProps['onContextMenu'] = (event, shortcut) => {
+    if (touchHint) { localStorage.setItem(LONG_PRESS_LEARNED, '1'); setTouchHint(false) }
+    onContextMenu(event, shortcut)
+  }
   const binding = useRef<GridBinding>(null!)
   binding.current = {
-    root, groups, source, language, onGroups, onContextMenu, onCloseMenu, onEdit, newFolder: t('groups.newFolder'),
+    root, groups, source, language, onGroups, onContextMenu: websiteMenu, onCloseMenu, onEdit, newFolder: t('groups.newFolder'),
     shortcut: id => { const item = find(id); return item && (item.builtinName === 'sample-website' ? { ...item, name: t('builtin.sampleWebsite') } : item) },
     groupName: id => { const group = groups.find(candidate => candidate.id === id); return group ? groupName(group) : id },
   }
@@ -101,6 +109,12 @@ export function ShortcutGrid({ groups, shortcuts, onboarding, onOnboardingAction
       {hasHeading && <GroupMenuTrigger group={group} className="shortcuts-heading mnt-group-title" ariaLabel={t('groups.menuLabel', { name: groupName(group) })} onGroupContextMenu={groupMenu}>
         {!folderMode && (group.collapsed || groups.length > 1) ? <button type="button" className="mnt-group-toggle" aria-expanded={!group.collapsed} aria-label={t(group.collapsed ? 'groups.expand' : 'groups.collapse', { name: groupName(group) })} onClick={() => onGroups(current => current.map(g => g.id === group.id ? { ...g, collapsed: !g.collapsed } : g))}>{group.collapsed ? '▸' : '▾'}</button> : null}
         {parts.name && <span className="mnt-group-name">{groupName(group)}</span>}{parts.open && onOpenAll && <OpenAllButton group={group} label={t('groups.openAllNamed', { name: groupName(group) })} text={t('groups.openAll')} onOpenAll={onOpenAll} />}<span className="line" /><span className="count">{String(group.items.length).padStart(2, '0')}</span>
+        {/* The heading itself is the keyboard's way in (Shift+F10), so this pointer button is not a tab stop. */}
+        <button type="button" className="mnt-group-more" tabIndex={-1} aria-haspopup="menu" aria-label={t('groups.menuLabel', { name: groupName(group) })} onClick={event => {
+          event.stopPropagation()
+          const rect = event.currentTarget.getBoundingClientRect()
+          groupMenu({ clientX: rect.right, clientY: rect.bottom, focusTarget: event.currentTarget.parentElement ?? undefined, preventDefault() {}, stopPropagation() {} }, group)
+        }}>⋯</button>
       </GroupMenuTrigger>}
       {(folderMode || !hasHeading || !group.collapsed) && <div className="grid" data-group={group.id} style={{ '--mnt-item-count': group.items.length + (folderMode ? visibleGroups.length - 1 : 0) + (showAdd && group === visibleGroups[0] ? 1 : 0), '--mnt-columns': maxColumns, '--mnt-grid-max-width': `${maxColumns * 192 - 12}px` } as CSSProperties}>
         {tiles(group, group.items.map(stored => names.get(stored.id) ?? stored), 'shortcut-wrap')}
@@ -109,6 +123,7 @@ export function ShortcutGrid({ groups, shortcuts, onboarding, onOnboardingAction
       </div>}
     </div> })}
     {!groups.length && !onboarding && showAdd && <button className="add-shortcut" onClick={() => onAdd()}><span><Plus size={24} aria-hidden="true" /></span>{t('shortcuts.add')}</button>}
+    {touchHint && hasItems && <p className="mnt-touch-hint">{t('groups.longPressHint')}</p>}
     {/* With starter websites the card goes below them, so the websites stay above the fold. */}
     {onboarding && hasItems && <OnboardingCard t={t} onAction={onOnboardingAction} hasWebsites />}
     {/* A view only exists once the engine has loaded, so its layer renders in the same frame. */}

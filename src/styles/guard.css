@@ -85,6 +85,7 @@
   .mnt-layout[data-layout-template="icon-split"] .mnt-widget-toolbar .mnt-settings-entry { width: 32px !important; height: 32px !important; padding: 0 !important; color: var(--mnt-accent) !important; font-size: 20px !important; }
 
   @media (pointer: coarse) {
+    .mnt-settings-entry { min-width: 44px !important; min-height: 44px !important; }
     .mnt-layout[data-layout-template="icon-split"] .mnt-widget-toolbar .mnt-settings-entry { width: 44px !important; height: 44px !important; min-width: 44px !important; min-height: 44px !important; flex-basis: 44px !important; }
   }
 
