@@ -17,7 +17,7 @@ const backgroundShape = profileV2Schema.shape.background.shape
 const dim = backgroundShape.dim.unwrap()
 const label = z.object({ 'zh-CN': z.string().min(1), en: z.string().min(1) })
 
-export const themePackThemeSchema = z.object({
+const themePackThemeSchema = z.object({
   mode: themeShape.mode,
   color: themeShape.color,
   colorLight: themeShape.colorLight,
@@ -31,7 +31,7 @@ export const themePackThemeSchema = z.object({
   iconSize: themeShape.iconSize.optional(),
 }).strict()
 
-export const themePackBackgroundSchema = z.object({
+const themePackBackgroundSchema = z.object({
   type: z.enum(['theme', 'color', 'gradient', 'image', 'accent']),
   color: backgroundShape.color,
   gradient: backgroundShape.gradient,

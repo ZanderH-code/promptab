@@ -35,7 +35,7 @@ export type View = {
 }
 
 /** A folder dialog of one grid: two grids on a page can show the same group. */
-export type FolderRef = { readonly grid: GridId; readonly group: GroupId }
+type FolderRef = { readonly grid: GridId; readonly group: GroupId }
 
 /** A committed edit, shown over the saved groups until the groups that hold it come back. */
 export type PendingEdit = { readonly edit: Edit; readonly saved: boolean }

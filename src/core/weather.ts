@@ -2,7 +2,7 @@ import { extensionApi, isExtensionEnvironment, isFirefoxExtension } from '../pla
 
 export type WeatherUnit = 'celsius' | 'fahrenheit'
 
-export type WeatherDay = { date: string; code: number; high: number; low: number }
+type WeatherDay = { date: string; code: number; high: number; low: number }
 export type WeatherForecast = {
   temperature: number
   code: number
@@ -153,7 +153,7 @@ export function weatherIconForCode(code: number): 'Sun' | 'CloudSun' | 'Cloud' |
   return 'Cloud'
 }
 
-export function weatherCacheKey(latitude: number, longitude: number, unit: WeatherUnit) {
+function weatherCacheKey(latitude: number, longitude: number, unit: WeatherUnit) {
   return `weather:${latitude.toFixed(5)}:${longitude.toFixed(5)}:${unit}`
 }
 

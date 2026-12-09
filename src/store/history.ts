@@ -1,7 +1,7 @@
 export type HistoryProfile = { meta: { id: string } }
 export type ChangeKind = 'edit' | 'reset' | 'import' | 'restore' | 'theme' | 'preset'
 export type HistoryOptions = { now: () => number; createId: () => string }
-export type Snapshot<T> = { id: string; createdAt: number; kind: ChangeKind; pinned: boolean; profile: T }
+type Snapshot<T> = { id: string; createdAt: number; kind: ChangeKind; pinned: boolean; profile: T }
 export type ProfileHistory<T> = { snapshots: Snapshot<T>[]; lastEditAt: number | null }
 export type History<T> = { profiles: Record<string, ProfileHistory<T>> }
 

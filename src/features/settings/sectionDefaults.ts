@@ -3,7 +3,6 @@ import { defaults } from '../../core/model'
 import type { ProfileV2 } from '../../core/schema/profile'
 
 export type ResettableTab = 'appearance' | 'background' | 'layout' | 'widgets' | 'search'
-export const RESETTABLE: readonly string[] = ['appearance', 'background', 'layout', 'widgets', 'search']
 
 const cache = new Map<string, Promise<ProfileV2>>()
 

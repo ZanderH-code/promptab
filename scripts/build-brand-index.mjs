@@ -32,14 +32,14 @@ function denied(host, deniedHosts, deniedSuffixes) {
   return deniedHosts.has(host) || deniedSuffixes.some(suffix => host === suffix || host.endsWith(`.${suffix}`))
 }
 
-export function registrableDomain(host, suffixes) {
+function registrableDomain(host, suffixes) {
   const clean = host.toLowerCase().replace(/\.$/, '')
   const parts = clean.split('.')
   const size = suffixes.some(suffix => clean === suffix || clean.endsWith(`.${suffix}`)) ? 3 : 2
   return parts.length > size ? parts.slice(-size).join('.') : clean
 }
 
-export function registrableLabel(host, suffixes) {
+function registrableLabel(host, suffixes) {
   return registrableDomain(host, suffixes).split('.')[0]
 }
 
@@ -139,7 +139,7 @@ export function buildBrandIndex(catalogue, overrides, options = {}) {
   return { version: 1, hosts: sortedHosts, paths: sortedPaths, labels: sortedLabels, suffixes: suffixes.slice().sort(), ignore }
 }
 
-export async function buildIndexFromInstalledIcons(overridesPath = resolve(root, 'src/core/brandDomains.json')) {
+async function buildIndexFromInstalledIcons(overridesPath = resolve(root, 'src/core/brandDomains.json')) {
   const overrides = JSON.parse(await readFile(overridesPath, 'utf8'))
   // The JSON data file carries `aliases`; the package's JavaScript exports do not.
   const raw = JSON.parse(await readFile(resolve(root, 'node_modules/simple-icons/data/simple-icons.json'), 'utf8'))

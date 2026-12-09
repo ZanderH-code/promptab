@@ -24,7 +24,7 @@ const token = '__INFINITY_QUERY__'
 
 type RecordValue = Record<string, unknown>
 export type InfinityNotice = 'wallpaper' | 'weather' | 'services'
-export type InfinitySummary = { groups: number; links: number; engines: number; todos: number; notes: number; skipped: number; notices: InfinityNotice[] }
+type InfinitySummary = { groups: number; links: number; engines: number; todos: number; notes: number; skipped: number; notices: InfinityNotice[] }
 export type InfinityImportResult = { profile: ProfileV2; summary: InfinitySummary }
 
 const object = (value: unknown): RecordValue => value && typeof value === 'object' && !Array.isArray(value) ? value as RecordValue : {}

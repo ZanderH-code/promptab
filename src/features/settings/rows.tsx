@@ -6,16 +6,6 @@ import type { Ctx, Item, TabId } from './rows/shared'
 
 export { TABS } from './rows/shared'
 export type { Ctx, Item, TabId } from './rows/shared'
-export { appearanceItems } from './rows/appearance'
-export { backgroundItems } from './rows/background'
-export { layoutItems } from './rows/layout'
-export { widgetsItems } from './rows/widgets'
-export { shortcutsItems } from './rows/shortcuts'
-export { searchItems } from './rows/search'
-export { aiItems } from './rows/ai'
-export { dataItems } from './rows/data'
-export { aboutItems } from './rows/about'
-export { canvasItems } from './rows/canvas'
 export { parsePosition } from './rows/background'
 
 export function itemsFor(tab: TabId, ctx: Ctx): Item[] {

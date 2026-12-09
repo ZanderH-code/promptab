@@ -1,10 +1,10 @@
-export type ExtensionStorageArea = {
+type ExtensionStorageArea = {
   get(keys: string | string[] | null): Promise<Record<string, unknown>>
   set(items: Record<string, unknown>): Promise<void>
   remove?(keys: string | string[]): Promise<void>
   getKeys?(): Promise<string[]>
 }
-export type ExtensionPermissions = {
+type ExtensionPermissions = {
   request(details: { permissions?: string[]; origins?: string[]; data_collection?: Array<'authenticationInfo' | 'personalCommunications' | 'locationInfo' | 'bookmarksInfo'> }): Promise<boolean>
   contains?(details: { permissions?: string[]; origins?: string[] }): Promise<boolean>
 }

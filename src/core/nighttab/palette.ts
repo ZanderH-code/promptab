@@ -14,7 +14,7 @@ export function hexRgb(hex: string): Rgb {
 }
 
 /** HSL (degrees, percent, percent) to RGB channels 0-255, rounded like a browser does. */
-export function hslRgb(h: number, s: number, l: number): Rgb {
+function hslRgb(h: number, s: number, l: number): Rgb {
   const sat = Math.min(100, Math.max(0, s)) / 100, light = Math.min(100, Math.max(0, l)) / 100
   const chroma = (1 - Math.abs(2 * light - 1)) * sat
   const hue = (((h % 360) + 360) % 360) / 60
@@ -25,7 +25,7 @@ export function hslRgb(h: number, s: number, l: number): Rgb {
 }
 
 /** White text below a weighted luminance of 0.55, black from it up. */
-export function textOn(color: Rgb | string): string {
+function textOn(color: Rgb | string): string {
   const { r, g, b } = typeof color === 'string' ? hexRgb(color) : color
   return (0.2721 * r + 0.7152 * g + 0.1255 * b) / 255 < 0.55 ? '#ffffff' : '#000000'
 }

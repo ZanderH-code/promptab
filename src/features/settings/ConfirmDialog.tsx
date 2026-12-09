@@ -5,12 +5,12 @@ export type ConfirmOptions = { title: string; body?: ReactNode; confirmLabel: st
 const SELECTED_TAB = '.drawer.sd [role="tab"][aria-selected="true"]'
 
 /** True when a control can still receive focus and is not a removed/disabled opener. */
-export function canFocus(element: HTMLElement | null): element is HTMLElement {
+function canFocus(element: HTMLElement | null): element is HTMLElement {
   return Boolean(element?.isConnected && element !== document.body && !element.hasAttribute('disabled') && element.getAttribute('aria-disabled') !== 'true')
 }
 
 /** Native close restores focus itself; only unusable openers need the drawer's selected tab instead. */
-export function restoreFocus(target: HTMLElement | null) {
+function restoreFocus(target: HTMLElement | null) {
   if (canFocus(target)) target.focus()
   else document.querySelector<HTMLElement>(SELECTED_TAB)?.focus()
 }
@@ -23,7 +23,7 @@ function close(dialog: HTMLDialogElement) {
 }
 
 /** One accessible confirmation dialog for every settings action; Cancel takes focus and Esc closes it. */
-export function ConfirmDialog({ title, body, confirmLabel, cancelLabel, danger = false, onConfirm, onCancel }: ConfirmOptions & { onConfirm: () => void; onCancel: () => void }) {
+function ConfirmDialog({ title, body, confirmLabel, cancelLabel, danger = false, onConfirm, onCancel }: ConfirmOptions & { onConfirm: () => void; onCancel: () => void }) {
   const ref = useRef<HTMLDialogElement>(null)
   const cancelRef = useRef<HTMLButtonElement>(null)
   const confirmRef = useRef<HTMLButtonElement>(null)

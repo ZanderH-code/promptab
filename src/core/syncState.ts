@@ -6,15 +6,15 @@ import { MAX_SAVED_THEMES, parseSavedThemes, type SavedTheme } from './themes/li
  * millisecond timestamp, plus the saved theme library and deletion tombstones. Assets travel as separate
  * content-addressed files (see gdrive.ts), so this document stays small.
  */
-export const SYNC_STATE_KIND = 'mnt.sync-state'
-export const SYNC_STATE_VERSION = 3
+const SYNC_STATE_KIND = 'mnt.sync-state'
+const SYNC_STATE_VERSION = 3
 const SECTION_KEYS = ['meta', 'prefs', 'theme', 'background', 'layout', 'widgets', 'bookmarks', 'search', 'custom'] as const
-export type SyncSection = typeof SECTION_KEYS[number]
+type SyncSection = typeof SECTION_KEYS[number]
 
-export type SectionEntry = { at: number; value: unknown }
+type SectionEntry = { at: number; value: unknown }
 export type SyncedProfile = { sections: Record<SyncSection, SectionEntry> }
-export type ThemeEntry = { at: number; value: SavedTheme }
-export type SyncedThemes = { items: Record<string, ThemeEntry>; deleted: Record<string, number> }
+type ThemeEntry = { at: number; value: SavedTheme }
+type SyncedThemes = { items: Record<string, ThemeEntry>; deleted: Record<string, number> }
 export type SyncState = {
   kind: typeof SYNC_STATE_KIND
   version: typeof SYNC_STATE_VERSION
@@ -41,7 +41,7 @@ const isTime = (value: unknown): value is number => typeof value === 'number' &&
 const emptyRecord = <T>(): Record<string, T> => Object.create(null) as Record<string, T>
 
 /** Key-order-independent JSON, so equal values always hash and compare the same. */
-export function stableStringify(value: unknown): string {
+function stableStringify(value: unknown): string {
   if (value === undefined) return 'null'
   if (value === null || typeof value !== 'object') return JSON.stringify(value) ?? 'null'
   if (Array.isArray(value)) return `[${value.map(stableStringify).join(',')}]`
@@ -62,7 +62,7 @@ export function valueHash(value: unknown): string {
   return (first >>> 0).toString(16).padStart(8, '0') + (second >>> 0).toString(16).padStart(8, '0')
 }
 
-export function profileTime(profile: ProfileV2): number {
+function profileTime(profile: ProfileV2): number {
   const time = Date.parse(profile.meta.updatedAt)
   return Number.isFinite(time) && time >= 0 ? time : 0
 }
@@ -79,7 +79,7 @@ function sectionTimes(profile: SyncedProfile): number[] {
   return SECTION_KEYS.map(section => profile.sections[section].at)
 }
 
-export function maxProfileTime(profile: SyncedProfile): number {
+function maxProfileTime(profile: SyncedProfile): number {
   return Math.max(0, ...sectionTimes(profile))
 }
 
@@ -423,7 +423,7 @@ function mergeThemes(local: SyncedThemes, cloud: SyncedThemes): SyncedThemes {
   return { items, deleted }
 }
 
-export function profileFromSections(sections: Record<SyncSection, SectionEntry>): ProfileV2 {
+function profileFromSections(sections: Record<SyncSection, SectionEntry>): ProfileV2 {
   const time = Math.max(0, ...SECTION_KEYS.map(section => sections[section].at))
   const meta = sections.meta.value as Record<string, unknown>
   return parseProfileV2({

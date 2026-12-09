@@ -5,7 +5,7 @@ import { readFileSync } from 'node:fs'
 import { createReadStream } from 'node:fs'
 import { tmpdir } from 'node:os'
 import path from 'node:path'
-import { chromium, firefox, type Browser, type BrowserContext, type Page } from 'playwright'
+import { chromium, firefox, type Browser, type BrowserContext, type Page } from '@playwright/test'
 import { type ExtensionApi } from '../src/platform/extension'
 import { chooseBestIcon, faviconCandidates } from '../src/core/faviconQuality'
 import { STARTER_SITES } from '../src/core/starter-sites'
@@ -210,7 +210,7 @@ async function probeCandidate(page: Page, source: string, network: Map<string, N
 
 async function attachNetworkTracking(page: Page) {
   const network = new Map<string, NetworkResult>()
-  const rootUrl = (request: import('playwright').Request) => {
+  const rootUrl = (request: import('@playwright/test').Request) => {
     let first = request
     while (first.redirectedFrom()) first = first.redirectedFrom()!
     return first.url()

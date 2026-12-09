@@ -42,7 +42,7 @@ export type Analysis = {
   parts: Record<PackPart, boolean>
 }
 
-export const MAX_CSS_LINES = 200
+const MAX_CSS_LINES = 200
 const NO_PARTS = { theme: false, background: false, css: false, layout: false, widgets: false }
 
 const fieldProblem = (issue: ProfileIssue): Problem => ({ kind: 'field', path: issue.path, expected: issue.expected, value: issue.value })

@@ -5,11 +5,11 @@ import { MessageError } from '../i18n'
 import { createHistory, recordChange, restoreSnapshot, setSnapshotPin, type ChangeKind, type History, type HistoryOptions, type ProfileHistory } from './history'
 
 /** A profile removed by deletion or import; kept with its history until restored. */
-export type ArchivedProfile = { profile: ProfileV2; history: ProfileHistory<ProfileV2>; archivedAt: number }
+type ArchivedProfile = { profile: ProfileV2; history: ProfileHistory<ProfileV2>; archivedAt: number }
 /** `archived` is omitted when empty so older readers see an unchanged shape. */
 export type ProfileCollection = { activeProfileId: string; profiles: Record<string, ProfileV2>; archived?: Record<string, ArchivedProfile> }
 export type ImportCollection = { activeProfileId: string; profiles: ProfileV2[] }
-export interface ProfilePersistence {
+interface ProfilePersistence {
   read(): Promise<{ revision: number; profiles: unknown; history: unknown } | null>
   write(data: { profiles: ProfileCollection; history: History<ProfileV2> }, expectedRevision: number | null): Promise<{ revision: number }>
   /** Cheap check of the published revision; lets a refresh skip reading data it already has. */

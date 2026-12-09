@@ -1,7 +1,7 @@
 import type { GroupId, Layout, Point, Rect, SiteId, Target } from './types'
 
 /** A pointer within this fraction of the icon width from its centre means "merge into a folder". */
-export const MERGE_RADIUS = 0.42
+const MERGE_RADIUS = 0.42
 
 type Cell = Layout['cells'][number]
 

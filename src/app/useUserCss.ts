@@ -4,7 +4,7 @@ import type { ProfileV2 } from '../core/schema/profile'
 import { pageTransitionDone } from '../ui/motion'
 import { assets } from './useSettings'
 
-export const USER_CSS_ID = 'mnt-user-css'
+const USER_CSS_ID = 'mnt-user-css'
 
 type Failure = Extract<EntryCheck, { ok: false }>
 type Options = {

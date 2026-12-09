@@ -4,8 +4,6 @@ dist-firefox/
 dist-web/
 store/promptab-*.zip
 store/icon-preview.png
-store/gallery-preview.png
-store/gallery-list.png
 *.tsbuildinfo
 .claude/*
 !.claude/skills/

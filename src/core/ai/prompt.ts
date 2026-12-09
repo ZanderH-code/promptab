@@ -86,7 +86,7 @@ export function slimSchema(): string {
 }
 
 /** What the person already has: theme, background and CSS only, with no bookmarks, URLs or uploaded assets. */
-export function currentConfig(profile: ProfileV2) {
+function currentConfig(profile: ProfileV2) {
   const { preset: _preset, font, ...theme } = profile.theme
   const safeFont = (value: string) => (isAssetFont(value) ? 'system' : value)
   const { type, color, gradient, dim } = profile.background

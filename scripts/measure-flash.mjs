@@ -37,7 +37,7 @@
 import { mkdir, rm, writeFile } from 'node:fs/promises'
 import { existsSync } from 'node:fs'
 import { resolve, join } from 'node:path'
-import { chromium } from 'playwright'
+import { chromium } from '@playwright/test'
 
 const root = resolve(import.meta.dirname, '..')
 const dist = join(root, 'dist')

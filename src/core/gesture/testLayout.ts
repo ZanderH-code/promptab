@@ -6,7 +6,7 @@ import type { GridId, GroupId, Layout, Rect, SiteId } from './types'
 //   y 240–360  e  [F folder]     (group desk, folder tile for group fold)
 //   y 400–430  header of the empty group sect
 export const site = (id: string) => id as SiteId
-export const group = (id: string) => id as GroupId
+const group = (id: string) => id as GroupId
 export const GRID = 'grid' as GridId
 export const DESK = group('desk'), FOLD = group('fold'), SECT = group('sect')
 

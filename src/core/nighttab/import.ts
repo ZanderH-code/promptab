@@ -348,7 +348,7 @@ function importBookmarkPrefs(bookmark: AnyRecord, profile: ProfileV2) {
 }
 
 /** The theme's shade ramp for one style; `ramp.shade(1)` is the page. */
-export function rampOf(theme: AnyRecord, light: boolean): Ramp {
+function rampOf(theme: AnyRecord, light: boolean): Ramp {
   const color = record(theme.color), primary = record(record(color.range).primary), contrast = record(color.contrast)
   return primaryRamp(number(primary.h) ?? 222, number(primary.s) ?? 14, number(contrast.start) ?? 8, number(contrast.end) ?? 88, number(color.shades) ?? 14, light)
 }

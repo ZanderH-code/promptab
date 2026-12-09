@@ -6,7 +6,7 @@
  * exists in that catalogue. Sites without it are deliberate: the brand was removed from
  * simple-icons (trademark takedowns) or was never added, and the report must show them.
  */
-export type SiteCategory =
+type SiteCategory =
   | 'Chinese'
   | 'Google'
   | 'Microsoft'

@@ -4,7 +4,7 @@ import type { AsyncKeyValueBackend } from '../../storage/profiles'
 import { MAX_SAVED_THEMES } from './limits'
 
 export { MAX_SAVED_THEMES }
-export const THEME_LIBRARY_KEY = 'themes:library:v1'
+const THEME_LIBRARY_KEY = 'themes:library:v1'
 export type SavedTheme = { id: string; name: string; savedAt: string; pack: AiPack }
 
 const listeners = new Set<() => void>()

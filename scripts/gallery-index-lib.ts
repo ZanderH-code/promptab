@@ -37,7 +37,7 @@ function previewLayout(pack: any) {
   return { rows, columns, cells }
 }
 
-export async function buildGalleryIndex(root: string) {
+async function buildGalleryIndex(root: string) {
   const files = (await readdir(resolve(root, 'packs'))).filter(file => file.endsWith('.json')).sort()
   const entries = []
   for (const file of files) {

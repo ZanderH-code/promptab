@@ -9,7 +9,7 @@ import '../../i18n/lazy'
 const HEX = /^#[\da-f]{6}$/i
 
 /** Move a roving-tabindex index for arrow/Home/End keys; returns null for other keys. */
-export function rovingIndex(key: string, index: number, count: number, columns = 0): number | null {
+function rovingIndex(key: string, index: number, count: number, columns = 0): number | null {
   const last = count - 1
   switch (key) {
     case 'ArrowRight': return index === last ? 0 : index + 1

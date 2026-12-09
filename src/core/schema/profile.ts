@@ -17,7 +17,7 @@ function ranged({ min, max }: { min: number; max: number }, integer = false) {
 }
 
 export const baseColorsSchema = z.object({ bg: color, surface: color, text: color, accent: color })
-export const fontRefSchema = nonempty
+const fontRefSchema = nonempty
 const label = z.object({ 'zh-CN': nonempty, en: nonempty })
 const variableBase = { name: z.string().regex(/^--[a-zA-Z_][\w-]*$/), label }
 /** A variable declaration whose select options and range unit use the given string rules. */
@@ -30,7 +30,7 @@ export const variableDecl = (option: z.ZodType<string>, unit: z.ZodType<string>)
 /** Variables as stored in a profile; kept loose so profiles saved by older versions still load. */
 export const variableDeclSchema = variableDecl(nonempty, z.string())
 
-export const linkSchema = z.object({
+const linkSchema = z.object({
   id: nonempty, name: nonempty, url: z.string().refine(isHttpUrl, { error: 'HTTP(S) URL' }), color, icon: nonempty,
   image: asset.optional(), iconMode: z.enum(['auto', 'text', 'brand', 'lucide', 'emoji']).optional(), iconName: z.string().max(100).optional(), iconColorMode: z.enum(['brand', 'accent', 'custom']).optional(), brand: z.object({ slug: nonempty.max(100), title: nonempty.max(100), path: z.string().min(1).max(8192).regex(/^[MmZzLlHhVvCcSsQqTtAa0-9eE+.,\s-]+$/, { error: 'SVG path data' }), hex: z.string().regex(/^[\da-f]{6}$/i, { error: 'six-digit hex color' }), viewBox: z.string().regex(/^0 0 \d{1,4} \d{1,4}$/, { error: 'SVG view box' }).optional() }).optional(), builtinName: z.literal('sample-website').optional(), builtinIcon: z.literal('sample-website').optional(),
   /** Tile look for one website: grid span, and a colour or image behind the icon at an opacity. */
@@ -223,7 +223,6 @@ export const profileV2Schema = z.object({
 })
 
 export type ProfileV2 = z.infer<typeof profileV2Schema>
-export type VariableDecl = z.infer<typeof variableDeclSchema>
 
 export type ProfileIssue = { path: string; expected: string; value: string }
 

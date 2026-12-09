@@ -10,9 +10,8 @@ export type Point = { readonly x: number; readonly y: number }
 export type Rect = { readonly left: number; readonly top: number; readonly right: number; readonly bottom: number }
 
 export type PointerInput = 'mouse' | 'touch' | 'pen'
-export type Input = PointerInput | 'keyboard'
 /** Inputs that open the menu on a long press and lift only after it. */
-export type HoldInput = Exclude<PointerInput, 'mouse'>
+type HoldInput = Exclude<PointerInput, 'mouse'>
 
 /** Insertion point: before a website in a group, or at the end when `before` is null. */
 export type Slot = { readonly group: GroupId; readonly before: SiteId | null }
