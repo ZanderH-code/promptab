@@ -1,6 +1,9 @@
 import { test, expect, type Page } from '@playwright/test'
 import { openTab, setAccent } from './helpers'
 
+// These tests read the Chinese UI that a fresh profile gets on a Chinese browser.
+test.use({ locale: 'zh-CN' })
+
 const runtimeErrors = new WeakMap<Page, string[]>()
 test.beforeEach(async ({ page }) => {
   const errors: string[] = []

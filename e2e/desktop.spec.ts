@@ -180,6 +180,7 @@ test('imports a v1 backup when saved profiles cannot be loaded', async ({ page }
   const reloaded = page.waitForEvent('load')
   await page.getByLabel('Import backup', { exact: true }).setInputFiles({ name: 'valid.json', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify({ kind: 'mnt.backup', backupVersion: 1, exportedAt: '2026-10-31T10:24:00Z', settings: v1Settings('#aabbcc') })) })
   await page.getByRole('button', { name: 'Restore backup', exact: true }).click()
+  await page.getByRole('alertdialog').getByRole('button', { name: 'Continue', exact: true }).click()
   await reloaded
   await expect(page.locator('.clock')).toBeVisible()
   expect((await activeProfile(page)).theme.color.accent).toBe('#aabbcc')
@@ -197,6 +198,7 @@ test('imports a v2 backup when saved profiles cannot be loaded', async ({ page }
   const reloaded = page.waitForEvent('load')
   await page.getByLabel('Import backup', { exact: true }).setInputFiles({ name: 'v2.json', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify({ kind: 'mnt.backup', backupVersion: 2, exportedAt: '2026-10-31T10:24:00Z', activeProfileId: profile.meta.id, profiles: [profile], assets: [] })) })
   await page.getByRole('button', { name: 'Restore backup', exact: true }).click()
+  await page.getByRole('alertdialog').getByRole('button', { name: 'Continue', exact: true }).click()
   await reloaded
   await expect(page.locator('.clock')).toBeVisible()
   expect(await activeProfile(page)).toEqual(profile)
@@ -339,18 +341,21 @@ test('imports an Infinity backup locally, previews counts, adds and supports und
   expect(remoteImageRequests).toEqual([])
 })
 
-test('fresh extension installs show embedded starter sites and keep onboarding until dismissed', async ({ page }) => {
-  const starterRequests: string[] = []
-  page.on('request', request => { if (/youtube\.com|mail\.google\.com|maps\.google\.com|wikipedia\.org|reddit\.com|amazon\.com|chatgpt\.com|outlook\.live\.com/i.test(request.url())) starterRequests.push(request.url()) })
-  await page.goto('/')
-  await expect(page.locator('.clock')).toBeVisible()
-  await expect(page.locator('.shortcut')).toHaveCount(8)
-  await expect(page.locator('.onboarding-card')).toBeVisible()
-  expect(starterRequests).toEqual([])
-  await page.getByRole('button', { name: '选择主题', exact: true }).click()
-  await page.getByRole('button', { name: '关闭设置' }).click()
-  await expect(page.locator('.onboarding-card')).toHaveCount(0)
-  await page.reload()
-  await expect(page.locator('.shortcut')).toHaveCount(8)
-  await expect(page.locator('.onboarding-card')).toHaveCount(0)
+test.describe('Chinese browser', () => {
+  test.use({ locale: 'zh-CN' })
+  test('fresh extension installs show embedded starter sites and keep onboarding until dismissed', async ({ page }) => {
+    const starterRequests: string[] = []
+    page.on('request', request => { if (/youtube\.com|mail\.google\.com|maps\.google\.com|wikipedia\.org|reddit\.com|amazon\.com|chatgpt\.com|outlook\.live\.com/i.test(request.url())) starterRequests.push(request.url()) })
+    await page.goto('/')
+    await expect(page.locator('.clock')).toBeVisible()
+    await expect(page.locator('.shortcut')).toHaveCount(8)
+    await expect(page.locator('.onboarding-card')).toBeVisible()
+    expect(starterRequests).toEqual([])
+    await page.getByRole('button', { name: '选择主题', exact: true }).click()
+    await page.getByRole('button', { name: '关闭设置' }).click()
+    await expect(page.locator('.onboarding-card')).toHaveCount(0)
+    await page.reload()
+    await expect(page.locator('.shortcut')).toHaveCount(8)
+    await expect(page.locator('.onboarding-card')).toHaveCount(0)
+  })
 })

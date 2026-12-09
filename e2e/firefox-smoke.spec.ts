@@ -64,3 +64,14 @@ test('backup files can be dropped and backup JSON pasted in Firefox', async ({ p
   await expect(page.getByLabel('Replace current websites', { exact: true })).toBeChecked()
   await page.getByRole('button', { name: 'Cancel', exact: true }).click()
 })
+
+test('Copy backup writes the clipboard from the click in Firefox, with no clipboard permission', async ({ page }) => {
+  await seedExistingUser(page, { language: 'en' })
+  await page.goto('/')
+  await expect(page.locator('.clock')).toBeVisible()
+  await page.locator('.mnt-settings-entry').click()
+  await openTab(page, 'data')
+  await page.getByRole('button', { name: 'Copy backup', exact: true }).click()
+  await expect(page.getByText(/^Backup copied\./)).toBeVisible()
+  await expect(page.getByRole('alert')).toHaveCount(0)
+})
