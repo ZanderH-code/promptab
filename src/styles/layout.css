@@ -1,12 +1,16 @@
 @layer widgets {
   .desktop {
-    width: min(var(--mnt-content-width), 100%);
+    /* Wider than a phone, the settings handle is fixed to the right edge; content never runs under it. */
+    width: min(var(--mnt-content-width), 100% - 2 * max(0px, 48px - clamp(16px, 3vw, 32px)));
     padding-inline: clamp(16px, 3vw, 32px);
     padding-bottom: var(--mnt-space-7);
     box-sizing: border-box;
     margin: auto;
     gap: var(--mnt-layout-gap, 24px);
     align-items: center;
+  }
+  @media (max-width: 600px) {
+    .desktop { width: min(var(--mnt-content-width), 100%); }
   }
 
   .mnt-area { min-width: 0; }

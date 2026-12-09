@@ -28,6 +28,8 @@ const messages = {
   'menu.sortAZ': ['按 A–Z 排序', 'Sort A–Z'],
   'menu.collapse': ['收起', 'Collapse'],
   'menu.expand': ['展开', 'Expand'],
+  'menu.lightMode': ['切换到浅色模式', 'Switch to light mode'],
+  'menu.darkMode': ['切换到深色模式', 'Switch to dark mode'],
   'shortcuts.heading': ['常用网站', 'Quick links'],
   'shortcuts.moveLeftNamed': ['左移 {name}', 'Move {name} left'],
   'shortcuts.moveRightNamed': ['右移 {name}', 'Move {name} right'],

@@ -424,6 +424,8 @@ export default function App() {
     shortcutName: item => { const live = s.shortcuts.find(candidate => candidate.id === item.id) ?? item; return live.builtinName === 'sample-website' ? t('builtin.sampleWebsite') : live.name },
     onGroups: update => widgetHandlers.current!.onGroups(update),
     openSettings,
+    theme: settings.theme,
+    toggleTheme: () => patch({ theme: settings.theme === 'light' ? 'dark' : 'light' }),
     addWebsite: () => { addGroupId.current = undefined; setEditing(newShortcut('#90d5cd')) },
     addGroup: () => setGroupDialog({ kind: 'name', value: '' }),
     showGroupTitles: hasHiddenGroupTitles ? () => run((st, id) => st.getState().updateProfile(id, p => ({ ...p, meta: { ...p.meta, updatedAt: new Date().toISOString() }, widgets: p.widgets.map(widget => widget.type === 'bookmarks' && !widget.hidden && widget.props.showGroupTitles === false ? { ...widget, props: { ...widget.props, showGroupTitles: true } } : widget) }), undefined, true)) : undefined,
@@ -547,7 +549,18 @@ export default function App() {
               {!!videoBackground.vignette && <div className="wallpaper-vignette" style={{ '--vignette': `${videoBackground.vignette}%` } as CSSProperties} />}
             </div>
           )}
-          {/* A visible toolbar with its own settings button replaces the corner entry, so the page never shows two. */}
+          {profile && <Widgets
+            profile={profile}
+            language={s.language}
+            shortcuts={s.shortcuts}
+            onboarding={!!profile && !onboardingDismissed && profile.meta.builtinName === 'default-profile' && (onboardingEligible || profile.bookmarks.groups.every(group => group.items.length === 0))}
+            {...widgetCallbacks}
+            t={t}
+            onError={setError}
+            onEdit={setEditing}
+          />}
+          {/* A visible toolbar with its own settings button replaces the corner entry, so the page never shows two.
+              It follows the websites in the DOM so the keyboard reaches them first; it is fixed, so this does not move it. */}
           {!hasToolbarSettings && (
             <header className="mnt-header">
               <div className={`wb-edge-handle${drawer ? ' is-drawer-open' : ''}`}>
@@ -567,16 +580,6 @@ export default function App() {
               </div>
             </header>
           )}
-          {profile && <Widgets
-            profile={profile}
-            language={s.language}
-            shortcuts={s.shortcuts}
-            onboarding={!!profile && !onboardingDismissed && profile.meta.builtinName === 'default-profile' && (onboardingEligible || profile.bookmarks.groups.every(group => group.items.length === 0))}
-            {...widgetCallbacks}
-            t={t}
-            onError={setError}
-            onEdit={setEditing}
-          />}
 
           <Suspense fallback={null}>
             {menu && <AppMenu state={menu} actions={menuActions} t={t} onClose={closeMenu} />}
