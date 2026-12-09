@@ -1,4 +1,4 @@
-import { z } from 'zod'
+import { z } from '../schema/zod'
 import { aiPackSchema, keyTree, partsOf, unknownKeys } from '../ai/pack'
 import { areaStyleSchema, variableDeclSchema, widgetSchema } from '../schema/profile'
 import { sanitizeCss } from '../css/sanitize'
@@ -23,7 +23,8 @@ export function decodeCssEscapes(css: string): string {
   })
 }
 
-const metadata = z.object({ name: z.string().trim().min(1), author: z.string().trim().min(1), tags: z.array(z.string().trim().min(1)).min(1).max(12), prompt: z.object({ en: z.string().trim().min(1), 'zh-CN': z.string().trim().min(1) }).strict() }).passthrough()
+const trimmed = () => z.string().check(z.trim(), z.minLength(1))
+const metadata = z.looseObject({ name: trimmed(), author: trimmed(), tags: z.array(trimmed()).check(z.minLength(1), z.maxLength(12)), prompt: z.strictObject({ en: trimmed(), 'zh-CN': trimmed() }) })
 
 /** Gallery entries are ordinary AI packs with additional, strictly checked metadata. */
 export function validateGalleryPack(value: unknown): string[] {
@@ -40,7 +41,7 @@ export function validateGalleryPack(value: unknown): string[] {
     for (const [index, value] of raw.widgets.entries()) {
       if (!value || typeof value !== 'object' || Array.isArray(value)) continue
       const widget = value as Record<string, unknown>
-      const schema = widgetSchema.options.find(option => option.shape.type.value === widget.type)
+      const schema = widgetSchema._zod.def.options.find(option => option.shape.type._zod.def.values[0] === widget.type)
       if (schema) errors.push(...unknownKeys(widget, keyTree(schema), `widgets.${index}`).map(key => `Unknown key: ${key}`))
     }
     if (!raw.widgets.some(value => value && typeof value === 'object' && value.type === 'bookmarks' && value.hidden !== true)) errors.push('A visible bookmarks widget is required')
@@ -50,7 +51,7 @@ export function validateGalleryPack(value: unknown): string[] {
     for (const [index, value] of raw.variables.entries()) {
       if (!value || typeof value !== 'object' || Array.isArray(value)) continue
       const variable = value as Record<string, unknown>
-      const schema = variableDeclSchema.options.find(option => option.shape.type.value === variable.type)
+      const schema = variableDeclSchema._zod.def.options.find(option => option.shape.type._zod.def.values[0] === variable.type)
       if (schema) errors.push(...unknownKeys(variable, keyTree(schema), `variables.${index}`).map(key => `Unknown key: ${key}`))
     }
   }
