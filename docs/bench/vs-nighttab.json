@@ -1,7 +1,7 @@
 {
-  "generatedAt": "2026-12-09T01:33:20.330Z",
+  "generatedAt": "2026-12-09T04:19:38.655Z",
   "apps": {
-    "promptab": "http://127.0.0.1:4182/",
+    "promptab": "http://127.0.0.1:4211/",
     "nighttab": "https://zombiefox.github.io/nightTab/"
   },
   "viewports": {
@@ -32,7 +32,7 @@
         "drags": 0,
         "picks": 0
       },
-      "ms": 3915,
+      "ms": 4506,
       "path": [
         "click \"+ Add website\" tile",
         "type \"github.com\"",
@@ -65,7 +65,7 @@
         "drags": 0,
         "picks": 0
       },
-      "ms": 9689,
+      "ms": 10886,
       "path": [
         "click Add (+) toolbar button",
         "click \"New Bookmark\"",
@@ -122,7 +122,7 @@
         "drags": 0,
         "picks": 0
       },
-      "ms": 2045,
+      "ms": 2185,
       "path": [
         "right-click Reddit tile",
         "click \"Edit website\"",
@@ -148,7 +148,7 @@
         "drags": 0,
         "picks": 0
       },
-      "ms": 2589,
+      "ms": 2907,
       "path": [
         "click Edit (pencil) toolbar button",
         "click tile \"Edit\" button",
@@ -176,7 +176,7 @@
         "drags": 0,
         "picks": 0
       },
-      "ms": 607,
+      "ms": 656,
       "path": [
         "right-click Reddit tile",
         "click \"Move to…\"",
@@ -196,7 +196,7 @@
         "drags": 0,
         "picks": 0
       },
-      "ms": 1848,
+      "ms": 2535,
       "path": [
         "click Edit (pencil) toolbar button",
         "click tile \"Edit\" button",
@@ -220,7 +220,7 @@
         "drags": 0,
         "picks": 0
       },
-      "ms": 1363,
+      "ms": 1419,
       "path": [
         "right-click empty page area",
         "click \"Add group\"",
@@ -241,7 +241,7 @@
         "drags": 0,
         "picks": 0
       },
-      "ms": 1219,
+      "ms": 1375,
       "path": [
         "click Add (+) toolbar button",
         "click \"New Group\"",
@@ -256,21 +256,16 @@
       "viewport": "desktop",
       "possible": true,
       "ok": true,
-      "actions": 7,
+      "actions": 2,
       "counts": {
-        "clicks": 6,
-        "keys": 1,
+        "clicks": 2,
+        "keys": 0,
         "drags": 0,
         "picks": 0
       },
-      "ms": 2129,
+      "ms": 440,
       "path": [
-        "click settings handle",
-        "click settings search (\"group\")",
-        "type \"分组\" in settings search (\"group\")",
-        "click \"Show groups as heading blocks\" toggle",
-        "click close settings",
-        "right-click \"Work\" heading",
+        "right-click \"Work\" folder",
         "click \"Move up\""
       ]
     },
@@ -287,7 +282,7 @@
         "drags": 0,
         "picks": 0
       },
-      "ms": 1585,
+      "ms": 1194,
       "path": [
         "click Edit (pencil) toolbar button",
         "click \"Move this group up\"",
@@ -300,21 +295,17 @@
       "viewport": "desktop",
       "possible": true,
       "ok": true,
-      "actions": 6,
+      "actions": 2,
       "counts": {
-        "clicks": 4,
-        "keys": 1,
+        "clicks": 1,
+        "keys": 0,
         "drags": 0,
         "picks": 1
       },
-      "ms": 1603,
+      "ms": 260,
       "path": [
-        "click settings handle",
-        "click settings search",
-        "type \"强调色\" in settings search",
-        "open colour picker accent swatch",
-        "choose #e0457b",
-        "click close settings"
+        "open colour picker edge accent swatch",
+        "choose #e0457b"
       ]
     },
     {
@@ -330,7 +321,7 @@
         "drags": 0,
         "picks": 1
       },
-      "ms": 245,
+      "ms": 265,
       "path": [
         "open colour picker header accent swatch",
         "choose #e0457b"
@@ -349,7 +340,7 @@
         "drags": 0,
         "picks": 0
       },
-      "ms": 163,
+      "ms": 167,
       "path": [
         "press D (shown in ? help)"
       ]
@@ -367,7 +358,7 @@
         "drags": 0,
         "picks": 0
       },
-      "ms": 186,
+      "ms": 194,
       "path": [
         "press Ctrl+Alt+D (shown in settings)"
       ]
@@ -385,7 +376,7 @@
         "drags": 0,
         "picks": 1
       },
-      "ms": 2284,
+      "ms": 2446,
       "path": [
         "click settings handle",
         "click \"Canvas & Widgets\" tab",
@@ -419,20 +410,15 @@
       "viewport": "desktop",
       "possible": true,
       "ok": true,
-      "actions": 7,
+      "actions": 2,
       "counts": {
-        "clicks": 4,
-        "keys": 3,
+        "clicks": 0,
+        "keys": 2,
         "drags": 0,
         "picks": 0
       },
-      "ms": 1705,
+      "ms": 280,
       "path": [
-        "click settings handle",
-        "click settings search (\"filter\")",
-        "type \"筛选\" in settings search (\"filter\")",
-        "click \"Filter websites as you type\" toggle",
-        "click close settings",
         "press / to focus search",
         "type \"redd\""
       ]
@@ -450,7 +436,7 @@
         "drags": 0,
         "picks": 0
       },
-      "ms": 327,
+      "ms": 355,
       "path": [
         "click search box",
         "type \"redd\""
@@ -462,15 +448,16 @@
       "viewport": "desktop",
       "possible": true,
       "ok": true,
-      "actions": 10,
+      "actions": 11,
       "counts": {
         "clicks": 0,
-        "keys": 10,
+        "keys": 11,
         "drags": 0,
         "picks": 0
       },
-      "ms": 1639,
+      "ms": 1761,
       "path": [
+        "press Tab",
         "press Tab",
         "press Tab",
         "press Tab",
@@ -496,7 +483,7 @@
         "drags": 0,
         "picks": 0
       },
-      "ms": 2048,
+      "ms": 2087,
       "path": [
         "press Tab",
         "press Tab",
@@ -526,7 +513,7 @@
         "drags": 0,
         "picks": 0
       },
-      "ms": 1106,
+      "ms": 1129,
       "path": [
         "right-click Reddit tile",
         "click \"Remove\"",
@@ -546,7 +533,7 @@
         "drags": 0,
         "picks": 0
       },
-      "ms": 1451,
+      "ms": 1599,
       "path": [
         "click Edit (pencil) toolbar button",
         "click tile \"Remove\" button",
@@ -562,23 +549,21 @@
       "viewport": "desktop",
       "possible": true,
       "ok": true,
-      "actions": 7,
+      "actions": 5,
       "counts": {
-        "clicks": 6,
+        "clicks": 4,
         "keys": 0,
         "drags": 0,
         "picks": 1
       },
-      "ms": 3268,
+      "ms": 2751,
       "path": [
         "click settings handle",
         "click workbench \"Export backup\"",
         "— fresh profile —",
-        "click onboarding \"Restore from backup\" (opens settings)",
-        "click \"Import backup\"",
+        "click onboarding \"Restore from backup\" (opens the file chooser)",
         "pick promptab-2026-12-09.json",
-        "click preview card \"Restore backup\"",
-        "click overwrite dialog \"Continue\""
+        "click preview card \"Restore backup\""
       ]
     },
     {
@@ -594,7 +579,7 @@
         "drags": 0,
         "picks": 1
       },
-      "ms": 4431,
+      "ms": 4930,
       "path": [
         "click settings (gear)",
         "click \"Data\" menu",
@@ -603,7 +588,7 @@
         "click settings (gear)",
         "click \"Data\" menu",
         "click \"Import from file\"",
-        "pick nightTab backup - 2026.12.08 - 20 31 11.json",
+        "pick nightTab backup - 2026.12.08 - 23 17 28.json",
         "click import dialog \"Import\""
       ]
     },
@@ -613,26 +598,21 @@
       "viewport": "desktop",
       "possible": true,
       "ok": true,
-      "actions": 19,
+      "actions": 15,
       "counts": {
-        "clicks": 11,
-        "keys": 7,
+        "clicks": 8,
+        "keys": 6,
         "drags": 0,
         "picks": 1
       },
-      "ms": 5819,
+      "ms": 5039,
       "path": [
         "click settings handle",
         "click \"Backup & Safety\" tab",
-        "click language dropdown",
-        "click \"English\"",
-        "(fresh profile opened in Chinese although the browser is en-US)",
         "click \"Remove starter websites\"",
-        "click settings search",
-        "type \"accent\" in settings search",
-        "open colour picker accent swatch",
-        "choose #e0457b",
         "click close settings",
+        "open colour picker edge accent swatch",
+        "choose #e0457b",
         "click \"+ Add website\" (onboarding \"Add first website\" on an empty page)",
         "type \"github.com\"",
         "press Enter",
@@ -657,7 +637,7 @@
         "drags": 0,
         "picks": 1
       },
-      "ms": 8947,
+      "ms": 9141,
       "path": [
         "click Edit (pencil) toolbar button",
         "click \"Remove this group\"",
@@ -706,7 +686,7 @@
         "drags": 0,
         "picks": 0
       },
-      "ms": 3883,
+      "ms": 4186,
       "path": [
         "tap \"+ Add website\" tile",
         "type \"github.com\"",
@@ -739,7 +719,7 @@
         "drags": 0,
         "picks": 0
       },
-      "ms": 8243,
+      "ms": 8675,
       "path": [
         "tap Add (+) toolbar button",
         "tap \"New Bookmark\"",
@@ -796,7 +776,7 @@
         "drags": 0,
         "picks": 0
       },
-      "ms": 2662,
+      "ms": 2830,
       "path": [
         "long-press Reddit tile",
         "tap \"Edit website\"",
@@ -822,7 +802,7 @@
         "drags": 0,
         "picks": 0
       },
-      "ms": 2331,
+      "ms": 2521,
       "path": [
         "tap Edit (pencil) toolbar button",
         "tap tile \"Edit\" button",
@@ -850,7 +830,7 @@
         "drags": 0,
         "picks": 0
       },
-      "ms": 1503,
+      "ms": 1546,
       "path": [
         "long-press Reddit tile",
         "tap \"Move to…\"",
@@ -870,7 +850,7 @@
         "drags": 0,
         "picks": 0
       },
-      "ms": 1755,
+      "ms": 1879,
       "path": [
         "tap Edit (pencil) toolbar button",
         "tap tile \"Edit\" button",
@@ -894,9 +874,9 @@
         "drags": 0,
         "picks": 0
       },
-      "ms": 1898,
+      "ms": 1575,
       "path": [
-        "long-press empty page area",
+        "tap group heading \"⋯\" button",
         "tap \"Add group\"",
         "type \"Work\"",
         "press Enter"
@@ -915,7 +895,7 @@
         "drags": 0,
         "picks": 0
       },
-      "ms": 1091,
+      "ms": 1151,
       "path": [
         "tap Add (+) toolbar button",
         "tap \"New Group\"",
@@ -930,21 +910,16 @@
       "viewport": "phone",
       "possible": true,
       "ok": true,
-      "actions": 7,
+      "actions": 2,
       "counts": {
-        "clicks": 6,
-        "keys": 1,
+        "clicks": 2,
+        "keys": 0,
         "drags": 0,
         "picks": 0
       },
-      "ms": 2863,
+      "ms": 1310,
       "path": [
-        "tap settings handle",
-        "tap settings search (\"group\")",
-        "type \"分组\" in settings search (\"group\")",
-        "tap \"Show groups as heading blocks\" toggle",
-        "tap close settings",
-        "long-press \"Work\" heading",
+        "long-press \"Work\" folder",
         "tap \"Move up\""
       ]
     },
@@ -961,7 +936,7 @@
         "drags": 0,
         "picks": 0
       },
-      "ms": 1616,
+      "ms": 1170,
       "path": [
         "tap Edit (pencil) toolbar button",
         "tap \"Move this group up\"",
@@ -974,21 +949,17 @@
       "viewport": "phone",
       "possible": true,
       "ok": true,
-      "actions": 6,
+      "actions": 2,
       "counts": {
-        "clicks": 4,
-        "keys": 1,
+        "clicks": 1,
+        "keys": 0,
         "drags": 0,
         "picks": 1
       },
-      "ms": 1641,
+      "ms": 263,
       "path": [
-        "tap settings handle",
-        "tap settings search",
-        "type \"强调色\" in settings search",
-        "open colour picker accent swatch",
-        "choose #e0457b",
-        "tap close settings"
+        "open colour picker edge accent swatch",
+        "choose #e0457b"
       ]
     },
     {
@@ -1004,7 +975,7 @@
         "drags": 0,
         "picks": 1
       },
-      "ms": 245,
+      "ms": 259,
       "path": [
         "open colour picker header accent swatch",
         "choose #e0457b"
@@ -1023,7 +994,7 @@
         "drags": 0,
         "picks": 0
       },
-      "ms": 1768,
+      "ms": 1915,
       "path": [
         "tap settings handle",
         "tap \"Canvas & Widgets\" tab",
@@ -1044,7 +1015,7 @@
         "drags": 0,
         "picks": 0
       },
-      "ms": 1515,
+      "ms": 1668,
       "path": [
         "tap settings (gear)",
         "tap \"Theme\" menu",
@@ -1065,7 +1036,7 @@
         "drags": 0,
         "picks": 1
       },
-      "ms": 2308,
+      "ms": 2445,
       "path": [
         "tap settings handle",
         "tap \"Canvas & Widgets\" tab",
@@ -1099,20 +1070,15 @@
       "viewport": "phone",
       "possible": true,
       "ok": true,
-      "actions": 7,
+      "actions": 2,
       "counts": {
-        "clicks": 5,
-        "keys": 2,
+        "clicks": 1,
+        "keys": 1,
         "drags": 0,
         "picks": 0
       },
-      "ms": 1828,
+      "ms": 333,
       "path": [
-        "tap settings handle",
-        "tap settings search (\"filter\")",
-        "type \"筛选\" in settings search (\"filter\")",
-        "tap \"Filter websites as you type\" toggle",
-        "tap close settings",
         "tap search box",
         "type \"redd\""
       ]
@@ -1130,7 +1096,7 @@
         "drags": 0,
         "picks": 0
       },
-      "ms": 349,
+      "ms": 360,
       "path": [
         "tap search box",
         "type \"redd\""
@@ -1149,7 +1115,7 @@
         "drags": 0,
         "picks": 0
       },
-      "ms": 1652,
+      "ms": 1772,
       "path": [
         "long-press Reddit tile",
         "tap \"Remove\"",
@@ -1169,7 +1135,7 @@
         "drags": 0,
         "picks": 0
       },
-      "ms": 1316,
+      "ms": 1397,
       "path": [
         "tap Edit (pencil) toolbar button",
         "tap tile \"Remove\" button",
@@ -1185,23 +1151,21 @@
       "viewport": "phone",
       "possible": true,
       "ok": true,
-      "actions": 7,
+      "actions": 5,
       "counts": {
-        "clicks": 6,
+        "clicks": 4,
         "keys": 0,
         "drags": 0,
         "picks": 1
       },
-      "ms": 3400,
+      "ms": 2843,
       "path": [
         "tap settings handle",
         "tap workbench \"Export backup\"",
         "— fresh profile —",
-        "tap onboarding \"Restore from backup\" (opens settings)",
-        "tap \"Import backup\"",
+        "tap onboarding \"Restore from backup\" (opens the file chooser)",
         "pick promptab-2026-12-09.json",
-        "tap preview card \"Restore backup\"",
-        "tap overwrite dialog \"Continue\""
+        "tap preview card \"Restore backup\""
       ]
     },
     {
@@ -1217,7 +1181,7 @@
         "drags": 0,
         "picks": 1
       },
-      "ms": 3963,
+      "ms": 4128,
       "path": [
         "tap settings (gear)",
         "tap \"Data\" menu",
@@ -1226,7 +1190,7 @@
         "tap settings (gear)",
         "tap \"Data\" menu",
         "tap \"Import from file\"",
-        "pick nightTab backup - 2026.12.08 - 20 32 43.json",
+        "pick nightTab backup - 2026.12.08 - 23 18 58.json",
         "tap import dialog \"Import\""
       ]
     },
@@ -1236,26 +1200,21 @@
       "viewport": "phone",
       "possible": true,
       "ok": true,
-      "actions": 19,
+      "actions": 15,
       "counts": {
-        "clicks": 11,
-        "keys": 7,
+        "clicks": 8,
+        "keys": 6,
         "drags": 0,
         "picks": 1
       },
-      "ms": 5837,
+      "ms": 4976,
       "path": [
         "tap settings handle",
         "tap \"Backup & Safety\" tab",
-        "tap language dropdown",
-        "tap \"English\"",
-        "(fresh profile opened in Chinese although the browser is en-US)",
         "tap \"Remove starter websites\"",
-        "tap settings search",
-        "type \"accent\" in settings search",
-        "open colour picker accent swatch",
-        "choose #e0457b",
         "tap close settings",
+        "open colour picker edge accent swatch",
+        "choose #e0457b",
         "tap \"+ Add website\" (onboarding \"Add first website\" on an empty page)",
         "type \"github.com\"",
         "press Enter",
@@ -1280,7 +1239,7 @@
         "drags": 0,
         "picks": 1
       },
-      "ms": 7709,
+      "ms": 8008,
       "path": [
         "tap Edit (pencil) toolbar button",
         "tap \"Remove this group\"",
@@ -1322,101 +1281,101 @@
       "runs": [
         {
           "cold": {
+            "fcp": 160,
+            "clickable": 327,
+            "usable": 327
+          },
+          "repeat": {
+            "fcp": 320,
+            "clickable": 283,
+            "usable": 320
+          }
+        },
+        {
+          "cold": {
             "fcp": 156,
-            "clickable": 290,
-            "usable": 290
+            "clickable": 296,
+            "usable": 296
           },
           "repeat": {
-            "fcp": 224,
-            "clickable": 202,
-            "usable": 224
+            "fcp": 256,
+            "clickable": 230,
+            "usable": 256
           }
         },
         {
           "cold": {
-            "fcp": 148,
-            "clickable": 282,
-            "usable": 282
+            "fcp": 156,
+            "clickable": 308,
+            "usable": 308
           },
           "repeat": {
-            "fcp": 240,
-            "clickable": 214,
-            "usable": 240
+            "fcp": 256,
+            "clickable": 234,
+            "usable": 256
           }
         },
         {
           "cold": {
-            "fcp": 152,
-            "clickable": 278,
-            "usable": 278
+            "fcp": 168,
+            "clickable": 318,
+            "usable": 318
           },
           "repeat": {
-            "fcp": 232,
-            "clickable": 205,
-            "usable": 232
-          }
-        },
-        {
-          "cold": {
-            "fcp": 140,
-            "clickable": 277,
-            "usable": 277
-          },
-          "repeat": {
-            "fcp": 232,
-            "clickable": 207,
-            "usable": 232
-          }
-        },
-        {
-          "cold": {
-            "fcp": 144,
-            "clickable": 284,
+            "fcp": 284,
+            "clickable": 238,
             "usable": 284
+          }
+        },
+        {
+          "cold": {
+            "fcp": 168,
+            "clickable": 330,
+            "usable": 330
           },
           "repeat": {
-            "fcp": 236,
-            "clickable": 212,
-            "usable": 236
+            "fcp": 276,
+            "clickable": 249,
+            "usable": 276
           }
         }
       ],
       "cold": {
         "fcp": {
-          "median": 148,
-          "min": 140,
-          "max": 156
+          "median": 160,
+          "min": 156,
+          "max": 168
         },
         "clickable": {
-          "median": 282,
-          "min": 277,
-          "max": 290
+          "median": 318,
+          "min": 296,
+          "max": 330
         },
         "usable": {
-          "median": 282,
-          "min": 277,
-          "max": 290
+          "median": 318,
+          "min": 296,
+          "max": 330
         }
       },
       "repeat": {
         "fcp": {
-          "median": 232,
-          "min": 224,
-          "max": 240
+          "median": 276,
+          "min": 256,
+          "max": 320
         },
         "clickable": {
-          "median": 207,
-          "min": 202,
-          "max": 214
+          "median": 238,
+          "min": 230,
+          "max": 283
         },
         "usable": {
-          "median": 232,
-          "min": 224,
-          "max": 240
+          "median": 276,
+          "min": 256,
+          "max": 320
         }
       },
-      "coldJsBytes": 459237,
-      "coldJsGzip": 148201,
+      "coldJsBytes": 400215,
+      "coldJsGzip": 132409,
       "coldRequests": 9,
       "externalHosts": []
     },
@@ -1424,97 +1383,97 @@
       "runs": [
         {
           "cold": {
-            "fcp": 324,
-            "clickable": 297,
-            "usable": 324
+            "fcp": 356,
+            "clickable": 332,
+            "usable": 356
           },
           "repeat": {
-            "fcp": 316,
-            "clickable": 283,
-            "usable": 316
+            "fcp": 364,
+            "clickable": 338,
+            "usable": 364
           }
         },
         {
           "cold": {
-            "fcp": 324,
-            "clickable": 295,
-            "usable": 324
+            "fcp": 412,
+            "clickable": 377,
+            "usable": 412
           },
           "repeat": {
-            "fcp": 316,
-            "clickable": 285,
-            "usable": 316
+            "fcp": 384,
+            "clickable": 351,
+            "usable": 384
           }
         },
         {
           "cold": {
-            "fcp": 312,
-            "clickable": 290,
-            "usable": 312
+            "fcp": 360,
+            "clickable": 336,
+            "usable": 360
           },
           "repeat": {
-            "fcp": 352,
-            "clickable": 316,
-            "usable": 352
+            "fcp": 388,
+            "clickable": 349,
+            "usable": 388
           }
         },
         {
           "cold": {
-            "fcp": 312,
-            "clickable": 292,
-            "usable": 312
+            "fcp": 392,
+            "clickable": 355,
+            "usable": 392
           },
           "repeat": {
-            "fcp": 308,
-            "clickable": 288,
-            "usable": 308
+            "fcp": 412,
+            "clickable": 383,
+            "usable": 412
           }
         },
         {
           "cold": {
-            "fcp": 312,
-            "clickable": 289,
-            "usable": 312
+            "fcp": 388,
+            "clickable": 351,
+            "usable": 388
           },
           "repeat": {
-            "fcp": 312,
-            "clickable": 286,
-            "usable": 312
+            "fcp": 380,
+            "clickable": 354,
+            "usable": 380
           }
         }
       ],
       "cold": {
         "fcp": {
-          "median": 312,
-          "min": 312,
-          "max": 324
+          "median": 388,
+          "min": 356,
+          "max": 412
         },
         "clickable": {
-          "median": 292,
-          "min": 289,
-          "max": 297
+          "median": 351,
+          "min": 332,
+          "max": 377
         },
         "usable": {
-          "median": 312,
-          "min": 312,
-          "max": 324
+          "median": 388,
+          "min": 356,
+          "max": 412
         }
       },
       "repeat": {
         "fcp": {
-          "median": 316,
-          "min": 308,
-          "max": 352
+          "median": 384,
+          "min": 364,
+          "max": 412
         },
         "clickable": {
-          "median": 286,
-          "min": 283,
-          "max": 316
+          "median": 351,
+          "min": 338,
+          "max": 383
         },
         "usable": {
-          "median": 316,
-          "min": 308,
-          "max": 352
+          "median": 384,
+          "min": 364,
+          "max": 412
         }
       },
       "coldJsBytes": 1128220,
@@ -1528,18 +1487,9 @@
       "scrollWidth": 390,
       "viewportWidth": 390,
       "horizontalOverflow": false,
-      "tapTargets": 18,
-      "under44": 8,
-      "under44Examples": [
-        "button \"打开设置\" 32x32",
-        "input \"搜索\" 195x18",
-        "button \"用 AI 创建\" 73x30",
-        "button \"添加网站\" 66x30",
-        "button \"从备份恢复\" 77x30",
-        "button \"导入浏览器书签\" 99x30",
-        "button \"选择主题\" 66x30",
-        "button \"以后再说\" 66x30"
-      ],
+      "tapTargets": 17,
+      "under44": 0,
+      "under44Examples": [],
       "tilesAboveFold": 8,
       "tilesTotal": 8
     },
