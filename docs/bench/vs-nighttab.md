@@ -9,8 +9,8 @@ Run on 2026-12-08 against Promptab `origin/main` 34cda6b (0.30.1, extension buil
 ```sh
 npx vite build --outDir /tmp/bench-dist && node scripts/build-brand-catalog.mjs /tmp/bench-dist
 npx vite preview --outDir /tmp/bench-dist --host 127.0.0.1 --port 4182 --strictPort &
-npx vite-node scripts/bench-vs-nighttab.ts            # about 6 minutes; writes the JSON and shots/
-npx vite-node scripts/bench-vs-nighttab.ts -- --only find,accent --viewport desktop --no-perf
+npm run bench:nighttab            # about 6 minutes; writes the JSON and shots/
+npm run bench:nighttab -- --only find,accent --viewport desktop --no-perf
 ```
 
 The bench drives the extension build served by `vite preview`, not the web build. The extension is what store users install, and its first run differs from the web build: the web build forces English (gap 4).
