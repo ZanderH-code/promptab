@@ -5,6 +5,8 @@ import { openTab, seedExistingUser } from './helpers'
 const tabs = ['appearance', 'background', 'layout', 'widgets', 'shortcuts', 'search', 'style', 'ai', 'data', 'about'] as const
 
 async function audit(page: Page, surface: string) {
+  // Menus and dialogs fade in; a contrast scan mid-fade measures colours blended with the page behind them.
+  await page.waitForFunction(() => document.getAnimations().every(animation => animation.playState !== 'running'))
   const results = await new AxeBuilder({ page }).analyze()
   const moderate = results.violations.filter(violation => violation.impact === 'moderate')
   expect(moderate, `${surface}: moderate accessibility violations`).toEqual([])
