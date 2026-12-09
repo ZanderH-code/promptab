@@ -3,7 +3,7 @@ import { useSyncExternalStore } from 'react'
 const KEY = 'promptab.lastBackupAt'
 const listeners = new Set<() => void>()
 
-export function readLastBackup(): string | null {
+function readLastBackup(): string | null {
   try {
     return localStorage.getItem(KEY)
   } catch {

@@ -1,7 +1,7 @@
 /** Why the settings entry cannot be used, or ok when a person can see and click it. */
 export type EntryCheck = { ok: true } | { ok: false; reason: 'missing' | 'hidden' | 'offscreen' | 'covered' }
 
-export const SETTINGS_ENTRY_SELECTOR = '.mnt-settings-entry'
+const SETTINGS_ENTRY_SELECTOR = '.mnt-settings-entry'
 /** The app's own overlays (drawer, dialogs, menus, toasts). They may sit over the entry; only page content must not. */
 const APP_LAYERS = '.drawer, .modal-backdrop, .scrim, .context-menu, .dropdown-content, .undo-toast, .error'
 const MIN_SIZE = 8

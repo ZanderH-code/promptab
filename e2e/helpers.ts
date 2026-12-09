@@ -133,7 +133,7 @@ const ZH_ENGLISH_WORD_WHITELIST = new Set([
 ])
 
 /** Returns visible text nodes, excluding content supplied by the user. */
-export async function visibleUiText(page: Page) {
+async function visibleUiText(page: Page) {
   return page.evaluate(() => {
     const walker = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT)
     const text: string[] = []

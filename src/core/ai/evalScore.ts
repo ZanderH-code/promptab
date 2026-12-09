@@ -14,7 +14,7 @@ import { extractCandidates, readCandidate } from './parse'
 import { buildPromptPack, buildRefinePrompt } from './prompt'
 import { buildErrorFeedback, isAdvice } from './report'
 
-export type EvalCategory = 'colors' | 'layout' | 'css' | 'widgets' | 'refine' | 'ambiguous' | 'zh' | 'adversarial'
+type EvalCategory = 'colors' | 'layout' | 'css' | 'widgets' | 'refine' | 'ambiguous' | 'zh' | 'adversarial'
 
 export type EvalCase = {
   id: string
@@ -291,7 +291,7 @@ export function summaryTable(summaries: readonly ModelSummary[]): string {
 }
 
 /** Release gate from PLAN.md: at least 3 providers, >= 80% first pass, >= 95% after one fix round, 0 remote leaks. */
-export const EVAL_RELEASE_GATE = {
+const EVAL_RELEASE_GATE = {
   minProviders: 3,
   minFirstPass: 80,
   minAfterFix: 95,

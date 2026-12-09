@@ -21,7 +21,7 @@ export function hexToRgb(hex: string): Rgb {
   return [1, 3, 5].map(i => Number.parseInt(hex.slice(i, i + 2), 16)) as Rgb
 }
 
-export function rgbToHex([r, g, b]: Rgb): string {
+function rgbToHex([r, g, b]: Rgb): string {
   return `#${[r, g, b].map(v => Math.min(255, Math.max(0, Math.round(v))).toString(16).padStart(2, '0')).join('')}`
 }
 
@@ -81,7 +81,7 @@ export function oklchToHex(color: Oklch): string {
   return rgbToHex(oklchToLinear({ l, c, h }).map(v => fromLinear(Math.min(1, Math.max(0, v))) * 255) as Rgb)
 }
 
-export function relativeLuminance(hex: string): number {
+function relativeLuminance(hex: string): number {
   const [r, g, b] = hexToRgb(hex).map(v => toLinear(v / 255))
   return 0.2126 * r + 0.7152 * g + 0.0722 * b
 }

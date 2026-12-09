@@ -19,7 +19,7 @@ export const CSS_SANITIZER_POLICY = {
 export const MAX_CSS_BYTES = CSS_SANITIZER_POLICY.maxBytes
 export const MAX_CSS_RULES = CSS_SANITIZER_POLICY.maxRules
 
-export type CssIssueCode =
+type CssIssueCode =
   | 'syntax' | 'unbalanced' | 'too-large' | 'too-many-rules'
   | 'at-rule' | 'url' | 'font-url' | 'property' | 'function' | 'escape' | 'raw-value'
 export type CssIssue = { code: CssIssueCode; line: number; column: number; detail?: string }

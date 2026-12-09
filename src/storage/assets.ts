@@ -7,7 +7,7 @@ interface AssetDatabase extends DBSchema {
 
 export const DEFAULT_MAX_ASSET_BYTES = 5 * 1024 * 1024
 /** Unreferenced assets younger than this survive collection, covering adds made outside a session. */
-export const DEFAULT_ASSET_GRACE_MS = 24 * 60 * 60 * 1000
+const DEFAULT_ASSET_GRACE_MS = 24 * 60 * 60 * 1000
 export const ASSET_LIFECYCLE_LOCK = 'assets:v1:lifecycle'
 const prefix = 'mnt-asset:'
 const idPattern = /^[a-f0-9]{64}$/
@@ -21,7 +21,7 @@ export interface AssetRecord {
   addedAt?: number
 }
 
-export interface AssetTransaction {
+interface AssetTransaction {
   get(id: string): Promise<AssetRecord | undefined>
   getAll(): Promise<AssetRecord[]>
   put(record: AssetRecord): Promise<unknown>

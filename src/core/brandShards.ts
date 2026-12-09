@@ -18,7 +18,7 @@ export function brandShardForSlug(slug: string): number {
   return (hash >>> 0) % BRAND_SHARD_COUNT
 }
 
-export function brandShardPath(bucket: number): string {
+function brandShardPath(bucket: number): string {
   return `brands/${bucket}.json`
 }
 

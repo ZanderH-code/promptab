@@ -3,7 +3,7 @@ import { adjustLightness, contrastRatio } from './oklch'
 
 export type CheckId = 'text-bg' | 'text-surface' | 'muted-bg' | 'muted-surface' | 'accent-bg' | 'accent-surface' | 'on-accent'
 
-export type ContrastCheck = { id: CheckId; fg: string; bg: string; ratio: number; required: number; pass: boolean }
+type ContrastCheck = { id: CheckId; fg: string; bg: string; ratio: number; required: number; pass: boolean }
 
 export type ThemeReport = {
   mode: ThemeMode

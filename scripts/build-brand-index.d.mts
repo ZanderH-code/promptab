@@ -13,14 +13,11 @@ export type BuiltBrandIndex = {
   ignore: string[]
 }
 
-export function registrableDomain(host: string, suffixes: string[]): string
-export function registrableLabel(host: string, suffixes: string[]): string
 export function buildBrandIndex(
   catalogue: Record<string, BrandCatalogueEntry>,
   overrides: BrandIndexOverrides,
   options?: { deniedHosts?: Set<string>; deniedSuffixes?: string[] },
 ): BuiltBrandIndex
-export function buildIndexFromInstalledIcons(overridesPath?: string): Promise<BuiltBrandIndex>
 export function writeBrandIndex(outputDir?: string): Promise<{
   target: string
   bytes: number

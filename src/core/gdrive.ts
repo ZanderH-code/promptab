@@ -3,8 +3,8 @@ import { MAX_WALLPAPER_VIDEO_BYTES } from './video'
 
 export const DRIVE_SCOPE = 'https://www.googleapis.com/auth/drive.appdata'
 export const DRIVE_ORIGIN = 'https://www.googleapis.com'
-export const DRIVE_STATE_NAME = 'promptab-state.json'
-export const DRIVE_ASSET_PREFIX = 'promptab-asset-'
+const DRIVE_STATE_NAME = 'promptab-state.json'
+const DRIVE_ASSET_PREFIX = 'promptab-asset-'
 const MAX_STATE_BYTES = 8 * 1024 * 1024
 /** Wallpaper videos are the largest asset the app accepts, so one Drive asset can hold one. */
 const MAX_ASSET_BYTES = MAX_WALLPAPER_VIDEO_BYTES
@@ -27,7 +27,7 @@ type Events = { addEventListener(type: string, fn: () => void): void; removeEven
 export class DriveAuthError extends Error { constructor() { super('Google Drive sign-in required'); this.name = 'DriveAuthError' } }
 
 /** One content-addressed asset in the cloud: the largest copy's size and every stored copy. */
-export type CloudAsset = { size: number; files: { id: string; size: number }[] }
+type CloudAsset = { size: number; files: { id: string; size: number }[] }
 
 /** Read and write the synced state and its content-addressed assets in the hidden Drive app folder. */
 export type DriveCloud = {

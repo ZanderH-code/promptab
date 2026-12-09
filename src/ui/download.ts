@@ -2,7 +2,7 @@
 export const REVOKE_DELAY_MS = 1000
 
 /** Saves a blob as a file through a temporary link. */
-export function downloadBlob(blob: Blob, filename: string) {
+function downloadBlob(blob: Blob, filename: string) {
   const url = URL.createObjectURL(blob)
   const link = document.createElement('a')
   link.href = url

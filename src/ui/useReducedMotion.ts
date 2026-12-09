@@ -25,7 +25,7 @@ function mediaStore(query: string): MediaStore {
 }
 
 /** `on`/`off` override the system; `system` follows the media query live, including later changes. */
-export function useMediaPreference(preference: MediaPreference, query: string) {
+function useMediaPreference(preference: MediaPreference, query: string) {
   const { subscribe, matches } = mediaStore(query)
   const system = useSyncExternalStore(subscribe, matches, () => false)
   return preference === 'on' || (preference === 'system' && system)

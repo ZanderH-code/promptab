@@ -8,9 +8,9 @@ declare const chrome: {
   storage: { local: { get(keys: null | string | string[]): Promise<Record<string, unknown>>; set(items: Record<string, unknown>): Promise<void> } }
 }
 
-export type SeedItem = { id: string; name: string; url?: string } & Record<string, unknown>
+type SeedItem = { id: string; name: string; url?: string } & Record<string, unknown>
 export type SeedGroup = { id: string; name: string; items: SeedItem[] }
-export type StoredItem = Record<string, unknown> & { id: string }
+type StoredItem = Record<string, unknown> & { id: string }
 export type StoredGroup = { id: string; name: string; collapsed: boolean; items: StoredItem[] }
 export type ExtensionSession = { context: BrowserContext; extensionId: string; page: Page; close(): Promise<void> }
 
@@ -48,7 +48,7 @@ async function discoverExtensionId(context: BrowserContext): Promise<string | un
   }
 }
 
-export function legacySettings(overrides: Record<string, unknown> = {}) {
+function legacySettings(overrides: Record<string, unknown> = {}) {
   return {
     schemaVersion: 1, language: 'en', theme: 'dark', accent: '#90d5cd', background: '#102932',
     showClock: true, showDate: true, showSearch: true, hour12: false,
@@ -230,8 +230,4 @@ export async function dragMouse(page: Page, from: { x: number; y: number }, to: 
   await page.mouse.move(from.x + 10, from.y, { steps: 2 })
   await page.mouse.move(to.x, to.y, { steps: options.steps ?? 16 })
   if (options.release !== false) await page.mouse.up()
-}
-
-export async function dragTileTo(page: Page, fromId: string, to: { x: number; y: number }) {
-  await dragMouse(page, await center(tile(page, fromId)), to)
 }

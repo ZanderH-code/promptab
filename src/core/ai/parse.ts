@@ -2,7 +2,7 @@ import { parse, printParseErrorCode, type ParseError } from 'jsonc-parser'
 import { PACK_KIND, PACK_VERSION } from './pack'
 
 export type Candidate = { lang: 'json' | 'css'; code: string }
-export type SyntaxProblem = { message: string; line: number; column: number }
+type SyntaxProblem = { message: string; line: number; column: number }
 export type Reading =
   | { ok: true; value: unknown }
   | { ok: false; problems: SyntaxProblem[] }

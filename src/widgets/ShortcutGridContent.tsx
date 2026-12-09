@@ -81,7 +81,7 @@ export function headingParts(group: ProfileV2['bookmarks']['groups'][number], op
 }
 
 /** Black or white text on a colour, whichever reads better (relative luminance threshold 0.55). */
-export function textOn(hex: string): '#000000' | '#ffffff' {
+function textOn(hex: string): '#000000' | '#ffffff' {
   const value = Number.parseInt(hex.slice(1), 16)
   const r = (value >> 16) & 255, g = (value >> 8) & 255, b = value & 255
   return (0.2721 * r + 0.7152 * g + 0.1255 * b) / 255 < 0.55 ? '#ffffff' : '#000000'
@@ -129,7 +129,7 @@ export function tileProps(tile: TileLook | undefined) {
 
 const linkHost = (url: string) => { try { return new URL(url).hostname.replace(/^www\./, '') } catch { return undefined } }
 /** The address without scheme, leading www. or trailing slashes, as shown in the hover strip. */
-export const displayUrl = (url: string) => url.replace(/^https?:\/\//i, '').replace(/^www\./i, '').replace(/\/+$/, '')
+const displayUrl = (url: string) => url.replace(/^https?:\/\//i, '').replace(/^www\./i, '').replace(/\/+$/, '')
 
 export function ShortcutLink({ item, iconColor, openInNewTab, liftOnHover, t, onContextMenu, gesture = false, selected }: {
   item: Shortcut; iconColor: 'per-site' | 'accent'; openInNewTab: boolean; liftOnHover: boolean; t: Translate; onContextMenu: (event: ContextMenuEvent, shortcut: Shortcut) => void

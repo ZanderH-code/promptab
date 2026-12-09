@@ -4,7 +4,7 @@ import { translate } from '../../i18n'
 type ClockProps = Extract<ProfileV2['widgets'][number], { type: 'clock' }>['props']
 type DateProps = Extract<ProfileV2['widgets'][number], { type: 'date' }>['props']
 
-export const GREETING_BOUNDARIES = { afternoon: 12, evening: 18 } as const
+const GREETING_BOUNDARIES = { afternoon: 12, evening: 18 } as const
 
 export type GreetingPeriod = 'morning' | 'afternoon' | 'evening'
 
@@ -90,7 +90,7 @@ export function defaultWeekStart(language: string): 'monday' | 'sunday' {
   return language === 'zh-CN' ? 'monday' : 'sunday'
 }
 
-export function weekNumber(date: Date, start: 'monday' | 'sunday' | 'saturday'): number {
+function weekNumber(date: Date, start: 'monday' | 'sunday' | 'saturday'): number {
   const day = new Date(Date.UTC(date.getFullYear(), date.getMonth(), date.getDate()))
   if (start === 'monday') {
     day.setUTCDate(day.getUTCDate() + 4 - (day.getUTCDay() || 7))

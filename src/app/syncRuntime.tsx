@@ -808,7 +808,7 @@ function driveApi(): Api | null {
   }
 }
 
-export function SyncRuntime({ store }: { store: StoreApi<ProfileStore> }) {
+function SyncRuntime({ store }: { store: StoreApi<ProfileStore> }) {
   useEffect(() => {
     const api = driveApi()
     if (!api) { set({ available: false, ready: true }); return }

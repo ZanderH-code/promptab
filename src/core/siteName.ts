@@ -2,9 +2,9 @@
  * Bundled host (plus optional product path) to display name. Kept separate from the icon table:
  * this module is only loaded from the lazy shortcut editor and bookmark/Infinity import paths.
  */
-export type KnownSiteName = { hosts: string[]; prefix?: string; name: string }
+type KnownSiteName = { hosts: string[]; prefix?: string; name: string }
 
-export const KNOWN_SITE_NAMES: KnownSiteName[] = [
+const KNOWN_SITE_NAMES: KnownSiteName[] = [
   { hosts: ['www.google.com'], prefix: '/maps', name: 'Google Maps' },
   { hosts: ['maps.google.com'], name: 'Google Maps' },
   { hosts: ['chatgpt.com', 'www.chatgpt.com'], name: 'ChatGPT' },
