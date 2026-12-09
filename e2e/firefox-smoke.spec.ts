@@ -65,7 +65,8 @@ test('backup files can be dropped and backup JSON pasted in Firefox', async ({ p
   await page.getByRole('button', { name: 'Cancel', exact: true }).click()
 })
 
-test('Copy backup writes the clipboard from the click in Firefox, with no clipboard permission', async ({ page }) => {
+test('Copy backup writes the clipboard from the click in Firefox, with no clipboard permission', async ({ page, browserName }) => {
+  test.skip(browserName !== 'firefox', 'Playwright Chromium denies clipboard writes unless granted; backup-restore.spec.ts covers Chromium')
   await seedExistingUser(page, { language: 'en' })
   await page.goto('/')
   await expect(page.locator('.clock')).toBeVisible()
