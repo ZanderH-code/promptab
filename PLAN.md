@@ -1,5 +1,9 @@
 # Promptab：产品与实施计划 v2
 
+## Release status — 0.31.0
+
+0.31.0 closes every everyday-task gap found by the rerunnable nightTab bench (`npm run bench:nighttab`, `docs/bench/vs-nighttab.md`, PRs #67 and #71): finding a saved site takes 2 actions (was 7), changing the accent 2 (was 6), reordering groups 2 (was 7), light/dark on a phone 2 (was 4), backup and restore 5 (was 7), and first run 15 (was 19); nightTab needs 2, 2, 3, 4, 8 and 32. Phone home-page tap targets under 44 px went from 8 to 0. zod/mini cut startup JS by about 61 KB (PR #66), and a knip gate in `npm run check` blocks dead code (PR #65). First run follows the browser language. Permissions and data use are unchanged. 0.30.1 is live in Edge Add-ons and the Chrome Web Store.
+
 ## Release status — 0.30.1
 
 0.30.1 ships 10 independently triaged UX and accessibility fixes: editing a website inside an open folder keeps modal focus; right-clicking Search opens Search settings and Date gets the clock menu; light-mode danger confirm buttons and dark-mode form errors meet readable contrast; the search box gains a focus ring, a clear button, shortcut-aware `/` hint and Safe-Mode-safe Escape blur; list/minimal/card multi-select checkmarks anchor to the icon; context menus dismiss on outside press and Tab, stop Escape propagation, and use 44px touch targets; undo and error toasts stack in one safe-area container with desktop Workbench offset; backup inline Undo is styled and clears on export/analyze; BYOK API keys stay scoped per provider; and Escape in ColorField hex and custom search URL fields reverts without committing or closing Settings. Startup JS is 455,291 B (under the 480,000 B budget). Permissions and data use are unchanged. 0.30.0 is live in Edge Add-ons and the Chrome Web Store.

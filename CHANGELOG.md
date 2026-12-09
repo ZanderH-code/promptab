@@ -4,6 +4,30 @@ All notable changes to Promptab are documented here. This project follows [Keep 
 
 ## [Unreleased]
 
+## [0.31.0]
+
+### Changed
+
+- **Typing in the search box finds your saved websites** by default; Enter still searches the web, and the Down arrow moves to the first match. Turning the option off in settings sends typing only to the web.
+- **First run follows the browser language**: a new install opens in English or 简体中文 to match the browser. Saved language choices never change.
+- **Restoring a backup** opens the file picker at once and asks for one confirmation; Undo reverts the restore.
+- **Group menus**: Move up / Move down now work in the default folder view, and Add group is in every group menu.
+- **Keyboard order**: Tab reaches your websites before the settings handle.
+- **Smaller startup**: about 61 KB less JavaScript loads before the page is usable.
+
+### Added
+
+- **Accent swatch** under the settings handle at the page edge: change the accent colour in one pick.
+- **Light / dark from the page menu**: right-click or long-press empty space, or press Shift+F10.
+- **Copy backup** puts the same backup as Export on the clipboard; paste it into the restore area to restore. No new permission.
+- **Phones**: a tappable `⋯` button on each group heading and a one-line long-press hint under the websites until you have used it. Every home-page control is at least 44 px.
+
+### Fixed
+
+- Turning off "find websites while typing" during a search no longer leaves the page filtered.
+- Long-pressing the Undo toast no longer opens the page menu.
+- On tablets, page content no longer runs under the settings handle.
+
 ## [0.30.1]
 
 ### Fixed
