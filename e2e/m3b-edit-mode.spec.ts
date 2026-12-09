@@ -1,5 +1,8 @@
 import { test, expect } from '@playwright/test'
 
+// These tests read the Chinese UI that a fresh profile gets on a Chinese browser.
+test.use({ locale: 'zh-CN' })
+
 test('the fresh desktop stays as it is when E is pressed: there is no edit mode', async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 900 })
   await page.clock.install({ time: new Date('2026-10-31T10:24:00Z') })

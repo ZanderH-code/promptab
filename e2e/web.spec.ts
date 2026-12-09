@@ -35,6 +35,16 @@ test('fresh web visitors see bundled starter sites and onboarding until dismisse
   await expect(page.locator('.onboarding-card')).toHaveCount(0)
 })
 
+test.describe('Chinese browser', () => {
+  test.use({ locale: 'zh-CN' })
+  test('a fresh web visitor sees the browser language', async ({ page }) => {
+    await page.goto('./')
+    await expect(page.locator('.clock')).toBeVisible()
+    await expect(page.locator('html')).toHaveAttribute('lang', 'zh-CN')
+    await expect(page.locator('.onboarding-card').getByRole('button', { name: '从备份恢复', exact: true })).toBeVisible()
+  })
+})
+
 test('saved Chinese language updates the web document title and language', async ({ page }) => {
   await openApp(page, { language: 'zh-CN' })
   await expect(page.locator('html')).toHaveAttribute('lang', 'zh-CN')
@@ -164,7 +174,6 @@ test('backup export can be imported back into web storage', async ({ page }) => 
   expect(parsed.kind).toBe('mnt.backup')
   await page.getByLabel(/Import backup|导入备份/).setInputFiles({ name: 'roundtrip.json', mimeType: 'application/json', buffer: bytes })
   await page.getByRole('button', { name: /^(Restore backup|恢复备份)$/ }).click()
-  await page.getByRole('alertdialog').getByRole('button', { name: /^(Continue|继续)$/, exact: true }).click()
   await expect(page.getByRole('status')).toContainText(/Backup imported\.|备份已导入。/)
   await expect(page.locator('.clock')).toBeVisible()
   const restored = await page.evaluate(() => {

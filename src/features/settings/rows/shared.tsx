@@ -34,6 +34,8 @@ export type Ctx = {
   safe: boolean
   onToggleSafeMode?: () => void
   onQuickBackup?: () => void
+  /** Copies a backup to the clipboard; call it from the click (Firefox needs the gesture). */
+  onCopyBackup?: () => Promise<void>
   onApplyPreview: () => void
   layoutDrafts?: Partial<Record<'base' | 'narrow', Partial<Record<'areas' | 'columns' | 'rows', string>>>>
   onLayoutDraftsChange?: (drafts: NonNullable<Ctx['layoutDrafts']>) => void
@@ -45,6 +47,8 @@ export type Ctx = {
   onWidgetCardsChange?: (cards: Record<string, boolean>) => void
   /** The default profile for this language: rows compare against it and reset to it. */
   defaults?: ProfileV2 | null
+  /** A backup file picked outside settings, shown in the restore card for one click. */
+  restoreFile?: File
 }
 
 export const touch = (profile: ProfileV2): ProfileV2 => ({ ...profile, meta: { ...profile.meta, updatedAt: new Date().toISOString() } })

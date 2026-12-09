@@ -1,0 +1,48 @@
+import { test, expect, type Page } from '@playwright/test'
+import { openTab } from './helpers'
+
+const tiles = (page: Page) => page.locator('.bookmarks a.mnt-link')
+
+test('onboarding restore opens the file chooser, restores in one click and can be undone', async ({ page, browser }) => {
+  await page.goto('/')
+  await expect(tiles(page)).toHaveCount(8)
+  await page.locator('.mnt-settings-entry').first().click()
+  await openTab(page, 'data')
+  await page.getByRole('button', { name: 'Remove starter sites', exact: true }).click()
+  await expect(tiles(page)).toHaveCount(0)
+  const download = page.waitForEvent('download')
+  await page.getByRole('tabpanel').getByRole('button', { name: 'Export backup', exact: true }).click()
+  const backup = await (await download).path()
+
+  const fresh = await (await browser.newContext({ locale: 'en-US' })).newPage()
+  await fresh.goto(page.url())
+  await expect(tiles(fresh)).toHaveCount(8)
+  const chooser = fresh.waitForEvent('filechooser')
+  await fresh.locator('.onboarding-card').getByRole('button', { name: 'Restore from backup', exact: true }).click()
+  await (await chooser).setFiles(backup)
+  const restore = fresh.locator('.backup-preview').getByRole('button', { name: 'Restore backup', exact: true })
+  await expect(restore).toBeFocused()
+  await restore.click()
+  await expect(fresh.getByText('Backup imported.')).toBeVisible()
+  await expect(fresh.getByRole('alertdialog')).toHaveCount(0)
+  await expect(tiles(fresh)).toHaveCount(0)
+  await fresh.locator('.backup-section').getByRole('button', { name: 'Undo', exact: true }).click()
+  await expect(tiles(fresh)).toHaveCount(8)
+  await fresh.context().close()
+})
+
+test('a copied backup pastes back through the restore area', async ({ page, context }) => {
+  await context.grantPermissions(['clipboard-read', 'clipboard-write'])
+  await page.goto('/')
+  await expect(tiles(page)).toHaveCount(8)
+  await page.locator('.mnt-settings-entry').first().click()
+  await openTab(page, 'data')
+  await page.getByRole('button', { name: 'Copy backup', exact: true }).click()
+  await expect(page.getByText(/^Backup copied\./)).toBeVisible()
+  await page.getByRole('button', { name: 'Remove starter sites', exact: true }).click()
+  await expect(tiles(page)).toHaveCount(0)
+  await page.getByRole('group', { name: 'Drop or paste a backup', exact: true }).focus()
+  await page.keyboard.press('ControlOrMeta+V')
+  await page.locator('.backup-preview').getByRole('button', { name: 'Restore backup', exact: true }).click()
+  await expect(tiles(page)).toHaveCount(8)
+})

@@ -64,7 +64,7 @@ function legacySettings(overrides: Record<string, unknown> = {}) {
  * extension resource so tests can seed `chrome.storage.local` before the app first boots.
  * A missing or unloadable extension throws: these tests must never silently skip.
  */
-export async function launchExtension(options: { viewport?: { width: number; height: number }; hasTouch?: boolean } = {}): Promise<ExtensionSession> {
+export async function launchExtension(options: { viewport?: { width: number; height: number }; hasTouch?: boolean; locale?: string } = {}): Promise<ExtensionSession> {
   const dist = resolve('dist')
   if (!existsSync(join(dist, 'manifest.json'))) throw new Error(`The extension is not built: ${join(dist, 'manifest.json')} is missing`)
   const tmpBase = process.platform === 'linux' && tmpdir().length > 50 && existsSync('/tmp') ? '/tmp' : tmpdir()
@@ -72,7 +72,7 @@ export async function launchExtension(options: { viewport?: { width: number; hei
   const context = await chromium.launchPersistentContext(userDataDir, {
     channel: 'chromium',
     headless: true,
-    locale: 'en-US',
+    locale: options.locale ?? 'en-US',
     viewport: options.viewport ?? { width: 1280, height: 800 },
     env: { ...process.env, TMPDIR: tmpBase },
     ...(options.hasTouch ? { hasTouch: true } : {}),

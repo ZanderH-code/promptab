@@ -218,8 +218,9 @@ test('invalid and cancelled imports preserve the current setup', async ({ page }
     name: 'valid.json', mimeType: 'application/json',
     buffer: Buffer.from(JSON.stringify({ kind: 'mnt.backup', backupVersion: 1, exportedAt: '2026-10-31T10:24:00Z', settings: v1Settings('#abcdef') })),
   })
-  await page.locator('.backup-section').getByRole('button', { name: '恢复备份', exact: true }).click()
-  await page.getByRole('alertdialog').getByRole('button', { name: '取消', exact: true }).click()
+  await expect(page.locator('.backup-preview')).toBeVisible()
+  await page.locator('.backup-preview').getByRole('button', { name: '取消', exact: true }).click()
+  await expect(page.locator('.backup-preview')).toHaveCount(0)
   await expect(page.locator('section[aria-busy]').first()).toHaveAttribute('aria-busy', 'false')
   expect(await page.evaluate(key => localStorage.getItem(key), INDEX_KEY)).toBe(before)
 })
@@ -234,7 +235,6 @@ test('full restore can be undone', async ({ page }) => {
   await openTab(page, 'data')
   await page.getByLabel('导入备份', { exact: true }).setInputFiles({ name: 'backup.json', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify({ kind: 'mnt.backup', backupVersion: 2, exportedAt: '2026-10-31T10:24:00Z', activeProfileId: incoming.meta.id, profiles: [incoming], assets: [] })) })
   await page.locator('.backup-section').getByRole('button', { name: '恢复备份', exact: true }).click()
-  await page.getByRole('alertdialog').getByRole('button', { name: '继续', exact: true }).click()
   await expect(page.getByText('备份已导入。')).toBeVisible()
   expect((await activeProfile(page)).bookmarks.groups[0].name).toBe('Restored group')
   await page.getByRole('button', { name: '撤销', exact: true }).click()
@@ -259,7 +259,6 @@ test('partial theme restore preserves bookmarks', async ({ page }) => {
   await page.getByLabel('已保存的主题', { exact: true }).uncheck()
   await page.locator('fieldset').getByLabel('设置', { exact: true }).uncheck()
   await page.locator('.backup-section').getByRole('button', { name: '恢复备份', exact: true }).click()
-  await page.getByRole('alertdialog').getByRole('button', { name: '继续', exact: true }).click()
   await expect.poll(async () => (await activeProfile(page)).theme.color.accent).toBe('#112233')
   expect((await activeProfile(page)).bookmarks).toEqual(before.bookmarks)
   await page.getByRole('button', { name: '撤销', exact: true }).click()
@@ -342,18 +341,21 @@ test('imports an Infinity backup locally, previews counts, adds and supports und
   expect(remoteImageRequests).toEqual([])
 })
 
-test('fresh extension installs show embedded starter sites and keep onboarding until dismissed', async ({ page }) => {
-  const starterRequests: string[] = []
-  page.on('request', request => { if (/youtube\.com|mail\.google\.com|maps\.google\.com|wikipedia\.org|reddit\.com|amazon\.com|chatgpt\.com|outlook\.live\.com/i.test(request.url())) starterRequests.push(request.url()) })
-  await page.goto('/')
-  await expect(page.locator('.clock')).toBeVisible()
-  await expect(page.locator('.shortcut')).toHaveCount(8)
-  await expect(page.locator('.onboarding-card')).toBeVisible()
-  expect(starterRequests).toEqual([])
-  await page.getByRole('button', { name: '选择主题', exact: true }).click()
-  await page.getByRole('button', { name: '关闭设置' }).click()
-  await expect(page.locator('.onboarding-card')).toHaveCount(0)
-  await page.reload()
-  await expect(page.locator('.shortcut')).toHaveCount(8)
-  await expect(page.locator('.onboarding-card')).toHaveCount(0)
+test.describe('Chinese browser', () => {
+  test.use({ locale: 'zh-CN' })
+  test('fresh extension installs show embedded starter sites and keep onboarding until dismissed', async ({ page }) => {
+    const starterRequests: string[] = []
+    page.on('request', request => { if (/youtube\.com|mail\.google\.com|maps\.google\.com|wikipedia\.org|reddit\.com|amazon\.com|chatgpt\.com|outlook\.live\.com/i.test(request.url())) starterRequests.push(request.url()) })
+    await page.goto('/')
+    await expect(page.locator('.clock')).toBeVisible()
+    await expect(page.locator('.shortcut')).toHaveCount(8)
+    await expect(page.locator('.onboarding-card')).toBeVisible()
+    expect(starterRequests).toEqual([])
+    await page.getByRole('button', { name: '选择主题', exact: true }).click()
+    await page.getByRole('button', { name: '关闭设置' }).click()
+    await expect(page.locator('.onboarding-card')).toHaveCount(0)
+    await page.reload()
+    await expect(page.locator('.shortcut')).toHaveCount(8)
+    await expect(page.locator('.onboarding-card')).toHaveCount(0)
+  })
 })

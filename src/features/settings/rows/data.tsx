@@ -1,7 +1,8 @@
-import { Download, RotateCcw, Shield } from 'lucide-react'
+import { Copy, Download, RotateCcw, Shield } from 'lucide-react'
 import { lazy, Suspense, useState } from 'react'
 import { ProfileSection } from '../ProfileSection'
 import { countUnchangedStarterSites, removeUnchangedStarterSites } from '../../../core/starter-sites'
+import { toMessageRef } from '../../../i18n'
 import { isExtensionEnvironment } from '../../../platform/extension'
 import { useLastBackup } from '../lastBackup'
 import type { Ctx, Item } from './shared'
@@ -13,8 +14,9 @@ const NightTabImport = lazy(() => import('../NightTabImport').then(module => ({ 
 const InfinityImport = lazy(() => import('../InfinityImport').then(module => ({ default: module.InfinityImport })))
 
 function LocalBackupExportCard({ ctx }: { ctx: Ctx }) {
-  const { t, s, onQuickBackup } = ctx
+  const { t, s, onQuickBackup, onCopyBackup, onError } = ctx
   const lastBackup = useLastBackup()
+  const [copied, setCopied] = useState(false)
   const formatted = lastBackup ? new Date(lastBackup).toLocaleString(s.language) : t('wb.section.lastBackupNever')
   return (
     <section className="wb-card" data-anchor="export" aria-labelledby="wb-export-title">
@@ -24,6 +26,11 @@ function LocalBackupExportCard({ ctx }: { ctx: Ctx }) {
         <Download size={14} strokeWidth={2} aria-hidden="true" />
         <span>{t('settings.export')}</span>
       </button>
+      <button type="button" className="sd-button sd-full" onClick={() => { setCopied(false); onCopyBackup?.().then(() => setCopied(true), error => onError(toMessageRef(error, 'error.export'))) }}>
+        <Copy size={14} strokeWidth={2} aria-hidden="true" />
+        <span>{t('backup.copy')}</span>
+      </button>
+      {copied && <p role="status">{t('backup.copied')}</p>}
       <div className="wb-meta-line">{t('wb.section.lastBackup', { time: formatted })}</div>
     </section>
   )
@@ -91,7 +98,7 @@ export function dataItems(ctx: Ctx): Item[] {
       node: (
         <section className="wb-card" data-anchor="data" aria-label={t('wb.section.restoreTitle')}>
           <h3 className="wb-card-title">{t('wb.section.restoreTitle')}</h3>
-          <Suspense fallback={<p role="status">{t('wb.loading')}</p>}><BackupSection settings={s} t={t} onError={onError} store={store} embedded /></Suspense>
+          <Suspense fallback={<p role="status">{t('wb.loading')}</p>}><BackupSection settings={s} t={t} onError={onError} store={store} initialFile={ctx.restoreFile} embedded /></Suspense>
           <Suspense fallback={null}><NightTabImport ctx={ctx} /></Suspense>
           <Suspense fallback={null}><InfinityImport ctx={ctx} /></Suspense>
           {extension ? bookmarkImportNode : (

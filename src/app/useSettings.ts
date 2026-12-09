@@ -2,7 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import { defaults, type Settings, type Shortcut } from '../core/model'
 import { DEFAULT_LIGHT, darkSurface, lightSurface } from '../core/schema/defaults'
 import type { ProfileV2 } from '../core/schema/profile'
-import { MessageError, systemLanguage, toMessageRef, type MessageRef } from '../i18n'
+import { browserLanguage, MessageError, toMessageRef, type MessageRef } from '../i18n'
 import { bootstrap } from '../storage/bootstrap'
 import { createAssetLibrary } from '../storage/assets'
 import { createChromeStorageBackend, createLocalStorageBackend, createProfileStorage, PROFILE_INDEX_KEY } from '../storage/profiles'
@@ -56,7 +56,7 @@ async function dataUrl(blob: Blob): Promise<string> {
 }
 
 function resolvedLanguage(profile: ProfileV2): Settings['language'] {
-  return profile.prefs.language === 'system' ? systemLanguage(navigator.languages?.length ? navigator.languages : [navigator.language]) : profile.prefs.language
+  return profile.prefs.language === 'system' ? browserLanguage() : profile.prefs.language
 }
 
 /** Synchronous paint projection; skips asset reads, so image shortcuts use the automatic icon. */
@@ -245,7 +245,7 @@ export function useSettings() {
     Promise.resolve().then(() => assets.openSession({ profiles: persistence }))
       .then(session => { if (session.collection.status === 'failed' || ('missing' in session.collection && session.collection.missing.length)) console.warn('Asset collection', session.collection) })
       .catch(error => console.warn('Asset session unavailable', error))
-      .then(() => bootstrap({ backend, profiles: persistence, assets, defaultSettings: __WEB_BUILD__ ? { ...defaults, language: 'en' } : defaults })).then(async snapshot => {
+      .then(() => bootstrap({ backend, profiles: persistence, assets, defaultSettings: { ...defaults, language: browserLanguage() } })).then(async snapshot => {
       const initial = snapshot.profiles.profiles[snapshot.profiles.activeProfileId]
       // Bootstrap already validated the published generation; the store adopts it without reading it again.
       const validated = { revision: snapshot.revision, activeProfileId: snapshot.profiles.activeProfileId, profiles: snapshot.profiles.profiles, history: snapshot.history, archived: snapshot.profiles.archived ?? {} }

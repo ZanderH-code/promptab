@@ -116,14 +116,16 @@ describe('bootstrap', () => {
     const db = setup(raw)
     const snapshot = await bootstrap(db.options)
     expect(snapshot.profiles.profiles['profile-id'].schemaVersion).toBe(2)
-    expect(snapshot.profiles.profiles['profile-id'].prefs.language).toBe(defaults.language)
+    expect(snapshot.profiles.profiles['profile-id'].prefs.language).toBe('system')
     expect(JSON.parse(db.data.get('backup:v1-original')!)).toEqual(raw)
   })
 
   it('uses caller-provided defaults only for a fresh profile', async () => {
     const db = setup({ backend: 'local', value: null })
-    const webDefaults = { ...defaults, language: 'en' as const }
-    const snapshot = await bootstrap({ ...db.options, defaultSettings: webDefaults })
-    expect(snapshot.profiles.profiles['profile-id'].prefs.language).toBe('en')
+    const english = { ...defaults, language: 'en' as const }
+    const snapshot = await bootstrap({ ...db.options, defaultSettings: english })
+    const profile = snapshot.profiles.profiles['profile-id']
+    expect(profile.meta.name).toBe('Default')
+    expect(profile.prefs.language).toBe('system')
   })
 })
