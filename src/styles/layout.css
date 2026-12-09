@@ -146,7 +146,7 @@
   @media (max-width: 639px) { .grid { --mnt-effective-icon: min(var(--mnt-icon-size), 64px); --mnt-grid-columns: min(var(--mnt-columns), var(--mnt-item-count), 4); } }
 
   @media (pointer: coarse) {
-    .settings-button, .search button, .mnt-widget-toolbar button, .mnt-weather-refresh {
+    .settings-button, .wb-edge-accent, .search button, .mnt-widget-toolbar button, .mnt-weather-refresh {
       min-width: 44px; min-height: 44px;
     }
     .mnt-widget-toolbar button { width: 44px; height: 44px; }

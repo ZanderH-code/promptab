@@ -167,7 +167,7 @@ export function ProfileWidgets(props: Props) {
           case 'clock': return frame(<ClockBlock widget={widget} language={language} onContextMenu={event => props.onContextMenu(event, 'clock')} theme={profile.theme} custom={profile.custom} t={t} />)
           case 'date': return frame(<DateBlock widget={widget} language={language} onContextMenu={event => props.onContextMenu(event, 'clock')} />)
           case 'search': {
-            const finds = !!widget.props.findBookmarks && findsBookmarks
+            const finds = widget.props.findBookmarks !== false && findsBookmarks
             return frame(<Search template={searchTemplate} engineName={widget.props.namePlaceholder ? searchEngine?.name : undefined} onFind={finds ? setFind : undefined} findQuery={finds ? find : undefined} openInNewTab={profile.prefs.openSearchInNewTab} shortcutsEnabled={profile.prefs.keyboardShortcuts} t={t} onError={props.onError} onContextMenu={event => props.onContextMenu(event, 'search')} />)
           }
           case 'bookmarks': {
