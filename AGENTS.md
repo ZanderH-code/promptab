@@ -13,7 +13,7 @@ Promptab is a local-first new tab extension (Chromium, Edge, Firefox) plus a sta
 ## Commands & checks
 
 - `npm run dev` — local dev server.
-- `npm run check` — full local gate matching CI `verify` (docs, gallery, ESLint, Vitest + property invariants, `eval:replay` release gate, `tsc` for app and tools, extension + web builds). Run before handing off.
+- `npm run check` — full local gate matching CI `verify` (docs, gallery, ESLint, knip dead-code check, Vitest + property invariants, `eval:replay` release gate, `tsc` for app and tools, extension + web builds). Run before handing off.
 - `npm run verify:ui` — headless Chromium check (`/` & `/#safe`, desktop + mobile screenshots in `.artifacts/ui-verify/`). Inspect screenshots after UI edits; `npm run hooks:install` enables the pre-push UI hook.
 - Browser E2E & size budget: `npm run test:e2e`, `npm run test:firefox` (for browser-API edits), and `npx playwright test e2e/startup-performance.spec.ts -g "480 KB"`. Startup JS must stay under 480,000 bytes — never raise the budget, free space first.
 

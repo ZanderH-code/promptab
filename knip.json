@@ -1,0 +1,14 @@
+{
+  "$schema": "https://unpkg.com/knip@6/schema.json",
+  "entry": [
+    "public/theme-bootstrap.js",
+    "src/pwa-register.ts",
+    "docs/docs/docs.js",
+    "docs/gallery/gallery.js",
+    "scripts/capture-original-showcase.mjs",
+    "scripts/favicon-matrix.ts",
+    "scripts/probe-brand-coverage.mjs"
+  ],
+  "ignore": ["scripts/*.d.mts"],
+  "ignoreBinaries": ["ffmpeg"]
+}
