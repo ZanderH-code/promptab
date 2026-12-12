@@ -100,7 +100,7 @@ test('keyboard moves a bookmark to another group and supports undo', async ({ pa
   await expect(target).toBeFocused()
   await page.keyboard.press('Enter')
   const folder = page.locator('button.mnt-folder[data-folder="b"]')
-  await expect(folder).toHaveAccessibleName(/Open folder Second with 2 websites|打开分组 Second，包含 2 个网站/)
+  await expect(folder).toHaveAccessibleName(/Open folder Second with 2 websites|打开文件夹 Second，包含 2 个网站/)
   await expect(folder).toBeFocused()
   await page.keyboard.press('Control+z')
   await expect(page.locator('.bookmarks > div').filter({ hasText: 'First' }).locator('.shortcut').filter({ hasText: 'One' })).toBeVisible()
