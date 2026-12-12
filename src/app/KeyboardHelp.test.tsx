@@ -27,13 +27,13 @@ it('traps focus and restores it after Escape or backdrop dismissal', () => {
 
 it('closes only when clicking the backdrop and renders Chinese labels', () => {
   const close = vi.fn()
-  const { container } = render(<KeyboardHelp t={key => translate('zh-CN', key)} onClose={close} />)
+  render(<KeyboardHelp t={key => translate('zh-CN', key)} onClose={close} />)
   const dialog = screen.getByRole('dialog')
   expect(dialog.querySelectorAll('kbd')).toHaveLength(7)
   expect([...dialog.querySelectorAll('kbd')].map(node => node.textContent)).toContain('Shift+F10')
   expect([...dialog.querySelectorAll('kbd')].map(node => node.textContent)).not.toContain('E')
-  fireEvent.click(dialog)
+  fireEvent.mouseDown(dialog)
   expect(close).not.toHaveBeenCalled()
-  fireEvent.click(container.querySelector('.modal-backdrop')!)
+  fireEvent.mouseDown(document.querySelector('.modal-backdrop')!)
   expect(close).toHaveBeenCalledTimes(1)
 })

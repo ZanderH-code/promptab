@@ -321,7 +321,7 @@ test('the websites section has no button that switches the page into another mod
   // The page itself is the editor now: no button sends it into a separate mode.
   await expect(page.getByRole('button', { name: 'Edit websites', exact: true })).toHaveCount(0)
   await expect(page.getByRole('navigation', { name: 'Desktop editing tools' })).toHaveCount(0)
-  await expect(page.getByText('Right-click a website, a group title or the page to add, reorder or remove websites. This section controls how they look.')).toBeVisible()
+  await expect(page.getByText('Right-click a website, group or the page to reorder or edit on the canvas.')).toBeVisible()
 
   expect(errors).toEqual([])
 })
@@ -1193,7 +1193,7 @@ test('range hints describe their sliders for screen readers', async ({ page }) =
   await describe('Overlay opacity', 'Darkens the page behind the content.')
   await expect(page.getByRole('spinbutton', { name: 'Overlay opacity value', exact: true }).first()).toHaveAccessibleDescription('Darkens the page behind the content.')
   await describe('Vignette', 'Darkens the corners of the image.')
-  await describe('Grayscale', 'Removes colour from the image.')
+  await describe('Grayscale', 'Removes color from the image.')
   await describe('Image zoom', 'Scales the image inside its frame.')
 
   // A range without a hint has no description.

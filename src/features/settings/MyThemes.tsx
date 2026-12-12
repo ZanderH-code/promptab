@@ -5,7 +5,7 @@ import { MAX_SAVED_THEMES } from '../../core/themes/limits'
 import { createAppThemeLibrary } from '../../app/useSettings'
 import { useConfirm } from './ConfirmDialog'
 import type { Ctx } from './rows/shared'
-import { downloadJson } from '../../ui/download'
+import { downloadJson, themePackFilename } from '../../ui/download'
 import '../../i18n/lazy'
 
 export function MyThemes({ ctx }: { ctx: Ctx }) {
@@ -58,8 +58,7 @@ export function MyThemes({ ctx }: { ctx: Ctx }) {
   }
 
   function exportTheme(theme: SavedTheme) {
-    const slug = theme.name.toLowerCase().normalize('NFKD').replace(/[̀-ͯ]/g, '').replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '') || 'theme'
-    downloadJson(theme.pack, `${slug}.theme-pack.json`)
+    downloadJson(theme.pack, themePackFilename(theme.name))
   }
 
   return <section className="sd-theme-library" aria-labelledby="my-themes-title">

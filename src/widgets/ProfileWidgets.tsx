@@ -141,11 +141,11 @@ export function ProfileWidgets(props: Props) {
   }, [profile.meta.id])
   const clearFind = () => { setFind(''); document.querySelector<HTMLInputElement>('.mnt-search-input')?.focus() }
   const findsBookmarks = profile.widgets.some(widget => widget.type === 'bookmarks' && !widget.hidden)
-  // The filter follows the search box only while it finds; turning finding off must not leave a filter the box no longer shows.
   const finding = findsBookmarks && profile.widgets.some(widget => widget.type === 'search' && !widget.hidden && widget.props.findBookmarks !== false)
   const query = finding ? find.trim().toLowerCase() : ''
   const matches = (item: { name: string; url: string }) => item.name.toLowerCase().includes(query) || item.url.toLowerCase().includes(query)
   const groups = query ? profile.bookmarks.groups.map(group => ({ ...group, collapsed: false, items: group.items.filter(matches) })).filter(group => group.items.length) : profile.bookmarks.groups
+  const template = detectTemplate(profile)
   const toolbar = (widget: Extract<Widget, { type: 'toolbar' }>) => {
     const buttons = widget.props.style === 'buttons'
     const icon = (path: keyof typeof FILLED, fallback: ReactNode) => buttons ? <svg viewBox="0 0 24 24" width="1em" height="1em"><path fill="currentColor" d={FILLED[path]} /></svg> : fallback
@@ -154,14 +154,14 @@ export function ProfileWidgets(props: Props) {
         ? <label key={action} className="mnt-toolbar-accent" title={t('toolbar.accent')}><input type="color" className="visually-hidden" aria-label={t('toolbar.accent')} value={palette.accent} onChange={event => props.onAccent?.(event.target.value)} /><span className="mnt-accent-dot" aria-hidden="true" /></label>
         : action === 'add'
         ? <button type="button" key={action} aria-label={t('shortcuts.add')} onClick={() => props.onAdd()}><span aria-hidden="true">{icon('add', '＋')}</span></button>
-          : <button type="button" key={action} className={detectTemplate(profile) === 'banner' ? 'mnt-settings-entry mnt-banner-settings' : 'mnt-settings-entry'} aria-label={t('settings.open')} onClick={() => props.onOpenSettings()}><span aria-hidden="true">{icon('settings', <SettingsIcon size={20} strokeWidth={1.5} />)}</span></button>)}
+          : <button type="button" key={action} className={template === 'banner' ? 'mnt-settings-entry mnt-banner-settings' : 'mnt-settings-entry'} aria-label={t('settings.open')} onClick={() => props.onOpenSettings()}><span aria-hidden="true">{icon('settings', <SettingsIcon size={20} strokeWidth={1.5} />)}</span></button>)}
     </div>
   }
   // Corner toolbars sit outside the grid so area panels (blur, transforms) cannot trap their fixed position.
   const corners = profile.widgets.filter((widget): widget is Extract<Widget, { type: 'toolbar' }> => widget.type === 'toolbar' && !widget.hidden && !!widget.props.corner)
   const legacyStacked = profile.layout.areas.length === 2 && profile.layout.areas[0] === 'overview' && profile.layout.areas[1] === 'bookmarks'
-  return <>{corners.map(widget => <div key={widget.id} className="mnt-widget mnt-widget-frame mnt-corner-toolbar" data-widget-id={widget.id} data-widget="toolbar" data-corner={widget.props.corner} style={{ '--mnt-widget-size': widget.props.size ?? 1 } as CSSProperties}>{toolbar(widget)}</div>)}<section className={`desktop mnt-layout${legacyStacked ? ' layout-stacked' : ''}`} data-layout-template={detectTemplate(profile)} style={gridStyle(grid, profile.layout.contentWidth, profile.layout.gap)} data-breakpoint={breakpoint}>
-    {names.map(name => <div key={name} className="mnt-area" data-area={name} style={{ gridArea: name, ...areaStyle(profile.layout.areaStyles?.[name], palette), ...(detectTemplate(profile) === 'banner' && name === 'banner' ? { display: 'flex', paddingInline: '6%' } : {}) }}>
+  return <>{corners.map(widget => <div key={widget.id} className="mnt-widget mnt-widget-frame mnt-corner-toolbar" data-widget-id={widget.id} data-widget="toolbar" data-corner={widget.props.corner} style={{ '--mnt-widget-size': widget.props.size ?? 1 } as CSSProperties}>{toolbar(widget)}</div>)}<section className={`desktop mnt-layout${legacyStacked ? ' layout-stacked' : ''}`} data-layout-template={template} style={gridStyle(grid, profile.layout.contentWidth, profile.layout.gap)} data-breakpoint={breakpoint}>
+    {names.map(name => <div key={name} className="mnt-area" data-area={name} style={{ gridArea: name, ...areaStyle(profile.layout.areaStyles?.[name], palette), ...(template === 'banner' && name === 'banner' ? { display: 'flex', paddingInline: '6%' } : {}) }}>
       {widgetsIn(profile.widgets, name).map(widget => {
         const common = { '--mnt-widget-size': widget.props.size ?? 1, ...(widget.props.align ? { textAlign: widget.props.align } : {}) } as CSSProperties
         const frame = (child: ReactNode) => <div key={widget.id} className="mnt-widget mnt-widget-frame" data-widget-id={widget.id} data-widget={widget.type} data-show-url={widget.type === 'bookmarks' && widget.props.showUrl ? '' : undefined} data-align={widget.props.align} style={common}>{child}</div>

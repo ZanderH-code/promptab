@@ -1,0 +1,102 @@
+@layer widgets {
+  .dropdown-trigger {
+    display: inline-flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 18px;
+    min-width: 136px;
+    max-width: 65%;
+    height: 40px;
+    padding: 0 12px 0 14px;
+    border: 1px solid var(--mnt-border-strong);
+    border-radius: 10px;
+    color: var(--mnt-text);
+    background: var(--mnt-surface-hover);
+    font: inherit;
+    cursor: pointer;
+  }
+
+  .dropdown-trigger:hover,.dropdown-trigger[data-state=open] {
+    border-color: var(--mnt-accent);
+    background: var(--mnt-surface-active);
+  }
+
+  .dropdown-trigger:focus-visible {
+    outline: 2px solid var(--mnt-accent);
+    outline-offset: 2px;
+  }
+
+  .dropdown-wide {
+    width: 100%;
+    max-width: none;
+  }
+
+  .dropdown-chevron {
+    color: var(--mnt-accent-text);
+    font-size: 19px;
+    line-height: 1;
+    transition: transform .15s;
+  }
+
+  .dropdown-trigger[data-state=open] .dropdown-chevron {
+    transform: rotate(180deg);
+  }
+
+  .dropdown-content {
+    z-index: var(--mnt-z-dialog);
+    min-width: var(--radix-select-trigger-width);
+    max-height: var(--radix-select-content-available-height);
+    overflow: hidden;
+    border: 1px solid var(--mnt-border-strong);
+    border-radius: 12px;
+    background: var(--mnt-surface);
+    color: var(--mnt-text);
+    box-shadow: 0 16px 40px var(--mnt-shadow-color);
+  }
+
+  .dropdown-viewport {
+    padding: 5px;
+  }
+
+  .dropdown-item {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 22px;
+    min-height: 38px;
+    padding: 0 10px;
+    border-radius: 7px;
+    font-size: 13px;
+    outline: 0;
+    cursor: pointer;
+    user-select: none;
+  }
+
+  .dropdown-item[data-highlighted] {
+    background: var(--mnt-accent-soft);
+  }
+
+  .dropdown-item[data-state=checked] {
+    color: var(--mnt-accent-text);
+  }
+
+  .dropdown-check {
+    font-size: 14px;
+  }
+
+  .dropdown-content.wb-dropdown-content {
+    border-color: var(--wb-border-strong);
+    background: var(--wb-surface);
+    color: var(--wb-text);
+    box-shadow: 0 16px 40px var(--wb-shadow);
+    font-family: var(--wb-font-sans);
+  }
+
+  .dropdown-content.wb-dropdown-content .dropdown-item[data-highlighted] {
+    background: var(--wb-surface-2);
+  }
+
+  .dropdown-content.wb-dropdown-content .dropdown-item[data-state=checked] {
+    color: var(--wb-accent-text, var(--wb-accent));
+  }
+}

@@ -1,4 +1,5 @@
-import { useEffect, useRef } from 'react'
+import { useEffect, useId, useRef } from 'react'
+import { createPortal } from 'react-dom'
 import type { Translate } from '../i18n'
 import '../i18n/lazy'
 
@@ -8,6 +9,7 @@ const shortcuts = [
 ] as const
 
 export function KeyboardHelp({ t, onClose }: { t: Translate; onClose: () => void }) {
+  const titleId = useId()
   const closeButton = useRef<HTMLButtonElement>(null)
   useEffect(() => {
     const previous = document.activeElement instanceof HTMLElement ? document.activeElement : null
@@ -15,14 +17,14 @@ export function KeyboardHelp({ t, onClose }: { t: Translate; onClose: () => void
     return () => { if (previous?.isConnected) previous.focus() }
   }, [])
 
-  return <div className="modal-backdrop" onClick={event => { if (event.target === event.currentTarget) onClose() }}>
-    <div className="modal keyboard-help" role="dialog" aria-modal="true" aria-labelledby="keyboard-help-title" onKeyDown={event => {
+  return createPortal(<div className="modal-backdrop" onMouseDown={event => { if (event.target === event.currentTarget) onClose() }}>
+    <div className="modal keyboard-help" role="dialog" aria-modal="true" aria-labelledby={titleId} onKeyDown={event => {
       if (event.key === 'Escape') { event.stopPropagation(); onClose() }
       else if (event.key === 'Tab') { event.preventDefault(); closeButton.current?.focus() }
     }}>
-      <h2 id="keyboard-help-title">{t('keyboard.helpTitle')}</h2>
+      <h2 id={titleId}>{t('keyboard.helpTitle')}</h2>
       <ul className="keyboard-help-list">{shortcuts.map(([key, label]) => <li key={label}><kbd>{key}</kbd><span>{t(label)}</span></li>)}</ul>
       <div className="keyboard-help-actions"><button ref={closeButton} type="button" className="sd-button" onClick={onClose}>{t('common.close')}</button></div>
     </div>
-  </div>
+  </div>, document.body)
 }

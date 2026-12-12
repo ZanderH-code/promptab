@@ -1,4 +1,5 @@
 import { useRef, useState } from 'react'
+import { MAX_BACKUP_JSON_CHARS } from '../../core/backup-v2'
 import { parseNightTabBackup } from '../../core/nighttab/import'
 import type { MessageKey } from '../../i18n'
 import { useConfirm } from './ConfirmDialog'
@@ -18,6 +19,7 @@ export function NightTabImport({ ctx }: { ctx: Ctx }) {
     setStatus(null)
     setWarnings([])
     try {
+      if (file.size > MAX_BACKUP_JSON_CHARS) { setStatus('nighttab.invalid'); return }
       const result = parseNightTabBackup(await file.text(), ctx.profile)
       const summary = ctx.t('nighttab.confirmImport', { count: result.count, groups: result.profile.bookmarks.groups.length - ctx.profile.bookmarks.groups.length, warnings: result.warnings.length })
       if (!(await confirm({ title: summary, confirmLabel: ctx.t('common.continue'), cancelLabel: ctx.t('common.cancel'), danger: true }))) return

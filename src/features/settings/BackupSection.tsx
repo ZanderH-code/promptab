@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState, type DragEvent } from 'react'
+import '../../styles/backup.css'
 import { Download, FolderOpen, RefreshCw, Upload } from 'lucide-react'
 import type { Settings } from '../../core/model'
 import { MAX_BACKUP_JSON_CHARS, type BackupProfileSelection, type BookmarkMergeMode } from '../../core/backup-v2'

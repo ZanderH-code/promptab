@@ -133,7 +133,7 @@ export function Gallery({ ctx, profile, onSelect }: { ctx: Ctx; profile: Profile
           <span className="sd-preset-name" data-user-content>{item.name}</span>
         </button>
         <p data-user-content>{item.author} · {item.tags.join(' · ')}</p>
-        <p>{t('gallery.prompt')}: <span data-user-content>{item.prompt[ctx.s.language]}</span></p>
+        <p>{t('gallery.prompt')}<span data-user-content>{item.prompt[ctx.s.language]}</span></p>
         <button type="button" className="sd-button" onClick={() => { void navigator.clipboard.writeText(item.prompt[ctx.s.language]).then(() => setCopied(item.id)).catch(() => ctx.onError({ key: 'ai.copyFailed' })) }}>{t('gallery.copy')}</button>
         {copied === item.id && <span role="status">{t('gallery.copied')}</span>}
       </article>

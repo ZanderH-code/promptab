@@ -1,4 +1,5 @@
 import { useEffect, useId, useRef, useState } from 'react'
+import '../../styles/backup.css'
 import { useStore } from 'zustand'
 import type { StoreApi } from 'zustand/vanilla'
 import type { Language, Translate } from '../../i18n'

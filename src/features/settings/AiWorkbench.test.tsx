@@ -173,7 +173,7 @@ describe('AI workbench flow', () => {
     }
     const ctx = { store: { getState: () => state }, s: { ...defaults, language: 'en' }, t: (key: MessageKey, params?: MessageParams) => translate('en', key, params), mode: 'dark', onError: vi.fn() } as unknown as Ctx
     render(<AiWorkbench ctx={ctx} />)
-    const strip = screen.getByRole('group', { name: 'Recent snapshots (click to restore)' })
+    const strip = screen.getByRole('group', { name: 'Recent snapshots' })
     fireEvent.click(within(strip).getByRole('button', { name: /Theme/i }))
     expect(restoreSnapshot).toHaveBeenCalledWith(profile.meta.id, 'snap-1')
   })

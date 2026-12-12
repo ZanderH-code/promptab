@@ -1,7 +1,8 @@
 import { useMessagesVersion } from '../../i18n/useMessages'
 import '../../i18n/ai'
 import '../../i18n/lazy'
-import { lazy, Suspense, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
+import { lazy, Suspense, useEffect, useId, useMemo, useRef, useState, type ReactNode } from 'react'
+import { createPortal } from 'react-dom'
 const Gallery = lazy(() => import('./Gallery').then(m => ({ default: m.Gallery })))
 import { analyzeCandidate } from '../../core/ai/analyze'
 import { applyPack, exportThemePack } from '../../core/ai/apply'
@@ -17,11 +18,10 @@ import { useAiState } from './aiState'
 import { ByokFields, useAiConnection } from './ByokPanel'
 import { Segmented, Toggle } from './controls'
 import type { Ctx } from './rows'
-import { downloadJson } from '../../ui/download'
+import { downloadJson, themePackFilename } from '../../ui/download'
 
 const MAX_REPLY_BYTES = 512 * 1024
 const PART_LABELS: Record<PackPart, MessageKey> = { theme: 'ai.part.theme', background: 'ai.part.background', css: 'ai.part.css', layout: 'ai.part.layout', widgets: 'ai.part.widgets' }
-/** Starting points for people who do not know what to ask for; each adds a phrase to the request. */
 const IDEAS: MessageKey[] = ['ai.idea.paper', 'ai.idea.minimal', 'ai.idea.glass', 'ai.idea.contrast', 'ai.idea.terminal', 'ai.idea.gradient']
 
 function markDynamicText(text: string, values: string[]): ReactNode {
@@ -43,11 +43,6 @@ function warningContent(t: Ctx['t'], warning: Parameters<typeof warningText>[1])
   return markDynamicText(text, values)
 }
 
-function themeFilename(name: string) {
-  const slug = name.toLowerCase().normalize('NFKD').replace(/[̀-ͯ]/g, '').replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '')
-  return `${slug || 'theme'}.theme-pack.json`
-}
-
 function gallerySubmissionUrl(name: string) {
   const params = new URLSearchParams({ template: 'theme_submission.yml', title: `[Theme]: ${name}` })
   return `https://github.com/zanderh-code/promptab/issues/new?${params}`
@@ -55,6 +50,7 @@ function gallerySubmissionUrl(name: string) {
 
 export function AiWorkbench({ ctx }: { ctx: Ctx }) {
   useMessagesVersion()
+  const exportTitleId = useId()
   const { t, store, onError } = ctx
   const [state, set] = useAiState()
   const connection = useAiConnection()
@@ -91,7 +87,7 @@ export function AiWorkbench({ ctx }: { ctx: Ctx }) {
 
   function downloadTheme() {
     const pack = createExportPack()
-    downloadJson(pack, themeFilename(pack.meta?.name ?? ''))
+    downloadJson(pack, themePackFilename(pack.meta?.name ?? ''))
     markExported(pack.meta?.name ?? t('ai.defaultName'))
   }
 
@@ -461,16 +457,16 @@ export function AiWorkbench({ ctx }: { ctx: Ctx }) {
         </details>
       </section>
 
-      {exportOpen && <div className="modal-backdrop" onClick={event => { if (event.target === event.currentTarget) closeExport() }}>
-        <div className="modal" role="dialog" aria-modal="true" aria-labelledby="theme-export-title" onKeyDown={event => {
+      {exportOpen && createPortal(<div className="modal-backdrop" onMouseDown={event => { if (event.target === event.currentTarget) closeExport() }}>
+        <div className="modal" role="dialog" aria-modal="true" aria-labelledby={exportTitleId} onKeyDown={event => {
           if (event.key === 'Escape') { event.stopPropagation(); closeExport() }
           if (event.key === 'Tab') {
-            const controls = Array.from(event.currentTarget.querySelectorAll<HTMLElement>('input:not(:disabled), button:not(:disabled)'))
+            const controls = Array.from(event.currentTarget.querySelectorAll<HTMLElement>('a[href], input:not(:disabled), button:not(:disabled)'))
             if (event.shiftKey && document.activeElement === controls[0]) { event.preventDefault(); controls.at(-1)?.focus() }
             else if (!event.shiftKey && document.activeElement === controls.at(-1)) { event.preventDefault(); controls[0]?.focus() }
           }
         }}>
-          <h3 id="theme-export-title">{t('ai.exportTitle')}</h3>
+          <h3 id={exportTitleId}>{t('ai.exportTitle')}</h3>
           <p className="sd-hint">{t('ai.exportAssetsWarning')}</p>
           {active.custom.css.trim() !== '' && <p className="sd-hint">{t('ai.exportCssWarning')}</p>}
           {removedCssDeclarations > 0 && <p className="sd-hint">{t('ai.exportCssRemoved', { count: removedCssDeclarations })}</p>}
@@ -482,7 +478,7 @@ export function AiWorkbench({ ctx }: { ctx: Ctx }) {
           </div>
           {exportComplete && <div className="sd-hint"><p>{t('ai.submitGalleryHint')}</p><a href={gallerySubmissionUrl(exportedName)} target="_blank" rel="noreferrer">{t('ai.submitGallery')}</a></div>}
         </div>
-      </div>}
+      </div>, document.body)}
     </div>
   )
 }

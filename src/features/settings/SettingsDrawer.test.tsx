@@ -167,7 +167,7 @@ describe('SettingsDrawer tabs', () => {
   it('pluralizes the website count and points people to the page for edits', () => {
     setup()
     fireEvent.click(screen.getByRole('tab', { name: 'Canvas & Widgets' }))
-    expect(screen.getByText('Right-click a website, a group title or the page to add, reorder or remove websites. This section controls how they look.')).toBeInTheDocument()
+    expect(screen.getByText('Right-click a website, group or the page to reorder or edit on the canvas.')).toBeInTheDocument()
     expect(screen.getByText('1 website')).toBeInTheDocument()
     expect(screen.queryByText('1 websites')).toBeNull()
 
@@ -202,7 +202,7 @@ describe('SettingsDrawer tabs', () => {
     profile.bookmarks.groups[0].items = [structuredClone(STARTER_SITES[0]), { ...STARTER_SITES[1], name: 'My Gmail' }]
     const props = setup({ profile })
     fireEvent.click(screen.getByRole('tab', { name: 'Backup & Safety' }))
-    fireEvent.click(screen.getByRole('button', { name: 'Remove starter sites' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Remove starter websites' }))
     const { next, kind } = lastUpdate(props)
     expect(kind).toBe('import')
     expect(next.bookmarks.groups[0].items).toEqual([{ ...STARTER_SITES[1], name: 'My Gmail' }])

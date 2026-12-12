@@ -56,17 +56,16 @@ test('keyboard: the websites come before the settings handle, and the accent swa
     return element?.closest('a.mnt-link') ? `site:${(element.closest('a') as HTMLAnchorElement).href}` : element?.getAttribute('aria-label') ?? element?.tagName ?? ''
   })
   const stops: string[] = []
-  for (let presses = 0; presses < 40 && !stops.includes('Accent colour'); presses++) {
+  for (let presses = 0; presses < 40 && !stops.includes('Accent color'); presses++) {
     await page.keyboard.press('Tab')
     stops.push(await focused())
   }
   const firstSite = stops.findIndex(stop => stop.startsWith('site:'))
   const settings = stops.indexOf('Open settings')
-  const swatch = stops.indexOf('Accent colour')
+  const swatch = stops.indexOf('Accent color')
   expect(firstSite).toBeGreaterThanOrEqual(0)
   expect(settings).toBeGreaterThan(stops.findLastIndex(stop => stop.startsWith('site:')))
   expect(swatch).toBe(settings + 1)
-  // Focus reveals the handle, so the swatch is visible when the keyboard lands on it.
   await expect(page.locator('.wb-edge-handle')).toHaveCSS('opacity', '1')
 })
 

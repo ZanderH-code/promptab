@@ -1,7 +1,7 @@
 import { flushSync } from 'react-dom'
 
 /** True when the person asked for less motion, in the app or in their system settings. */
-function prefersReducedMotion(): boolean {
+export function prefersReducedMotion(): boolean {
   const setting = document.documentElement.dataset.reduceMotion
   if (setting === 'on') return true
   if (setting === 'off') return false

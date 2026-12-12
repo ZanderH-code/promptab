@@ -9,7 +9,7 @@ export function aboutItems(ctx: Ctx): Item[] {
   return [
     {
       id: 'about-card',
-      keys: ['settings.language', 'settings.languageSystem', 'settings.pageTitle', 'settings.hint.pageTitle', 'settings.keyboardShortcuts', 'settings.about', 'settings.aboutText', 'settings.intro', 'settings.privacy'],
+      keys: ['settings.language', 'settings.languageSystem', 'settings.pageTitle', 'settings.hint.pageTitle', 'settings.keyboardShortcuts', 'settings.about', 'settings.aboutText', 'settings.privacy'],
       words: ['简体中文', 'English', 'language', '语言', 'tab', 'title', '标签页', '标题'],
       node: (
         <section className="wb-card" data-anchor="about" aria-label={t('wb.section.aboutTitle')}>
@@ -46,7 +46,6 @@ export function aboutItems(ctx: Ctx): Item[] {
           />
           <div className="sd-note" style={{ borderTop: '1px solid var(--wb-border)', paddingTop: 10 }}>
             <p>{t('settings.aboutText')}</p>
-            <p>{t('settings.intro')}</p>
             <p><a href="https://zanderh-code.github.io/promptab/privacy/" target="_blank" rel="noopener noreferrer">{t('settings.privacy')}</a></p>
           </div>
         </section>

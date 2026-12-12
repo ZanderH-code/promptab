@@ -6,7 +6,7 @@ const templates = [
   ['左右分区', '"bookmarks overview"'],
   ['顶栏 + 网格', '"overview overview" "bookmarks bookmarks"'],
   ['仅网站', '"bookmarks"'],
-  ['仅时钟/禅模式', '"overview"'],
+  ['仅时钟与日期', '"overview"'],
   ['仪表盘三栏', '"clock clock clock" "date search links" "bookmarks bookmarks bookmarks"'],
   ['左右分区 · 纯图标', '"bookmarks divider overview"'],
   ['顶栏横幅', '"." "banner" "websites"'],

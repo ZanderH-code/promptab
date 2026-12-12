@@ -4,6 +4,19 @@ All notable changes to Promptab are documented here. This project follows [Keep 
 
 ## [Unreleased]
 
+## [0.31.1]
+
+### Changed
+
+- **Lighter startup**: lazy CSS for backups, the website editor, and dropdowns no longer loads on initial paint (-11 KB eager CSS), dead legacy drawer rules are removed, wallpaper open-sequence locks run only when rotation on open is enabled, and layout template detection runs once per render.
+- **Consistent copy and terminology**: standardized US English spelling and Chinese terms/punctuation across the app, removed redundant helper captions and eyebrows, updated the Google Drive sync settings path, and deleted 57 unused i18n keys.
+- **Consistent dialogs and tokens**: portaled the keyboard help and theme export dialogs to `document.body` with `useId()` labels and pointer-down backdrop close, added link traversal to the export dialog focus trap, unified workbench width and icon radius constants, and added a file-size guard to nightTab backup import.
+
+### Fixed
+
+- Changing **Reduce motion** in settings now updates `data-reduce-motion` immediately without waiting for another theme change or reload.
+- Fixed undefined `--mnt-radius-sm` in backup cards, switched raw accent text tokens to contrast-checked `*-accent-text` tokens, and aligned PWA update and folder context-menu `z-index` layers.
+
 ## [0.31.0]
 
 ### Changed

@@ -55,7 +55,7 @@ test('weather searches cities, changes units, caches results, and falls back off
   await expect(page.getByRole('option', { name: 'London, United Kingdom' })).toBeVisible()
   await page.getByRole('option', { name: 'London, United Kingdom' }).click()
   await expect(city).toHaveValue('London, United Kingdom')
-  await expect(page.getByText('已保存「London, United Kingdom」，天气组件会自动加载。')).toBeVisible()
+  await expect(page.getByText('已保存“London, United Kingdom”，天气组件会自动加载。')).toBeVisible()
 
   // Arrow keys and Enter pick from the list too.
   await city.fill('Par')
