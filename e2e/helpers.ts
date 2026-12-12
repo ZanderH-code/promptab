@@ -103,9 +103,9 @@ export async function openTab(page: Page, tab: keyof typeof TAB_GROUP) {
     await expect(disclosure).toHaveAttribute('open', '')
     return
   }
-  if (tab === 'data') {
+  if (group === 'backup') {
     await expect(page.locator('.backup-section')).toBeVisible()
-    return
+    if (tab === 'data') return
   }
   if (tab !== 'canvas' && tab !== 'backup') {
     const anchor = page.locator(`[data-anchor="${tab}"]`)

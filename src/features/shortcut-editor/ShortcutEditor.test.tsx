@@ -178,7 +178,7 @@ it('previews the draft live with the real tile renderer, inert and hidden from a
   expect(link()).toHaveAttribute('data-tile-align', 'top-left')
   fireEvent.click(screen.getByLabelText('Hide name'))
   expect(link()).toHaveAttribute('data-tile-hide-name', '')
-  fireEvent.click(screen.getByLabelText('Own plate colour'))
+  fireEvent.click(screen.getByLabelText('Own plate color'))
   expect(link()?.getAttribute('style')).toContain('--mnt-tile-bg: #123456')
 })
 

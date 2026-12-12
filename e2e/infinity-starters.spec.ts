@@ -22,7 +22,7 @@ test('starter removal and Infinity add, undo and replace', async ({ page }) => {
   const english = await page.locator('html').getAttribute('lang') === 'en'
   const button = (en: string, zh: string) => page.getByRole('button', { name: english ? en : zh, exact: true })
   const undo = () => page.locator('.undo-toast').getByRole('button', { name: /^(撤销|Undo)$/i }).click()
-  await button('Remove starter sites', '移除初始网站').click()
+  await button('Remove starter websites', '移除初始网站').click()
   await expect.poll(() => names(page)).toEqual([])
   await undo()
   await expect.poll(async () => (await names(page)).length).toBe(8)

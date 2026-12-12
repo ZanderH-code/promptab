@@ -8,11 +8,14 @@ import type { ProfileV2 } from '../../core/schema/profile'
 import type { MessageKey, MessageRef, Translate } from '../../i18n'
 import type { ChangeKind } from '../../store/history'
 import type { ProfileStore } from '../../store/profile'
+import '../../styles/backup.css'
 import '../../styles/settings.css'
 import { SearchTermsContext } from './searchHighlight'
 import { TABS, itemsFor, type Ctx, type Item, type TabId } from './rows'
 import { TEMPLATE_LABELS } from './rows/layout'
 import { defaultProfile } from './sectionDefaults'
+import { clampWorkbenchWidth, WB_DEFAULT_WIDTH, WB_MAX_WIDTH, WB_MIN_WIDTH } from './workbenchWidth'
+import { prefersReducedMotion } from '../../ui/motion'
 import '../../i18n/ai'
 import '../../i18n/lazy'
 
@@ -92,11 +95,6 @@ const SECTION_ANCHORS: Record<string, string> = {
   backup: 'safety',
   about: 'about',
 }
-
-const WB_MIN_WIDTH = 360
-const WB_MAX_WIDTH = 560
-const WB_DEFAULT_WIDTH = 430
-const clampWorkbenchWidth = (width: number) => Math.min(WB_MAX_WIDTH, Math.max(WB_MIN_WIDTH, Math.round(width)))
 
 const WIDE_QUERY = '(min-width: 1024px)'
 const subscribeWide = (onChange: () => void) => {
@@ -242,8 +240,7 @@ export function SettingsDrawer({
         if (tries-- > 0) raf = requestAnimationFrame(scrollToAnchor)
         return
       }
-      const reduceMotion = profile.prefs.reduceMotion === 'on' || (profile.prefs.reduceMotion !== 'off' && typeof window.matchMedia === 'function' && window.matchMedia('(prefers-reduced-motion: reduce)').matches)
-      target.scrollIntoView?.({ block: 'start', behavior: reduceMotion ? 'auto' : 'smooth' })
+      target.scrollIntoView?.({ block: 'start', behavior: prefersReducedMotion() ? 'auto' : 'smooth' })
     }
     raf = requestAnimationFrame(scrollToAnchor)
     return () => cancelAnimationFrame(raf)

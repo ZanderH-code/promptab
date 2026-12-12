@@ -1,7 +1,7 @@
 import { PanelRight, Shield, X } from 'lucide-react'
 import { lazy, memo, Suspense, useCallback, useEffect, useMemo, useRef, useState, type ComponentProps, type CSSProperties, type FormEvent, type PointerEvent as ReactPointerEvent } from 'react'
 import type { ProfileV2 } from '../core/schema/profile'
-import { backgroundStyle, useThemeTokens, wallpaperStyle } from './useTheme'
+import { backgroundStyle, ICON_RADIUS, useThemeTokens, wallpaperStyle } from './useTheme'
 import { defaults, type Settings, type Shortcut } from '../core/model'
 import { finishShortcut } from '../core/shortcut'
 import { browserLanguage, toMessageRef, translate, type MessageKey, type MessageParams } from '../i18n'
@@ -15,6 +15,8 @@ import { loadEngine } from '../widgets/gesture/store'
 import type { GroupDialogState } from '../widgets/GroupDialog'
 import type { MenuActions, MenuState, MenuTarget } from './menus'
 import { Banners, PreviewBanner, SafeModeBanner } from '../features/banners/Banners'
+import { prefersReducedMotion } from '../ui/motion'
+import { clampWorkbenchWidth, WB_DEFAULT_WIDTH, WB_MAX_WIDTH, WB_MIN_WIDTH } from '../features/settings/workbenchWidth'
 import { useSafeMode } from './safeMode'
 import { assets, createAppProfileStorage, createAppThemeLibrary, useSettings } from './useSettings'
 import { useAssetFonts } from './useAssetFonts'
@@ -32,16 +34,11 @@ const ShortcutEditor = lazy(() => import('../features/shortcut-editor/ShortcutEd
 const WallpaperVideo = lazy(() => import('../features/wallpaper/WallpaperVideo').then(m => ({ default: m.WallpaperVideo })))
 
 
-/** Widgets re-render only when their data changes, not whenever a menu, dialog or banner in App does. */
 const Widgets = memo(ProfileWidgets)
 const WIDGET_HANDLERS = ['onOnboardingAction', 'onContextMenu', 'onGroups', 'onGroupContextMenu', 'onOpenAll', 'onAdd', 'onBookmarkContextMenu', 'onCloseMenu', 'onOpenSettings', 'onAccent', 'onWidgetChange'] as const
 type WidgetHandlers = Required<Pick<ComponentProps<typeof ProfileWidgets>, typeof WIDGET_HANDLERS[number]>>
 
-const ICON_RADIUS = { circle: '50%', rounded: '24%', square: '4px' } as const
 const WB_WIDTH_KEY = 'promptab.workbench.width'
-const WB_DEFAULT_WIDTH = 430
-const WB_MIN_WIDTH = 360
-const WB_MAX_WIDTH = 560
 const BG_LONG_PRESS_EXCLUDED = 'a, button, input, textarea, select, [contenteditable]:not([contenteditable="false"]), [role="menu"], [role="dialog"], [data-sortable-id], .mnt-group-title, .mnt-folder-menu-trigger, [data-widget="clock"], [data-widget="search"], [data-widget="date"], .undo-toast'
 
 function readWorkbenchWidth(): number {
@@ -327,8 +324,7 @@ export default function App() {
     if (onboardingStep.current === 'theme' || onboardingStep.current === 'ai') dismissOnboarding()
     else onboardingStep.current = null
     clearTimeout(closeTimer.current)
-    const reduceMotion = profile?.prefs.reduceMotion === 'on' || (profile?.prefs.reduceMotion !== 'off' && typeof window.matchMedia === 'function' && window.matchMedia('(prefers-reduced-motion: reduce)').matches)
-    if (reduceMotion) {
+    if (prefersReducedMotion()) {
       setDrawerClosing(false)
       setDrawerRendered(false)
     } else {
@@ -351,7 +347,7 @@ export default function App() {
   }
 
   const updateWorkbenchWidth = (next: number) => {
-    const clamped = Math.min(WB_MAX_WIDTH, Math.max(WB_MIN_WIDTH, Math.round(next)))
+    const clamped = clampWorkbenchWidth(next)
     setWorkbenchWidth(clamped)
     try { localStorage.setItem(WB_WIDTH_KEY, String(clamped)) } catch { /* Storage can be unavailable. */ }
   }

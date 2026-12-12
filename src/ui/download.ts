@@ -15,3 +15,8 @@ function downloadBlob(blob: Blob, filename: string) {
 export function downloadJson(value: unknown, filename: string) {
   downloadBlob(new Blob([typeof value === 'string' ? value : JSON.stringify(value, null, 2)], { type: 'application/json' }), filename)
 }
+
+export function themePackFilename(name: string): string {
+  const slug = name.toLowerCase().normalize('NFKD').replace(/[\u0300-\u036f]/g, '').replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '')
+  return `${slug || 'theme'}.theme-pack.json`
+}

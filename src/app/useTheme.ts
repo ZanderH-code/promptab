@@ -17,7 +17,7 @@ const FONTS: Record<string, string> = {
   outfit: 'Outfit, system-ui, "PingFang SC", "Microsoft YaHei", sans-serif',
 }
 const DENSITY = { compact: 0.8, comfortable: 1, spacious: 1.25 } as const
-const ICON_RADIUS = { circle: '50%', rounded: '24%', square: '4px' } as const
+export const ICON_RADIUS = { circle: '50%', rounded: '24%', square: '4px' } as const
 
 /** A font key, an uploaded font or a plain family list; anything else (brackets, escapes, `;`) falls back to the system stack. */
 export const fontStack = (ref: string) => Object.hasOwn(FONTS, ref) ? FONTS[ref]
@@ -63,8 +63,7 @@ function themeProperties(profile: ProfileV2, mode: ThemeMode, accent = selectedA
 
 /** Writes the resolved theme tokens onto <html>. */
 export function useThemeTokens(latest: ProfileV2 | null, mode: ThemeMode | undefined, cache = true) {
-  // The effect reads only these parts, so edits elsewhere (bookmarks, widgets, CSS) keep the profile it last saw.
-  const inputs = latest ? JSON.stringify([latest.theme, latest.background, latest.custom.variables, latest.custom.values, latest.prefs.accentOnOpen]) : ''
+  const inputs = latest ? JSON.stringify([latest.theme, latest.background, latest.custom.variables, latest.custom.values, latest.prefs.accentOnOpen, latest.prefs.reduceMotion]) : ''
   const profile = useMemo(() => latest, [inputs])
   useLayoutEffect(() => {
     if (!profile || !mode) return

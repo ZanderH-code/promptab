@@ -1,6 +1,5 @@
 @layer widgets {
   .mnt-folder-menu-trigger { display: contents; }
-  .mnt-root:has(.mnt-folder-dialog) .context-menu { z-index: 2147483002; }
   .mnt-folder {
     --mnt-folder-entry-size: calc(var(--mnt-icon-size, 64px) + var(--mnt-space-7, 48px));
     display: flex; flex-direction: column; flex: none; width: min(100%, var(--mnt-folder-entry-size)); min-width: 0; min-height: var(--mnt-folder-entry-size);

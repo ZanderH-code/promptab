@@ -76,4 +76,20 @@ describe('wallpaper preview', () => {
       Object.defineProperty(navigator, 'locks', { configurable: true, value: previousLocks })
     }
   })
+
+  it('skips open-sequence Web Locks when background does not rotate on open', async () => {
+    const request = vi.fn()
+    const previousLocks = navigator.locks
+    Object.defineProperty(navigator, 'locks', { configurable: true, value: { request } })
+    try {
+      const value = await profile()
+      value.background = { type: 'theme', dim: 0 }
+      const rendered = renderHook(() => useWallpaper(value, vi.fn(), vi.fn()))
+      await new Promise(resolve => setTimeout(resolve, 20))
+      expect(request).not.toHaveBeenCalled()
+      rendered.unmount()
+    } finally {
+      Object.defineProperty(navigator, 'locks', { configurable: true, value: previousLocks })
+    }
+  })
 })

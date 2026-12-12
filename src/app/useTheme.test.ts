@@ -78,4 +78,12 @@ describe('first paint theme cache', () => {
     for (const variant of cache.accentVariants) expect(variant.background).toBe(wash(variant.accent))
     expect(cache.background).toBe(wash(first))
   }, 30_000)
+
+  it('updates data-reduce-motion when prefs.reduceMotion changes on the same theme', () => {
+    const initial = profile(backgrounds[0][1])
+    const { rerender } = renderHook(({ value }) => useThemeTokens(value, 'dark'), { initialProps: { value: initial } })
+    expect(document.documentElement.dataset.reduceMotion).toBe('system')
+    rerender({ value: { ...initial, prefs: { ...initial.prefs, reduceMotion: 'on' } } })
+    expect(document.documentElement.dataset.reduceMotion).toBe('on')
+  })
 })

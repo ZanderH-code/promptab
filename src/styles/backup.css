@@ -51,7 +51,7 @@
     margin: var(--mnt-space-3) 0;
     padding: var(--mnt-space-3);
     border: 1px solid var(--mnt-border);
-    border-radius: var(--mnt-radius-sm);
+    border-radius: min(var(--mnt-radius), 8px);
     background: var(--mnt-surface-subtle, var(--mnt-surface));
     font-size: var(--mnt-text-sm);
   }
@@ -67,41 +67,11 @@
     color: var(--mnt-text-muted);
   }
 
-  .backup-dropzone {
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    gap: var(--mnt-space-2);
-    width: 100%;
-    margin-top: var(--mnt-space-3);
-    padding: var(--mnt-space-4) var(--mnt-space-3);
-    border: 1.5px dashed var(--mnt-border);
-    border-radius: var(--mnt-radius-sm);
-    background: transparent;
-    color: var(--mnt-text-muted);
-    font-size: var(--mnt-text-sm);
-    cursor: pointer;
-    text-align: center;
-    transition: border-color .15s ease, background-color .15s ease, color .15s ease;
-  }
-
-  .backup-dropzone:hover,
-  .backup-dropzone[data-dragging='true'] {
-    border-color: var(--mnt-accent);
-    color: var(--mnt-text);
-    background: color-mix(in srgb, var(--mnt-accent) 8%, transparent);
-  }
-
-  .backup-dropzone:disabled {
-    opacity: .5;
-    cursor: wait;
-  }
-
   .backup-preview {
     margin-top: var(--mnt-space-3);
     padding: var(--mnt-space-3);
     border: 1px solid var(--mnt-border);
-    border-radius: var(--mnt-radius-sm);
+    border-radius: min(var(--mnt-radius), 8px);
     background: var(--mnt-surface-subtle, var(--mnt-surface));
   }
 
@@ -124,7 +94,7 @@
     margin: var(--mnt-space-3) 0;
     padding: var(--mnt-space-3);
     border: 1px solid var(--mnt-border);
-    border-radius: var(--mnt-radius-sm);
+    border-radius: min(var(--mnt-radius), 8px);
     background: var(--mnt-surface-subtle, var(--mnt-surface));
     font-size: var(--mnt-text-sm);
   }
@@ -156,7 +126,7 @@
     gap: var(--mnt-space-2);
     padding: var(--mnt-space-2);
     border: 1px solid var(--mnt-border);
-    border-radius: var(--mnt-radius-sm);
+    border-radius: min(var(--mnt-radius), 8px);
     background: var(--mnt-surface);
   }
 
@@ -187,7 +157,7 @@
     font-size: 11px;
     font-weight: 500;
     background: color-mix(in srgb, var(--mnt-accent) 16%, transparent);
-    color: var(--mnt-accent);
+    color: var(--mnt-accent-text);
     white-space: nowrap;
   }
 }

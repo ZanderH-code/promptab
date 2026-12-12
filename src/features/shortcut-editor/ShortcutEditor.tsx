@@ -203,26 +203,20 @@ export function ShortcutEditor({ shortcut, isNew = false, profile, t, onChange, 
   const hint = selected === 'upload'
     ? t('editor.uploadHint')
     : selected === 'text'
-      ? t('editor.textHint')
+      ? ''
       : t(status === 'found' ? 'editor.autoFound' : status === 'loading' ? 'editor.autoLoading' : 'editor.autoMissing')
 
-  // Choosing the brand mode alone stores a slug; the preview shows the automatic icon until a brand is
-  // actually picked, so opening the mode never downloads a brand shard (the catalog stays on search focus).
   const previewItem: Shortcut = shortcut.iconMode === 'brand' && !shortcut.brand ? { ...shortcut, iconMode: undefined } : shortcut
 
   return (
     <div className="modal-backdrop">
       <form ref={form} className="modal shortcut-editor" role="dialog" aria-modal="true" aria-labelledby={titleId} onSubmit={event => onSave(event, isNew ? groupId : undefined)} onKeyDown={onKeyDown}>
         <div className="editor-heading">
-          <div>
-            <span className="editor-kicker">{t('editor.kicker')}</span>
-            <h2 id={titleId}>{t(isNew ? 'shortcuts.add' : 'shortcuts.edit')}</h2>
-          </div>
+          <h2 id={titleId}>{t(isNew ? 'shortcuts.add' : 'shortcuts.edit')}</h2>
           <button type="button" className="editor-close" onClick={onClose} aria-label={t('common.close')}><X size={20} strokeWidth={1.5} aria-hidden="true" /></button>
         </div>
         <div className={`editor-preview mnt-bookmark-${bookmarkStyle}`} data-show-url={showUrl ? '' : undefined} data-preview-span={shortcut.tile?.span}>
           <span className="editor-preview-label">{t('editor.preview')}</span>
-          {/* The real tile renderer, kept out of the tab order and out of the page's navigation. */}
           <div className="editor-preview-stage" inert aria-hidden="true">
             <div className="bookmarks mnt-group">
               <div className="grid">

@@ -178,7 +178,7 @@
   justify-content: center;
   flex-shrink: 0;
   background: var(--wb-accent-soft);
-  color: var(--wb-accent);
+  color: var(--wb-accent-text, var(--wb-accent));
   border: 1px solid var(--wb-accent-border);
 }
 
@@ -231,7 +231,7 @@
 }
 
 .wb-btn-icon.is-accent {
-  color: var(--wb-accent);
+  color: var(--wb-accent-text, var(--wb-accent));
 }
 
 .wb-btn-icon[aria-pressed="true"] {
@@ -1075,7 +1075,7 @@
 
 .sd-ai-notice {
   font-size: 11px;
-  color: var(--wb-accent);
+  color: var(--wb-accent-text, var(--wb-accent));
 }
 .sd-ai-notice:empty {
   display: none;
@@ -1084,7 +1084,7 @@
 .sd-ai-progress {
   position: relative;
   padding-bottom: 6px;
-  color: var(--wb-accent);
+  color: var(--wb-accent-text, var(--wb-accent));
   overflow: hidden;
 }
 
@@ -1876,7 +1876,7 @@ button.sd-grid-block[aria-pressed="true"] {
   border: 0;
   border-radius: 6px;
   background: transparent;
-  color: var(--wb-accent);
+  color: var(--wb-accent-text, var(--wb-accent));
   font: inherit;
   font-size: 12px;
   text-align: left;
@@ -1908,7 +1908,6 @@ button.sd-grid-block[aria-pressed="true"] {
 }
 
 .sd .backup-drop,
-.sd .backup-dropzone,
 .sd .backup-cloud-guide,
 .sd .backup-folder,
 .sd .backup-preview {

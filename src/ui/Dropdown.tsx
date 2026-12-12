@@ -1,5 +1,6 @@
 import { Check, ChevronDown } from 'lucide-react'
 import * as Select from '@radix-ui/react-select'
+import './dropdown.css'
 
 type Option = { value: string; label: string }
 type Props = {

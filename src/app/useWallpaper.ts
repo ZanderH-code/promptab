@@ -43,16 +43,17 @@ export function useWallpaper(profile: ProfileV2 | null, run: Run, onError: (erro
   const [url, setUrl] = useState(() => initialAsset ? readWallpaperPreview(initialAsset) ?? '' : '')
   const [videoUrl, setVideoUrl] = useState('')
   const [posterUrl, setPosterUrl] = useState('')
+  const background = profile?.background
+  const rotation = background?.type === 'image' ? background.rotation : undefined
   const sequencePromise = useRef<Promise<number> | null>(null)
   const [openSequence, setOpenSequence] = useState<number | null>(null)
   useEffect(() => {
+    if (rotation?.interval !== 'open') return
     let alive = true
     sequencePromise.current ??= allocateOpenSequence(navigator.locks)
     void sequencePromise.current.then(value => { if (alive) setOpenSequence(value) })
     return () => { alive = false }
-  }, [])
-  const background = profile?.background
-  const rotation = background?.type === 'image' ? background.rotation : undefined
+  }, [rotation?.interval])
   const [, setRotationTick] = useState(0)
   useEffect(() => {
     if (!rotation || rotation.interval === 'open') return
@@ -81,6 +82,10 @@ export function useWallpaper(profile: ProfileV2 | null, run: Run, onError: (erro
 
   useEffect(() => {
     let alive = true, imageObjectUrl = '', videoObjectUrl = '', posterObjectUrl = ''
+    if (!imageReference && !videoReference && !posterReference) {
+      setUrl(''); setVideoUrl(''); setPosterUrl('')
+      return
+    }
     const preview = imageReference ? readWallpaperPreview(imageReference) : null
     setUrl(preview ?? '')
     setVideoUrl(''); setPosterUrl('')

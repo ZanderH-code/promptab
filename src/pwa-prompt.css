@@ -1,6 +1,6 @@
 .pwa-update-prompt {
   position: fixed;
-  z-index: 10000;
+  z-index: var(--mnt-z-toast);
   inset: auto 16px 16px auto;
   border: 1px solid var(--mnt-border-strong);
   border-radius: 999px;
