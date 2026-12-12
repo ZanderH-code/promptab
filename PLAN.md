@@ -1,5 +1,9 @@
 # Promptab：产品与实施计划 v2
 
+## Release status — 0.31.1
+
+0.31.1 is an optimization and consistency release: fixed `prefs.reduceMotion` missing from `useThemeTokens` memo inputs, gated wallpaper open-sequence Web Locks and empty asset loads, split lazy CSS (backup, website editor, dropdown) out of startup `index.css` (-11 KB) and deleted dead `.drawer:not(.sd)` rules, fixed undefined `--mnt-radius-sm` and contrast-checked accent text tokens, portaled `KeyboardHelp` and the theme export dialog with full Tab focus-trap coverage, added a size guard to nightTab backup import, standardized EN/zh-CN copy and punctuation, and removed 57 unused i18n keys. Startup JS is 396,165 B (under the 480,000 B budget). Permissions and data use are unchanged. 0.31.0 is live in Edge Add-ons and the Chrome Web Store.
+
 ## Release status — 0.31.0
 
 0.31.0 closes every everyday-task gap found by the rerunnable nightTab bench (`npm run bench:nighttab`, `docs/bench/vs-nighttab.md`, PRs #67 and #71): finding a saved site takes 2 actions (was 7), changing the accent 2 (was 6), reordering groups 2 (was 7), light/dark on a phone 2 (was 4), backup and restore 5 (was 7), and first run 15 (was 19); nightTab needs 2, 2, 3, 4, 8 and 32. Phone home-page tap targets under 44 px went from 8 to 0. zod/mini cut startup JS by about 61 KB (PR #66), and a knip gate in `npm run check` blocks dead code (PR #65). First run follows the browser language. Permissions and data use are unchanged. 0.30.1 is live in Edge Add-ons and the Chrome Web Store.
