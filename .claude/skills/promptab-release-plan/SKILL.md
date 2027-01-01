@@ -8,7 +8,7 @@ description: Use when you are the Promptab planning session and a batch is accep
 Repo: /home/ubuntu/codeproject/promptab (GitHub ZanderH-code/promptab). Always `git fetch` and work from origin/main; the local checkout may be stale or detached.
 
 ## Standing authorization
-The user has authorised this permanently: after YOU independently accept a batch, bump the version, merge, verify CI/Pages and trigger `publish-edge.yml` and `publish-chrome.yml`. Do not ask again. Stop only for real blockers: CI failing after a rerun, a submission already in review, missing secrets. Never use `codex review` / `codex exec` (user has no Codex quota; each call sends a quota email).
+The user has authorised this permanently: after YOU independently accept a batch, bump the version, merge, verify CI/Pages and trigger `publish-edge.yml` and `publish-chrome.yml`. Do not ask again. Stop only for real blockers: CI failing after a rerun, a submission already in review, missing secrets. Codex (`codex/gpt-6.3-astra`) may be used for review; on a usage limit, switch model instead of retrying.
 
 ## Steps
 1. **Accept**: read the diff yourself, run `npm run check:ci` (runs `npm run check`, packages & verifies Chromium + Firefox archives, and runs `npm run test:release` + `package-extension.check.mjs`), plus `npm run verify:ui` for UI changes and the e2e/browser tests relevant to the change. Real-site claims need a real Chromium run, not mocks.
