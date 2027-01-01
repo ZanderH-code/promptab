@@ -22,4 +22,4 @@ Root cause (with evidence), what changed, files, test commands and exact results
 `git fetch origin` before you start and again before handoff. Your branch must contain the current `origin/main` tip (`git merge-base --is-ancestor origin/main HEAD`); if main moved, rebase onto it, rerun the checks, and report the base SHA in your handoff. A branch that is behind main is not ready for acceptance.
 
 ## Rules
-No `codex review` / `codex exec`. Never print secrets. Work in your own branch or worktree; do not edit files another session is editing.
+Never print secrets. Work in your own branch or worktree; do not edit files another session is editing.
